@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "basic realtime canvas demo",
+  "viewport": {
+    "width": 1280,
+    "height": 720,
+    "deviceScaleFactor": 1
+  },
+  "target": {
+    "url": "http://127.0.0.1:8080/index.html",
+    "waitUntil": "load",
+    "readySelector": "canvas",
+    "focusSelector": "canvas",
+    "startDelayMs": 500,
+    "resetStorage": false
+  },
+  "coordinates": {
+    "space": "element",
+    "selector": "canvas",
+    "width": 1280,
+    "height": 720
+  },
+  "timing": {
+    "unit": "ms",
+    "fps": 60,
+    "maxDurationMs": 10000
+  },
+  "events": [
+    { "t": 0, "type": "pointer.click", "button": "left", "x": 640, "y": 420, "durationMs": 40 },
+    { "t": 500, "type": "key.down", "key": "ArrowRight" },
+    { "t": 900, "type": "key.press", "key": "Space", "durationMs": 35 },
+    { "t": 1500, "type": "key.up", "key": "ArrowRight" },
+    { "t": 1700, "type": "key.down", "key": "ArrowLeft" },
+    { "t": 2300, "type": "key.up", "key": "ArrowLeft" },
+    { "t": 2600, "type": "pointer.move", "x": 860, "y": 360, "durationMs": 250, "steps": 10 },
+    { "t": 3000, "type": "pointer.click", "button": "left", "x": 860, "y": 360 },
+    { "t": 4500, "type": "screenshot", "path": "artifacts/example-final.png" }
+  ]
+}

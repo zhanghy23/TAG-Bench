@@ -1,0 +1,21 @@
+{
+  "traceAgent": {
+    "baseUrl": "https://api.openai.com/v1",
+    "apiKeyEnv": "TRACE_AGENT_API_KEY",
+    "model": "replace-with-trace-model",
+    "temperature": 0.1,
+    "maxTokens": 12000,
+    "maxSourceBytes": 614400,
+    "maxSourceFileBytes": 163840,
+    "jsonMode": true
+  },
+  "judge": {
+    "baseUrl": "https://api.openai.com/v1",
+    "apiKeyEnv": "VLM_JUDGE_API_KEY",
+    "model": "replace-with-video-capable-vlm",
+    "temperature": 0,
+    "maxTokens": 6000,
+    "jsonMode": true,
+    "maxVideoBytes": 52428800
+  }
+}

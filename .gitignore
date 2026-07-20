@@ -1,0 +1,8 @@
+runs/
+config.json
+*.raw.txt
+node_modules/
+.DS_Store
+games/*/source/node_modules/
+games/*/source/dist/
+games/*/source/zipped/

@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/html-game-replay-trace.v1.schema.json",
+  "title": "HTML Game Replay Trace v1",
+  "type": "object",
+  "required": ["version", "events"],
+  "additionalProperties": true,
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "type": "string" },
+    "viewport": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": { "type": "integer", "minimum": 1, "default": 1280 },
+        "height": { "type": "integer", "minimum": 1, "default": 720 },
+        "deviceScaleFactor": { "type": "number", "exclusiveMinimum": 0, "default": 1 }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "url": { "type": "string" },
+        "waitUntil": { "enum": ["load", "domcontentloaded", "networkidle", "commit"] },
+        "readySelector": { "type": "string" },
+        "readyTimeoutMs": { "type": "number", "minimum": 0 },
+        "focusSelector": { "type": "string" },
+        "startDelayMs": { "type": "number", "minimum": 0 },
+        "resetStorage": { "type": "boolean" },
+        "randomSeed": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "number" }
+          ]
+        }
+      }
+    },
+    "coordinates": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["space"],
+          "additionalProperties": false,
+          "properties": {
+            "space": { "const": "viewport" },
+            "width": { "type": "number", "exclusiveMinimum": 0 },
+            "height": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["space", "selector", "width", "height"],
+          "additionalProperties": false,
+          "properties": {
+            "space": { "const": "element" },
+            "selector": { "type": "string" },
+            "width": { "type": "number", "exclusiveMinimum": 0 },
+            "height": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      ]
+    },
+    "timing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "unit": { "const": "ms" },
+        "fps": { "type": "number", "exclusiveMinimum": 0, "default": 60 },
+        "maxDurationMs": { "type": "number", "minimum": 0 }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/event" }
+    }
+  },
+  "$defs": {
+    "time": {
+      "oneOf": [
+        { "required": ["t"] },
+        { "required": ["frame"] }
+      ]
+    },
+    "baseEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/time" },
+        {
+          "type": "object",
+          "properties": {
+            "t": { "type": "number", "minimum": 0 },
+            "frame": { "type": "number", "minimum": 0 },
+            "type": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "event": {
+      "oneOf": [
+        {
+          "allOf": [
+            { "$ref": "#/$defs/baseEvent" },
+            {
+              "type": "object",
+              "required": ["type"],
+              "properties": { "type": { "enum": ["wait", "marker"] }, "label": { "type": "string" } }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/baseEvent" },
+            {
+              "type": "object",
+              "required": ["type", "x", "y"],
+              "properties": {
+                "type": { "enum": ["pointer.move"] },
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "durationMs": { "type": "number", "minimum": 0 },
+                "steps": { "type": "integer", "minimum": 1 }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/baseEvent" },
+            {
+              "type": "object",
+              "required": ["type", "x", "y"],
+              "properties": {
+                "type": { "enum": ["pointer.down", "pointer.up", "pointer.click"] },
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "button": { "enum": ["left", "right", "middle"] },
+                "durationMs": { "type": "number", "minimum": 0 }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/baseEvent" },
+            {
+              "type": "object",
+              "required": ["type", "key"],
+              "properties": {
+                "type": { "enum": ["key.down", "key.up", "key.press"] },
+                "key": { "type": "string" },
+                "durationMs": { "type": "number", "minimum": 0 }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/baseEvent" },
+            {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": { "const": "wheel" },
+                "deltaX": { "type": "number" },
+                "deltaY": { "type": "number" }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/baseEvent" },
+            {
+              "type": "object",
+              "required": ["type", "path"],
+              "properties": {
+                "type": { "const": "screenshot" },
+                "path": { "type": "string" }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

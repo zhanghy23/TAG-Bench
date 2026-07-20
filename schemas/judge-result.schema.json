@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HTML Game VLM Judge Result v1",
+  "type": "object",
+  "required": [
+    "version",
+    "verdict",
+    "overallScore",
+    "dimensions",
+    "timelineEvidence",
+    "blockingIssues",
+    "insufficientEvidence",
+    "confidence",
+    "summary"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "verdict": { "enum": ["pass", "partial", "fail", "invalid"] },
+    "overallScore": { "type": "number", "minimum": 0, "maximum": 100 },
+    "dimensions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "score", "evidence", "issues"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "score": { "type": "number" },
+          "evidence": { "type": "string" },
+          "issues": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "timelineEvidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["startMs", "endMs", "observation"],
+        "additionalProperties": false,
+        "properties": {
+          "startMs": { "type": "number", "minimum": 0 },
+          "endMs": { "type": "number", "minimum": 0 },
+          "observation": { "type": "string" }
+        }
+      }
+    },
+    "blockingIssues": { "type": "array", "items": { "type": "string" } },
+    "insufficientEvidence": { "type": "array", "items": { "type": "string" } },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "summary": { "type": "string" }
+  }
+}

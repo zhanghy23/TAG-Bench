@@ -1,0 +1,45 @@
+{
+  "name": "HTML Game Visible Quality v1",
+  "dimensions": [
+    {
+      "id": "playability",
+      "label": "Playability",
+      "min": 0,
+      "max": 10,
+      "weight": 0.3,
+      "criteria": "The game starts, accepts input, and exposes a coherent playable core loop."
+    },
+    {
+      "id": "functional_correctness",
+      "label": "Functional correctness",
+      "min": 0,
+      "max": 10,
+      "weight": 0.25,
+      "criteria": "Visible mechanics and state transitions behave consistently without crashes or obvious logic failures."
+    },
+    {
+      "id": "responsiveness",
+      "label": "Responsiveness",
+      "min": 0,
+      "max": 10,
+      "weight": 0.2,
+      "criteria": "Visible feedback follows the replayed inputs promptly and motion appears stable."
+    },
+    {
+      "id": "visual_clarity",
+      "label": "Visual clarity",
+      "min": 0,
+      "max": 10,
+      "weight": 0.15,
+      "criteria": "Important game objects, state, and feedback are legible and visually coherent."
+    },
+    {
+      "id": "completeness",
+      "label": "Demonstrated completeness",
+      "min": 0,
+      "max": 10,
+      "weight": 0.1,
+      "criteria": "The video demonstrates the requested objective rather than only a title screen or isolated interaction."
+    }
+  ]
+}
