@@ -1,11 +1,10 @@
 #!/usr/bin/env node
-import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, requireOption } from "./src/args.mjs";
 import { loadConfig } from "./src/config.mjs";
 import { readJson, writeJson, writeText } from "./src/files.mjs";
 import { generateTrace } from "./src/trace-agent.mjs";
-import { replayTrace } from "./src/replay-stage.mjs";
+import { replayTraceInput } from "./src/replay-stage.mjs";
 import { judgeVideo } from "./src/vlm-judge.mjs";
 import { runPipeline } from "./src/pipeline.mjs";
 
@@ -16,8 +15,8 @@ function usage() {
   console.log(`HTML Game Eval Harness
 
 Commands:
-  node cli.mjs trace  --source-root ./game/source --out trace.json [--config config.json]
-  node cli.mjs replay --trace trace.json --root ./dist --path /index.html --video replay.webm
+  node cli.mjs trace  --source-root ./game/source --out trace-suite.json [--config config.json]
+  node cli.mjs replay --trace trace-suite.json --root ./dist --path /index.html --video-dir ./replays
   node cli.mjs judge  --video replay.webm --out judge.json [--rubric rubric.json]
   node cli.mjs run    --source-root ./game/source --root ./dist --path /index.html --run-dir ./runs/demo
 
@@ -26,6 +25,10 @@ Common options:
   --source-root <dir>     Game source directory supplied to Trace Agent.
   --rubric <file>         Judge rubric. Defaults to examples/rubric.default.json.
   --headed               Show the browser during replay.
+  --video-dir <dir>       Output directory for Trace Suite replay videos.
+  --trace-dir <dir>       Output directory for split v1 trace files.
+  --screenshot-dir <dir>  Output directory for final Trace Suite frames.
+  --no-build              Disable automatic npm install/build before replay.
   --port <n>              Local static server port. Default: 8080.
   --replayer <file>       Override the built-in src/replayer.mjs.
 `);
@@ -42,7 +45,7 @@ async function main() {
     const config = await loadConfig(options.config || DEFAULT_CONFIG);
     const sourceRoot = requireOption(options, "sourceRoot");
     const output = await generateTrace({ profile: config.traceAgent, sourceRoot });
-    const out = await writeJson(requireOption(options, "out"), output.trace);
+    const out = await writeJson(requireOption(options, "out"), output.traceSuite);
     await writeText(`${out}.raw.txt`, output.rawText);
     console.log(`[trace] ${out}`);
     return;
@@ -50,9 +53,15 @@ async function main() {
 
   if (command === "replay") {
     const trace = requireOption(options, "trace");
-    const video = requireOption(options, "video");
-    await replayTrace({ ...options, trace, video, outputDir: options.outputDir || process.cwd() });
-    console.log(`[replay-stage] ${resolve(video)}`);
+    if (!options.video && !options.videoDir) {
+      throw new Error("replay requires --video for one trace or --video-dir for a Trace Suite");
+    }
+    const artifacts = await replayTraceInput({
+      ...options,
+      trace,
+      outputDir: options.outputDir || process.cwd()
+    });
+    console.log(`[replay-stage] completed ${artifacts.length} trace(s)`);
     return;
   }
 
@@ -86,7 +95,7 @@ async function main() {
       }
     });
     console.log(`[run] completed: ${result.runDir}`);
-    console.log(`[run] score: ${result.judge.overallScore}`);
+    console.log(`[run] judged traces: ${result.judgeSuite.results.length}`);
     return;
   }
 

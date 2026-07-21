@@ -1,24 +1,24 @@
 import { mkdir } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { basename, extname, resolve, join } from "node:path";
 import { generateTrace } from "./trace-agent.mjs";
 import { judgeVideo } from "./vlm-judge.mjs";
-import { replayTrace } from "./replay-stage.mjs";
+import { replayTraceInput } from "./replay-stage.mjs";
 import { writeJson, writeText } from "./files.mjs";
 
 export async function runPipeline({ config, sourceRoot, rubric, options }) {
   const runDir = resolve(options.runDir || defaultRunDir());
   await mkdir(runDir, { recursive: true });
   const paths = {
-    trace: join(runDir, "trace.json"),
-    traceRaw: join(runDir, "trace.raw.txt"),
-    video: join(runDir, "replay.webm"),
-    screenshot: join(runDir, "final.png"),
-    judge: join(runDir, "judge.json"),
-    judgeRaw: join(runDir, "judge.raw.txt"),
+    traceSuite: join(runDir, "trace-suite.json"),
+    traceRaw: join(runDir, "trace-suite.raw.txt"),
+    traceDir: join(runDir, "traces"),
+    replayDir: join(runDir, "replays"),
+    judgeDir: join(runDir, "judges"),
+    judgeSuite: join(runDir, "judge-suite.json"),
     manifest: join(runDir, "manifest.json")
   };
   const manifest = {
-    version: 1,
+    version: 2,
     status: "running",
     startedAt: new Date().toISOString(),
     sourceRoot: resolve(sourceRoot),
@@ -29,39 +29,82 @@ export async function runPipeline({ config, sourceRoot, rubric, options }) {
 
   try {
     const traceOutput = await generateTrace({ profile: config.traceAgent, sourceRoot });
-    await writeJson(paths.trace, traceOutput.trace);
+    await writeJson(paths.traceSuite, traceOutput.traceSuite);
     await writeText(paths.traceRaw, traceOutput.rawText);
-    manifest.stages.trace = { status: "completed", completedAt: new Date().toISOString() };
+    manifest.stages.trace = {
+      status: "completed",
+      traceCount: traceOutput.traceSuite.traces.length,
+      completedAt: new Date().toISOString()
+    };
     manifest.sourceSnapshot = traceOutput.sourceSummary;
     await writeJson(paths.manifest, manifest);
 
-    await replayTrace({
-      trace: paths.trace,
+    const replayArtifacts = await replayTraceInput({
+      trace: paths.traceSuite,
       root: options.root,
       url: options.url,
       path: options.path || "/index.html",
       port: options.port,
       headed: options.headed,
       outputDir: runDir,
-      video: paths.video,
-      screenshot: paths.screenshot,
+      traceDir: paths.traceDir,
+      videoDir: paths.replayDir,
+      screenshotDir: paths.replayDir,
+      timeScale: options.timeScale,
+      noBuild: options.noBuild,
       replayer: options.replayer
     });
-    manifest.stages.replay = { status: "completed", completedAt: new Date().toISOString() };
+    manifest.stages.replay = {
+      status: "completed",
+      replayCount: replayArtifacts.length,
+      completedAt: new Date().toISOString()
+    };
+    manifest.replays = replayArtifacts;
     await writeJson(paths.manifest, manifest);
 
-    const judgeOutput = await judgeVideo({
-      profile: config.judge,
-      videoPath: paths.video,
-      rubric
-    });
-    await writeJson(paths.judge, judgeOutput.result);
-    await writeText(paths.judgeRaw, judgeOutput.rawText);
-    manifest.stages.judge = { status: "completed", completedAt: new Date().toISOString() };
+    const judgeResults = [];
+    for (const artifact of replayArtifacts) {
+      const stem = basename(artifact.video, extname(artifact.video));
+      const resultPath = join(paths.judgeDir, `${stem}.judge.json`);
+      const rawPath = join(paths.judgeDir, `${stem}.judge.raw.txt`);
+      const judgeOutput = await judgeVideo({
+        profile: config.judge,
+        videoPath: artifact.video,
+        rubric
+      });
+      await writeJson(resultPath, judgeOutput.result);
+      await writeText(rawPath, judgeOutput.rawText);
+      judgeResults.push({
+        traceName: artifact.name,
+        purpose: artifact.purpose,
+        coverage: artifact.coverage,
+        video: artifact.video,
+        resultPath,
+        result: judgeOutput.result
+      });
+    }
+
+    const judgeSuite = {
+      version: 2,
+      name: traceOutput.traceSuite.name,
+      results: judgeResults
+    };
+    await writeJson(paths.judgeSuite, judgeSuite);
+    manifest.stages.judge = {
+      status: "completed",
+      resultCount: judgeResults.length,
+      completedAt: new Date().toISOString()
+    };
     manifest.status = "completed";
     manifest.completedAt = new Date().toISOString();
     await writeJson(paths.manifest, manifest);
-    return { runDir, paths, trace: traceOutput.trace, judge: judgeOutput.result };
+    return {
+      runDir,
+      paths,
+      traceSuite: traceOutput.traceSuite,
+      replays: replayArtifacts,
+      judgeSuite
+    };
   } catch (error) {
     manifest.status = "failed";
     manifest.failedAt = new Date().toISOString();

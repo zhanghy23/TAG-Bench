@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.local/html-game-replay-trace-suite.v2.schema.json",
+  "title": "HTML Game Replay Trace Suite v2",
+  "type": "object",
+  "required": ["version", "name", "traces"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 2 },
+    "name": { "type": "string", "minLength": 1 },
+    "traces": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 6,
+      "items": {
+        "allOf": [
+          { "$ref": "trace.schema.json" },
+          {
+            "type": "object",
+            "required": ["name", "purpose", "coverage", "timing", "events"],
+            "properties": {
+              "purpose": { "type": "string", "minLength": 1 },
+              "coverage": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "timing": {
+                "type": "object",
+                "required": ["maxDurationMs"],
+                "properties": {
+                  "maxDurationMs": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 20000
+                  }
+                }
+              },
+              "events": { "type": "array", "minItems": 1 }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

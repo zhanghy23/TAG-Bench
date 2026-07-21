@@ -4,6 +4,7 @@ import { readFile, stat, mkdir } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { extname, join, resolve, dirname, basename } from "node:path";
 import { performance } from "node:perf_hooks";
+import { prepareGameRoot } from "./game-preparer.mjs";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -41,6 +42,7 @@ Options:
   --screenshot <file>         Extra screenshot after replay finishes.
   --video <file>              Record video to an exact .webm path.
   --video-dir <dir>           Record browser video to this directory.
+  --no-build                  Do not automatically install/build a non-runnable source root.
   --strict                    Fail on unknown events instead of warning.
   --help                      Show this help.
 `);
@@ -75,6 +77,7 @@ function parseArgs(argv) {
     else if (a === "--screenshot") args.screenshot = next();
     else if (a === "--video") args.video = next();
     else if (a === "--video-dir") args.videoDir = next();
+    else if (a === "--no-build") args.noBuild = true;
     else if (a === "--strict") args.strict = true;
     else throw new Error(`unknown argument: ${a}`);
   }
@@ -101,7 +104,12 @@ async function main() {
   let server;
   let url = args.url || trace.target?.url;
   if (args.root) {
-    server = await startStaticServer(resolve(args.root), args.port);
+    const prepared = await prepareGameRoot({
+      root: args.root,
+      path: args.path,
+      autoBuild: !args.noBuild
+    });
+    server = await startStaticServer(prepared.runtimeRoot, args.port);
     const p = args.path.startsWith("/") ? args.path : `/${args.path}`;
     url = `http://127.0.0.1:${args.port}${p}`;
   }

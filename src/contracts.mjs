@@ -101,6 +101,52 @@ export function validateTrace(trace) {
   return trace;
 }
 
+export function validateTraceSuite(suite) {
+  if (!suite || typeof suite !== "object" || Array.isArray(suite)) {
+    throw new Error("trace suite must be an object");
+  }
+  if (suite.version !== 2) throw new Error("trace suite.version must be 2");
+  if (typeof suite.name !== "string" || !suite.name.trim()) {
+    throw new Error("trace suite.name is required");
+  }
+  if (!Array.isArray(suite.traces) || suite.traces.length < 2 || suite.traces.length > 6) {
+    throw new Error("trace suite.traces must contain 2..6 traces");
+  }
+
+  const names = new Set();
+  let totalDurationMs = 0;
+  for (const [index, trace] of suite.traces.entries()) {
+    try {
+      validateTrace(trace);
+    } catch (error) {
+      throw new Error(`trace suite item ${index}: ${error.message}`);
+    }
+    if (names.has(trace.name)) {
+      throw new Error(`trace suite contains duplicate trace name ${JSON.stringify(trace.name)}`);
+    }
+    names.add(trace.name);
+    if (typeof trace.purpose !== "string" || !trace.purpose.trim()) {
+      throw new Error(`trace suite item ${index} requires purpose`);
+    }
+    if (!Array.isArray(trace.coverage) || !trace.coverage.length ||
+        trace.coverage.some((item) => typeof item !== "string" || !item.trim())) {
+      throw new Error(`trace suite item ${index} requires non-empty string coverage`);
+    }
+    if (!trace.events.length) {
+      throw new Error(`trace suite item ${index} requires at least one event`);
+    }
+    const maxDurationMs = Number(trace.timing?.maxDurationMs);
+    if (!Number.isFinite(maxDurationMs) || maxDurationMs <= 0 || maxDurationMs > 20000) {
+      throw new Error(`trace suite item ${index} maxDurationMs must be in 1..20000`);
+    }
+    totalDurationMs += maxDurationMs;
+  }
+  if (totalDurationMs > 60000) {
+    throw new Error(`trace suite total maxDurationMs ${totalDurationMs} exceeds 60000`);
+  }
+  return suite;
+}
+
 function validateCoordinateBounds(trace, event, index) {
   const coordinate = trace.coordinates || { space: "viewport" };
   const width = Number(coordinate.width || trace.viewport.width);

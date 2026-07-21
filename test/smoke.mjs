@@ -52,10 +52,16 @@ try {
       runDir
     }
   });
-  const video = await stat(result.paths.video);
-  if (video.size <= 0) throw new Error("smoke video is empty");
-  if (result.judge.overallScore !== 80) throw new Error("unexpected mock judge score");
-  console.log(`[smoke] completed with ${video.size} byte video at ${runDir}`);
+  if (result.replays.length !== 2) throw new Error("expected two replay artifacts");
+  for (const replay of result.replays) {
+    const video = await stat(replay.video);
+    if (video.size <= 0) throw new Error(`smoke video is empty: ${replay.video}`);
+  }
+  if (result.judgeSuite.results.length !== 2) throw new Error("expected two judge results");
+  if (result.judgeSuite.results.some((entry) => entry.result.overallScore !== 80)) {
+    throw new Error("unexpected mock judge score");
+  }
+  console.log(`[smoke] completed two replay videos at ${runDir}`);
 } finally {
   if (apiServer) await new Promise((resolveClose) => apiServer.close(resolveClose));
   await rm(temp, { recursive: true, force: true });
@@ -78,15 +84,28 @@ async function handleApiRequest(request, response) {
     response.end(JSON.stringify({ error: { message: "missing source snapshot" } }));
     return;
   }
-  const content = isJudge ? mockJudgeResult() : mockTrace();
+  const content = isJudge ? mockJudgeResult() : mockTraceSuite();
   response.writeHead(200, { "content-type": "application/json" });
   response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
 }
 
-function mockTrace() {
+function mockTraceSuite() {
+  return {
+    version: 2,
+    name: "smoke-fixture-suite",
+    traces: [
+      mockTrace("smoke-move-right", "right movement", ["entry flow", "movement"], "ArrowRight"),
+      mockTrace("smoke-move-left", "left movement", ["alternate control"], "ArrowLeft")
+    ]
+  };
+}
+
+function mockTrace(name, purpose, coverage, key) {
   return {
     version: 1,
-    name: "smoke-fixture",
+    name,
+    purpose,
+    coverage,
     viewport: { width: 640, height: 360, deviceScaleFactor: 1 },
     target: {
       waitUntil: "load",
@@ -94,14 +113,14 @@ function mockTrace() {
       focusSelector: "canvas",
       startDelayMs: 100,
       resetStorage: true,
-      randomSeed: "smoke"
+      randomSeed: name
     },
     coordinates: { space: "element", selector: "canvas", width: 640, height: 360 },
     timing: { unit: "ms", fps: 60, maxDurationMs: 1500 },
     events: [
       { t: 100, type: "pointer.click", button: "left", x: 320, y: 180, durationMs: 35 },
-      { t: 300, type: "key.down", key: "ArrowRight" },
-      { t: 1000, type: "key.up", key: "ArrowRight" },
+      { t: 300, type: "key.down", key },
+      { t: 1000, type: "key.up", key },
       { t: 1200, type: "marker", label: "movement demonstrated" }
     ]
   };

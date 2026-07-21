@@ -3,12 +3,12 @@
 A minimal three-stage harness for browser-native HTML games:
 
 ```text
-game source -> source snapshot -> Trace Agent API -> trace.json
-trace.json + local game -> Playwright replay/record -> replay.webm
-replay.webm + rubric -> VLM Judge API -> judge.json
+game source -> source snapshot -> Trace Agent API -> trace-suite.json
+trace suite + local game -> Playwright replay/record -> one WebM per trace
+each WebM + rubric -> VLM Judge API -> one result per trace
 ```
 
-This first version deliberately has no browser exploration loop, trace ranking, coverage search, or retry policy. The Trace Agent analyzes a bounded snapshot of the supplied game source and converts its findings into the replay schema; the Judge evaluates only the recorded video.
+Trace Suite v2 asks the source-only Trace Agent for 2-6 complementary, independently replayable traces. It still has no browser exploration loop, trace ranking, or coverage search. Each video is judged independently; this version intentionally does not invent a cross-trace score aggregation policy.
 
 ## Stored Game Sources
 
@@ -26,7 +26,7 @@ The API key is read from environment variables and is never required in the chec
 ## Configure
 
 ```bash
-cd "/Users/bytedance/Documents/gui agent test/html_game_eval_harness"
+cd /Users/bytedance/Documents/gui_agent_test/html_game_eval_harness
 cp config.example.json config.json
 
 export TRACE_AGENT_API_KEY="..."
@@ -48,27 +48,40 @@ Pass the unbuilt game source directory through `--source-root`. The harness incl
 
 The default snapshot limits are 600 KiB total and 160 KiB per file. They can be adjusted with `traceAgent.maxSourceBytes` and `traceAgent.maxSourceFileBytes` in the API config. This stage analyzes source only; it does not open or play the game.
 
+For gateways that time out during long generations, set `traceAgent.stream` to
+`true`. This requests an SSE response so intermediate output can keep the
+connection active. It cannot override a gateway timeout that occurs before the
+first response chunk.
+
 ## Run Each Stage
 
-Generate and validate one trace:
+Generate and validate a Trace Suite:
 
 ```bash
 node cli.mjs trace \
   --config config.json \
   --source-root games/radius-raid/source \
-  --out runs/demo/trace.json
+  --out runs/demo/trace-suite.json
 ```
 
-Replay against a local build and record deterministic WebM output:
+Replay every suite item against a local build and record deterministic WebM outputs:
 
 ```bash
 node cli.mjs replay \
-  --trace runs/demo/trace.json \
+  --trace runs/demo/trace-suite.json \
   --root /absolute/path/to/game/dist \
   --path /index.html \
-  --video runs/demo/replay.webm \
+  --video-dir runs/demo/replays \
+  --trace-dir runs/demo/traces \
   --headed
 ```
+
+When `--root` is a source directory rather than a directly runnable site,
+replay automatically detects a missing entry point or an HTML entry that loads
+TypeScript/JSX. If `package.json` provides a `build` script, it installs
+missing dependencies with `npm ci` (or `npm install` without a lockfile),
+runs `npm run build`, and serves the resulting `dist/`, `build/`, or
+`out/` directory. Pass `--no-build` to disable this preparation.
 
 Judge the video:
 
@@ -95,20 +108,21 @@ node cli.mjs run \
 The run directory contains:
 
 ```text
-trace.json          validated replay contract
-trace.raw.txt       original Trace Agent message
-replay.webm         browser recording
-final.png           final replay frame
-judge.json          validated score and evidence
-judge.raw.txt       original Judge message
-manifest.json       stage status and artifact paths
+trace-suite.json      validated v2 suite contract
+trace-suite.raw.txt   original Trace Agent message
+traces/               split, independently replayable v1 traces
+replays/              one WebM and final PNG per trace
+judges/               one validated Judge result and raw response per trace
+judge-suite.json      per-trace results without implicit score aggregation
+manifest.json         stage status and artifact paths
 ```
 
 ## Contracts And Prompts
 
 - `prompts/trace-agent.system.md`: exact trace event vocabulary and timing rules.
 - `prompts/vlm-judge.system.md`: evidence-only video scoring rules.
-- `schemas/trace.schema.json`: replay trace JSON Schema.
+- `schemas/trace.schema.json`: individual replay trace v1 JSON Schema.
+- `schemas/trace-suite.schema.json`: multi-trace suite v2 JSON Schema.
 - `schemas/judge-result.schema.json`: VLM Judge output.
 - `examples/rubric.default.json`: initial weighted visible-quality rubric.
 
@@ -121,7 +135,7 @@ npm test
 npm run smoke
 ```
 
-`npm run smoke` starts a local mock API, launches a small canvas fixture, generates a trace, records a real Playwright video, sends that video to the mock judge endpoint, and verifies the final artifact contract.
+`npm run smoke` starts a local mock API, launches a small canvas fixture, generates two traces, records two real Playwright videos, judges each video, and verifies the v2 artifact contract.
 
 ## Current Boundary
 

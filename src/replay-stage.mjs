@@ -1,6 +1,10 @@
 import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateTrace, validateTraceSuite } from "./contracts.mjs";
+import { writeJson } from "./files.mjs";
+import { prepareGameRoot } from "./game-preparer.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPLAYER = join(HERE, "replayer.mjs");
@@ -16,6 +20,7 @@ export async function replayTrace(options) {
   if (options.screenshot) args.push("--screenshot", resolve(options.screenshot));
   if (options.timeScale) args.push("--time-scale", String(options.timeScale));
   if (options.headed) args.push("--headed");
+  if (options.noBuild) args.push("--no-build");
   args.push("--strict");
 
   await new Promise((resolveRun, rejectRun) => {
@@ -26,4 +31,78 @@ export async function replayTrace(options) {
       else rejectRun(new Error(`replayer exited with ${code ?? signal}`));
     });
   });
+}
+
+export async function replayTraceInput(options) {
+  const input = JSON.parse(await readFile(resolve(options.trace), "utf8"));
+  if (input.version === 1) {
+    if (!options.video) throw new Error("single Trace replay requires --video");
+    validateTrace(input);
+    await replayTrace(options);
+    return [{
+      index: 0,
+      name: input.name,
+      purpose: input.purpose,
+      coverage: input.coverage || [],
+      trace: resolve(options.trace),
+      video: options.video ? resolve(options.video) : null,
+      screenshot: options.screenshot ? resolve(options.screenshot) : null
+    }];
+  }
+
+  const suite = validateTraceSuite(input);
+  if (options.video) throw new Error("Trace Suite replay requires --video-dir instead of --video");
+  if (options.screenshot) {
+    throw new Error("Trace Suite replay uses --screenshot-dir instead of --screenshot");
+  }
+  const outputDir = resolve(options.outputDir || process.cwd());
+  const traceDir = resolve(options.traceDir || join(outputDir, "traces"));
+  const videoDir = resolve(options.videoDir || join(outputDir, "replays"));
+  const screenshotDir = resolve(options.screenshotDir || videoDir);
+  const artifacts = [];
+  let runtimeRoot = options.root;
+  if (options.root) {
+    const prepared = await prepareGameRoot({
+      root: options.root,
+      path: options.path || "/index.html",
+      autoBuild: !options.noBuild
+    });
+    runtimeRoot = prepared.runtimeRoot;
+  }
+
+  for (const [index, trace] of suite.traces.entries()) {
+    const stem = `${String(index + 1).padStart(2, "0")}-${safeName(trace.name)}`;
+    const tracePath = join(traceDir, `${stem}.trace.json`);
+    const videoPath = join(videoDir, `${stem}.webm`);
+    const screenshotPath = join(screenshotDir, `${stem}.png`);
+    await writeJson(tracePath, trace);
+    await replayTrace({
+      ...options,
+      trace: tracePath,
+      root: runtimeRoot,
+      video: videoPath,
+      screenshot: screenshotPath,
+      videoDir: undefined,
+      screenshotDir: undefined,
+      noBuild: Boolean(runtimeRoot)
+    });
+    artifacts.push({
+      index,
+      name: trace.name,
+      purpose: trace.purpose,
+      coverage: trace.coverage,
+      trace: tracePath,
+      video: videoPath,
+      screenshot: screenshotPath
+    });
+  }
+  return artifacts;
+}
+
+function safeName(value) {
+  const safe = String(value || "trace")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return safe || "trace";
 }

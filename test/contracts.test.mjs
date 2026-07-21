@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   extractJsonObject,
   validateTrace,
+  validateTraceSuite,
   validateJudgeResult
 } from "../src/contracts.mjs";
 
@@ -40,6 +41,27 @@ test("rejects a trace with a held key", () => {
   const broken = structuredClone(trace);
   broken.events.pop();
   assert.throws(() => validateTrace(broken), /held keys/);
+});
+
+test("accepts a complementary v2 trace suite", () => {
+  const first = { ...structuredClone(trace), purpose: "movement", coverage: ["controls"] };
+  const second = {
+    ...structuredClone(trace),
+    name: "fixture-restart",
+    purpose: "restart flow",
+    coverage: ["failure", "restart"]
+  };
+  const suite = { version: 2, name: "fixture suite", traces: [first, second] };
+  assert.equal(validateTraceSuite(suite), suite);
+});
+
+test("rejects duplicate trace names in a suite", () => {
+  const first = { ...structuredClone(trace), purpose: "movement", coverage: ["controls"] };
+  const second = { ...structuredClone(trace), purpose: "restart", coverage: ["restart"] };
+  assert.throws(
+    () => validateTraceSuite({ version: 2, name: "fixture suite", traces: [first, second] }),
+    /duplicate trace name/
+  );
 });
 
 test("validates dimensions and weighted score", () => {
