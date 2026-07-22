@@ -8,8 +8,9 @@ const DEFAULT_CONFIG = {
     model: "",
     temperature: 0.1,
     maxTokens: 12000,
-    maxRetries: 10,
+    maxRetries: 30,
     retryBaseDelayMs: 1500,
+    timeoutMs: 180000,
     maxSourceBytes: 614400,
     maxSourceFileBytes: 163840,
     stream: true,
@@ -21,8 +22,9 @@ const DEFAULT_CONFIG = {
     model: "",
     temperature: 0,
     maxTokens: 6000,
-    maxRetries: 10,
+    maxRetries: 30,
     retryBaseDelayMs: 1500,
+    timeoutMs: 180000,
     jsonMode: true,
     maxVideoBytes: 50 * 1024 * 1024
   }

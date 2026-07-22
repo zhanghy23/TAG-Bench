@@ -15,8 +15,9 @@ export async function createChatCompletion(profile, messages, label) {
     body.stream = true;
   }
 
-  const maxRetries = clampInteger(profile.maxRetries, 0, 10, 10);
+  const maxRetries = clampInteger(profile.maxRetries, 0, 50, 10);
   const retryBaseDelayMs = clampInteger(profile.retryBaseDelayMs, 0, 30000, 1500);
+  const timeoutMs = clampInteger(profile.timeoutMs, 1000, 600000, 180000);
   for (let attempt = 0; ; attempt++) {
     let response;
     try {
@@ -26,7 +27,8 @@ export async function createChatCompletion(profile, messages, label) {
           "content-type": "application/json",
           authorization: `Bearer ${profile.apiKey}`
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs)
       });
     } catch (error) {
       if (attempt >= maxRetries) {
