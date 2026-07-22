@@ -30,6 +30,29 @@ test("retries a non-JSON 504 response", async () => {
   }
 });
 
+test("allows ten retries for retryable HTTP responses", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls <= 10) return new Response("<html>gateway timeout</html>", { status: 504 });
+    return jsonResponse({
+      choices: [{ message: { content: "{\"ok\":true}" } }]
+    });
+  };
+  try {
+    const result = await createChatCompletion(
+      { ...profile, maxRetries: 10 },
+      [],
+      "Ten Retry Test"
+    );
+    assert.equal(result.text, "{\"ok\":true}");
+    assert.equal(calls, 11);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("does not retry a deterministic 400 response", async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;

@@ -8,11 +8,11 @@ const DEFAULT_CONFIG = {
     model: "",
     temperature: 0.1,
     maxTokens: 12000,
-    maxRetries: 2,
+    maxRetries: 10,
     retryBaseDelayMs: 1500,
     maxSourceBytes: 614400,
     maxSourceFileBytes: 163840,
-    stream: false,
+    stream: true,
     jsonMode: true
   },
   judge: {
@@ -21,7 +21,7 @@ const DEFAULT_CONFIG = {
     model: "",
     temperature: 0,
     maxTokens: 6000,
-    maxRetries: 2,
+    maxRetries: 10,
     retryBaseDelayMs: 1500,
     jsonMode: true,
     maxVideoBytes: 50 * 1024 * 1024

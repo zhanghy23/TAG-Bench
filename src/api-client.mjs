@@ -15,7 +15,7 @@ export async function createChatCompletion(profile, messages, label) {
     body.stream = true;
   }
 
-  const maxRetries = clampInteger(profile.maxRetries, 0, 5, 2);
+  const maxRetries = clampInteger(profile.maxRetries, 0, 10, 10);
   const retryBaseDelayMs = clampInteger(profile.retryBaseDelayMs, 0, 30000, 1500);
   for (let attempt = 0; ; attempt++) {
     let response;
@@ -115,7 +115,7 @@ function isRetryableStatus(status) {
 }
 
 async function retryDelay(label, attempt, baseDelayMs, reason) {
-  const delayMs = baseDelayMs * 2 ** attempt;
+  const delayMs = Math.min(baseDelayMs * 2 ** attempt, 30000);
   console.warn(
     `[${label}] ${reason}; retrying ${attempt + 1} in ${delayMs}ms`
   );
