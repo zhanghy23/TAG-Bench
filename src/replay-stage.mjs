@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateTrace, validateTraceSuite } from "./contracts.mjs";
 import { writeJson } from "./files.mjs";
 import { prepareGameRoot } from "./game-preparer.mjs";
 
@@ -35,9 +34,8 @@ export async function replayTrace(options) {
 
 export async function replayTraceInput(options) {
   const input = JSON.parse(await readFile(resolve(options.trace), "utf8"));
-  if (input.version === 1) {
+  if (!Array.isArray(input.traces)) {
     if (!options.video) throw new Error("single Trace replay requires --video");
-    validateTrace(input);
     await replayTrace(options);
     return [{
       index: 0,
@@ -50,7 +48,7 @@ export async function replayTraceInput(options) {
     }];
   }
 
-  const suite = validateTraceSuite(input);
+  const suite = input;
   if (options.video) throw new Error("Trace Suite replay requires --video-dir instead of --video");
   if (options.screenshot) {
     throw new Error("Trace Suite replay uses --screenshot-dir instead of --screenshot");

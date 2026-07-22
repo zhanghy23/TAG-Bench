@@ -4,6 +4,7 @@ import { parseArgs, requireOption } from "./src/args.mjs";
 import { loadConfig } from "./src/config.mjs";
 import { readJson, writeJson, writeText } from "./src/files.mjs";
 import { generateTrace } from "./src/trace-agent.mjs";
+import { writeTraceCallArtifacts } from "./src/trace-artifacts.mjs";
 import { replayTraceInput } from "./src/replay-stage.mjs";
 import { judgeVideo } from "./src/vlm-judge.mjs";
 import { runPipeline } from "./src/pipeline.mjs";
@@ -44,9 +45,17 @@ async function main() {
   if (command === "trace") {
     const config = await loadConfig(options.config || DEFAULT_CONFIG);
     const sourceRoot = requireOption(options, "sourceRoot");
-    const output = await generateTrace({ profile: config.traceAgent, sourceRoot });
-    const out = await writeJson(requireOption(options, "out"), output.traceSuite);
-    await writeText(`${out}.raw.txt`, output.rawText);
+    const requestedOut = requireOption(options, "out");
+    const output = await generateTrace({
+      profile: config.traceAgent,
+      sourceRoot,
+      onCall: async (call) => {
+        const artifacts = await writeTraceCallArtifacts(requestedOut, call);
+        console.log(`[trace] ${call.stage} raw response: ${artifacts.raw}`);
+      }
+    });
+    const out = await writeJson(requestedOut, output.traceSuite);
+    for (const warning of output.warnings) console.warn(`[trace] ${warning}`);
     console.log(`[trace] ${out}`);
     return;
   }

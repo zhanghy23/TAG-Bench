@@ -1,12 +1,3 @@
-const POINTER_TYPES = new Set([
-  "pointer.move",
-  "pointer.down",
-  "pointer.up",
-  "pointer.click"
-]);
-const KEY_TYPES = new Set(["key.down", "key.up", "key.press"]);
-const OTHER_TYPES = new Set(["wheel", "wait", "marker"]);
-
 export function extractJsonObject(text, label = "model response") {
   const trimmed = String(text || "").trim();
   try {
@@ -55,110 +46,6 @@ function firstBalancedObject(text) {
     }
   }
   return null;
-}
-
-export function validateTrace(trace) {
-  if (!trace || typeof trace !== "object" || Array.isArray(trace)) {
-    throw new Error("trace must be an object");
-  }
-  if (trace.version !== 1) throw new Error("trace.version must be 1");
-  if (typeof trace.name !== "string" || !trace.name.trim()) throw new Error("trace.name is required");
-  if (!Array.isArray(trace.events)) throw new Error("trace.events must be an array");
-  if (!trace.viewport || !positive(trace.viewport.width) || !positive(trace.viewport.height)) {
-    throw new Error("trace.viewport requires positive width and height");
-  }
-  const maxDuration = Number(trace.timing?.maxDurationMs || Infinity);
-  const fps = Number(trace.timing?.fps || 60);
-  let previousTime = -Infinity;
-  const heldKeys = new Set();
-
-  trace.events.forEach((event, index) => {
-    if (!event || typeof event !== "object") throw new Error(`event ${index} must be an object`);
-    const time = event.t != null ? Number(event.t) : Number(event.frame) * 1000 / fps;
-    if (!Number.isFinite(time) || time < 0) throw new Error(`event ${index} has invalid time`);
-    if (time < previousTime) throw new Error(`event ${index} is not sorted by time`);
-    if (time > maxDuration) throw new Error(`event ${index} exceeds maxDurationMs`);
-    previousTime = time;
-
-    if (POINTER_TYPES.has(event.type)) {
-      if (!Number.isFinite(Number(event.x)) || !Number.isFinite(Number(event.y))) {
-        throw new Error(`event ${index} requires numeric x/y`);
-      }
-      validateCoordinateBounds(trace, event, index);
-    } else if (KEY_TYPES.has(event.type)) {
-      if (!event.key) throw new Error(`event ${index} requires key`);
-      const key = String(event.key);
-      if (event.type === "key.down") heldKeys.add(key);
-      if (event.type === "key.up") {
-        if (!heldKeys.has(key)) throw new Error(`event ${index} releases key ${key} before key.down`);
-        heldKeys.delete(key);
-      }
-    } else if (!OTHER_TYPES.has(event.type)) {
-      throw new Error(`event ${index} has unsupported type ${JSON.stringify(event.type)}`);
-    }
-  });
-  if (heldKeys.size) throw new Error(`trace ends with held keys: ${[...heldKeys].join(", ")}`);
-  return trace;
-}
-
-export function validateTraceSuite(suite) {
-  if (!suite || typeof suite !== "object" || Array.isArray(suite)) {
-    throw new Error("trace suite must be an object");
-  }
-  if (suite.version !== 2) throw new Error("trace suite.version must be 2");
-  if (typeof suite.name !== "string" || !suite.name.trim()) {
-    throw new Error("trace suite.name is required");
-  }
-  if (!Array.isArray(suite.traces) || suite.traces.length < 2 || suite.traces.length > 6) {
-    throw new Error("trace suite.traces must contain 2..6 traces");
-  }
-
-  const names = new Set();
-  let totalDurationMs = 0;
-  for (const [index, trace] of suite.traces.entries()) {
-    try {
-      validateTrace(trace);
-    } catch (error) {
-      throw new Error(`trace suite item ${index}: ${error.message}`);
-    }
-    if (names.has(trace.name)) {
-      throw new Error(`trace suite contains duplicate trace name ${JSON.stringify(trace.name)}`);
-    }
-    names.add(trace.name);
-    if (typeof trace.purpose !== "string" || !trace.purpose.trim()) {
-      throw new Error(`trace suite item ${index} requires purpose`);
-    }
-    if (!Array.isArray(trace.coverage) || !trace.coverage.length ||
-        trace.coverage.some((item) => typeof item !== "string" || !item.trim())) {
-      throw new Error(`trace suite item ${index} requires non-empty string coverage`);
-    }
-    if (!trace.events.length) {
-      throw new Error(`trace suite item ${index} requires at least one event`);
-    }
-    const maxDurationMs = Number(trace.timing?.maxDurationMs);
-    if (!Number.isFinite(maxDurationMs) || maxDurationMs <= 0 || maxDurationMs > 20000) {
-      throw new Error(`trace suite item ${index} maxDurationMs must be in 1..20000`);
-    }
-    totalDurationMs += maxDurationMs;
-  }
-  if (totalDurationMs > 60000) {
-    throw new Error(`trace suite total maxDurationMs ${totalDurationMs} exceeds 60000`);
-  }
-  return suite;
-}
-
-function validateCoordinateBounds(trace, event, index) {
-  const coordinate = trace.coordinates || { space: "viewport" };
-  const width = Number(coordinate.width || trace.viewport.width);
-  const height = Number(coordinate.height || trace.viewport.height);
-  const x = Number(event.x);
-  const y = Number(event.y);
-  if (Number.isFinite(width) && (x < 0 || x > width)) {
-    throw new Error(`event ${index} x=${x} is outside 0..${width}`);
-  }
-  if (Number.isFinite(height) && (y < 0 || y > height)) {
-    throw new Error(`event ${index} y=${y} is outside 0..${height}`);
-  }
 }
 
 export function validateJudgeResult(result, rubric) {
@@ -229,8 +116,4 @@ export function validateJudgeResult(result, rubric) {
     throw new Error("judge summary is required");
   }
   return result;
-}
-
-function positive(value) {
-  return Number.isFinite(Number(value)) && Number(value) > 0;
 }

@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { basename, extname, resolve, join } from "node:path";
 import { generateTrace } from "./trace-agent.mjs";
+import { writeTraceCallArtifacts } from "./trace-artifacts.mjs";
 import { judgeVideo } from "./vlm-judge.mjs";
 import { replayTraceInput } from "./replay-stage.mjs";
 import { writeJson, writeText } from "./files.mjs";
@@ -28,12 +29,17 @@ export async function runPipeline({ config, sourceRoot, rubric, options }) {
   await writeJson(paths.manifest, manifest);
 
   try {
-    const traceOutput = await generateTrace({ profile: config.traceAgent, sourceRoot });
-    await writeJson(paths.traceSuite, traceOutput.traceSuite);
+    const traceOutput = await generateTrace({
+      profile: config.traceAgent,
+      sourceRoot,
+      onCall: (call) => writeTraceCallArtifacts(paths.traceSuite, call)
+    });
     await writeText(paths.traceRaw, traceOutput.rawText);
+    await writeJson(paths.traceSuite, traceOutput.traceSuite);
     manifest.stages.trace = {
       status: "completed",
       traceCount: traceOutput.traceSuite.traces.length,
+      warnings: traceOutput.warnings,
       completedAt: new Date().toISOString()
     };
     manifest.sourceSnapshot = traceOutput.sourceSummary;
