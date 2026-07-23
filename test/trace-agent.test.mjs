@@ -14,28 +14,55 @@ test("splits validation targets into sequential batches of five", () => {
   ]);
 });
 
-test("plans targets once and generates traces in batches of five", async () => {
+test("generates traces and their trigger specs in sequential batches of five", async () => {
   const sourceRoot = await mkdtemp(join(tmpdir(), "trace-agent-source-"));
   const originalFetch = globalThis.fetch;
   const targets = Array.from({ length: 12 }, (_, index) => `validate target ${index + 1}`);
   const requests = [];
   const calls = [];
+  const generatedTraceBatches = [];
+  let traceBatchIndex = 0;
+  let triggerBatchIndex = 0;
   await writeFile(join(sourceRoot, "index.html"), "<canvas></canvas>", "utf8");
   globalThis.fetch = async (_url, options) => {
     const request = JSON.parse(options.body);
     requests.push(request);
-    const callIndex = requests.length - 1;
-    const content = callIndex === 0
-      ? JSON.stringify({ name: "fixture suite", targets })
-      : JSON.stringify({
+    const userPrompt = request.messages[1].content;
+    let content;
+    if (requests.length === 1) {
+      content = JSON.stringify({ name: "fixture suite", targets });
+    } else if (userPrompt.includes("GENERATED TRACE BATCH:")) {
+      const traces = generatedTraceBatches[triggerBatchIndex++];
+      content = JSON.stringify({
+        version: 1,
+        triggerSpecs: traces.map((trace) => ({
+          traceName: trace.name,
+          purpose: trace.purpose,
+          status: "source_grounded",
+          trigger: {
+            kind: "function_call",
+            sourceFile: "index.html",
+            symbol: "fixtureHandler",
+            condition: "fixtureHandler is called",
+            observationPoint: "entry"
+          },
+          sourceEvidence: []
+        }))
+      });
+    } else {
+      const batchNumber = traceBatchIndex + 1;
+      const traces = chunk(targets)[traceBatchIndex++].map((purpose, index) => ({
+        version: 1,
+        name: `batch-${batchNumber}-trace-${index + 1}`,
+        purpose,
+        events: []
+      }));
+      generatedTraceBatches.push(traces);
+      content = JSON.stringify({
           version: 2,
-          traces: chunk(targets)[callIndex - 1].map((purpose, index) => ({
-            version: 1,
-            name: `batch-${callIndex}-trace-${index + 1}`,
-            purpose,
-            events: []
-          }))
+          traces
         });
+    }
     return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
       status: 200,
       headers: { "content-type": "application/json" }
@@ -54,15 +81,46 @@ test("plans targets once and generates traces in batches of five", async () => {
         maxSourceFileBytes: 10000
       },
       sourceRoot,
+      establishDeterminism: async () => ({
+        report: {
+          status: "passed",
+          runtime: {
+            fixedEpochMs: Date.UTC(2024, 0, 1),
+            injectedApis: ["Math.random"]
+          },
+          initialProbe: { deterministic: true }
+        },
+        runtime: {
+          version: 1,
+          strategy: "seeded-browser-runtime",
+          probeSeed: "test-seed",
+          fixedEpochMs: Date.UTC(2024, 0, 1),
+          adapterInitScript: null
+        }
+      }),
       onCall: (call) => calls.push(call)
     });
 
-    assert.equal(requests.length, 4);
-    assert.equal(calls.length, 4);
-    assert.deepEqual(calls.slice(1).map((call) => call.input.targets.length), [5, 5, 2]);
+    assert.equal(requests.length, 7);
+    assert.equal(calls.length, 7);
+    assert.deepEqual(
+      calls
+        .filter((call) => call.stage === "trace-batch")
+        .map((call) => call.input.targets.length),
+      [5, 5, 2]
+    );
+    assert.deepEqual(
+      calls
+        .filter((call) => call.stage === "trigger-batch")
+        .map((call) => call.input.traces.length),
+      [5, 5, 2]
+    );
     assert.deepEqual(output.traceSuite.traces.map((trace) => trace.purpose), targets);
+    assert.deepEqual(output.traceSuite.triggerSpecs.map((spec) => spec.purpose), targets);
     for (const request of requests) {
+      assert.equal(request.messages.length, 2);
       assert.match(request.messages[1].content, /SOURCE FILE: index\.html/);
+      assert.match(request.messages[1].content, /DETERMINISTIC RUNTIME:/);
     }
   } finally {
     globalThis.fetch = originalFetch;

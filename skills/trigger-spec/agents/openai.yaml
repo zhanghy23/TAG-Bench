@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trigger Specification"
+  short_description: "Derive source-grounded trigger conditions for replay traces"
+  default_prompt: "Use $trigger-spec to derive source-grounded trigger conditions for these replay traces."

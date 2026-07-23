@@ -3,17 +3,31 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createChatCompletion } from "./api-client.mjs";
 import { extractJsonObject } from "./contracts.mjs";
+import { establishDeterministicRuntime } from "./determinism-stage.mjs";
 import { collectSourceSnapshot, formatSourceSnapshot } from "./source-context.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "trace-agent.system.md");
 const TARGET_SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "trace-target-agent.system.md");
+const TRIGGER_SKILL_PATH = join(HERE, "..", "skills", "trigger-spec", "SKILL.md");
 const TRACE_BATCH_SIZE = 5;
 
-export async function generateTrace({ profile, sourceRoot, onCall }) {
-  const [systemPrompt, targetSystemPrompt] = await Promise.all([
+export async function generateTrace({
+  profile,
+  sourceRoot,
+  runtimeRoot,
+  url,
+  path,
+  port,
+  autoBuild,
+  determinismArtifactDir,
+  onCall,
+  establishDeterminism = establishDeterministicRuntime
+}) {
+  const [systemPrompt, targetSystemPrompt, triggerSystemPrompt] = await Promise.all([
     readFile(SYSTEM_PROMPT_PATH, "utf8"),
-    readFile(TARGET_SYSTEM_PROMPT_PATH, "utf8")
+    readFile(TARGET_SYSTEM_PROMPT_PATH, "utf8"),
+    readFile(TRIGGER_SKILL_PATH, "utf8")
   ]);
   const sourceSnapshot = await collectSourceSnapshot(sourceRoot, {
     maxBytes: profile.maxSourceBytes,
@@ -28,10 +42,34 @@ export async function generateTrace({ profile, sourceRoot, onCall }) {
   };
   const calls = [];
   const warnings = [];
+  console.log("[trace] checking deterministic runtime before target generation");
+  const determinism = await establishDeterminism({
+    profile,
+    sourceRoot,
+    formattedSource,
+    sourceSummary,
+    runtimeRoot,
+    url,
+    path,
+    port,
+    autoBuild,
+    artifactDir: determinismArtifactDir,
+    onCall
+  });
+  const determinismSummary = summarizeDeterminism(determinism.report);
+  console.log(`[trace] deterministic runtime: ${determinism.report.status}`);
+  if (determinism.report.status === "skipped-after-adapter") {
+    warnings.push(
+      `determinism stage skipped after one unsuccessful adapter attempt: ${determinism.report.error}`
+    );
+  }
 
   const targetUserPrompt = [
     "Identify a comprehensive set of no more than 20 independent validation targets supported by this HTML game source snapshot.",
     "Return targets only; do not generate replay actions yet.",
+    "",
+    "DETERMINISTIC RUNTIME:",
+    JSON.stringify(determinismSummary, null, 2),
     "",
     formattedSource
   ].join("\n");
@@ -59,6 +97,7 @@ export async function generateTrace({ profile, sourceRoot, onCall }) {
   console.log(`[trace] target planner returned ${targets.length} target(s)`);
 
   const traces = [];
+  const triggerSpecs = [];
   const batches = chunk(targets, TRACE_BATCH_SIZE);
   for (const [batchIndex, targetBatch] of batches.entries()) {
     console.log(
@@ -70,6 +109,9 @@ export async function generateTrace({ profile, sourceRoot, onCall }) {
       "",
       "VALIDATION TARGET BATCH:",
       JSON.stringify({ targets: targetBatch }, null, 2),
+      "",
+      "DETERMINISTIC RUNTIME:",
+      JSON.stringify(determinismSummary, null, 2),
       "",
       formattedSource
     ].join("\n");
@@ -95,16 +137,71 @@ export async function generateTrace({ profile, sourceRoot, onCall }) {
       warnings.push(batchCall.parseError);
       continue;
     }
-    traces.push(...traceList(batchCall.output));
+    const batchTraces = traceList(batchCall.output);
+    traces.push(...batchTraces);
+    if (batchTraces.length === 0) {
+      warnings.push(`Trace Agent batch ${batchIndex + 1} returned no traces`);
+      continue;
+    }
+
+    console.log(
+      `[trace] generating trigger conditions for batch ${batchIndex + 1}/${batches.length}`
+    );
+    const triggerUserPrompt = [
+      "Generate one source-grounded trigger specification for each supplied replay trace.",
+      "Use the traces in their supplied order. Generate trigger conditions only; do not validate, instrument, execute, judge, or repair them.",
+      "",
+      "VALIDATION TARGET BATCH:",
+      JSON.stringify({ targets: targetBatch }, null, 2),
+      "",
+      "GENERATED TRACE BATCH:",
+      JSON.stringify({ traces: batchTraces }, null, 2),
+      "",
+      "DETERMINISTIC RUNTIME:",
+      JSON.stringify(determinismSummary, null, 2),
+      "",
+      formattedSource
+    ].join("\n");
+    const triggerMessages = [
+      { role: "system", content: triggerSystemPrompt },
+      { role: "user", content: triggerUserPrompt }
+    ];
+    const triggerResponse = await createChatCompletion(
+      profile,
+      triggerMessages,
+      `Trigger Agent batch ${batchIndex + 1}`
+    );
+    const triggerCall = parseCall({
+      stage: "trigger-batch",
+      batchIndex,
+      input: {
+        messages: triggerMessages,
+        targets: targetBatch,
+        traces: batchTraces,
+        sourceSnapshot: sourceSummary
+      },
+      response: triggerResponse,
+      label: `Trigger Agent batch ${batchIndex + 1} response`
+    });
+    calls.push(triggerCall);
+    if (onCall) await onCall(triggerCall);
+    if (triggerCall.parseError) {
+      warnings.push(triggerCall.parseError);
+      continue;
+    }
+    triggerSpecs.push(...triggerSpecList(triggerCall.output));
   }
 
   const traceSuite = {
     version: 2,
     name: targetPlan?.name || "generated trace suite",
-    traces
+    determinism: determinism.runtime,
+    traces,
+    triggerSpecs
   };
   return {
     traceSuite,
+    determinism,
     targetPlan,
     targets,
     calls,
@@ -112,6 +209,19 @@ export async function generateTrace({ profile, sourceRoot, onCall }) {
     sourceSummary,
     rawText: calls.map((call) => call.rawText).join("\n"),
     rawResponse: calls.map((call) => call.rawResponse)
+  };
+}
+
+function summarizeDeterminism(report) {
+  const probe = report.repairedProbe || report.initialProbe;
+  return {
+    status: report.status,
+    seedPolicy: "Each replay trace supplies a stable randomSeed; the harness seeds browser entropy from it.",
+    fixedEpochMs: report.runtime.fixedEpochMs,
+    virtualTime: true,
+    injectedApis: report.runtime.injectedApis,
+    probeDeterministic: probe?.deterministic === true,
+    customAdapterInstalled: report.status === "passed-with-adapter"
   };
 }
 
@@ -142,6 +252,11 @@ function targetList(value) {
 function traceList(value) {
   if (Array.isArray(value)) return value;
   return Array.isArray(value?.traces) ? value.traces : [];
+}
+
+function triggerSpecList(value) {
+  if (Array.isArray(value)) return value;
+  return Array.isArray(value?.triggerSpecs) ? value.triggerSpecs : [];
 }
 
 export function chunk(items, size = TRACE_BATCH_SIZE) {

@@ -1,28 +1,14 @@
 #!/usr/bin/env node
-import { createServer } from "node:http";
-import { readFile, stat, mkdir } from "node:fs/promises";
-import { createReadStream } from "node:fs";
-import { extname, join, resolve, dirname, basename } from "node:path";
-import { performance } from "node:perf_hooks";
+import { readFile, mkdir } from "node:fs/promises";
+import { join, resolve, dirname } from "node:path";
+import {
+  DEFAULT_DETERMINISM_SEED,
+  DEFAULT_FIXED_EPOCH_MS,
+  installDeterministicRuntime,
+  VirtualTimeline
+} from "./deterministic-runtime.mjs";
 import { prepareGameRoot } from "./game-preparer.mjs";
-
-const MIME = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".svg": "image/svg+xml",
-  ".webp": "image/webp",
-  ".wasm": "application/wasm",
-  ".mp3": "audio/mpeg",
-  ".ogg": "audio/ogg",
-  ".wav": "audio/wav"
-};
+import { closeStaticServer, startStaticServer } from "./static-server.mjs";
 
 function usage() {
   console.log(`Usage:
@@ -111,7 +97,7 @@ async function main() {
     });
     server = await startStaticServer(prepared.runtimeRoot, args.port);
     const p = args.path.startsWith("/") ? args.path : `/${args.path}`;
-    url = `http://127.0.0.1:${args.port}${p}`;
+    url = `${server.origin}${p}`;
   }
   if (!url) throw new Error("target URL missing: pass --url, --root, or trace.target.url");
 
@@ -154,29 +140,31 @@ async function main() {
     };
   }
   const context = await browser.newContext(contextOptions);
-  const randomSeed = getRandomSeed(trace);
-  if (randomSeed != null) {
-    await context.addInitScript({ content: seededRandomInitScript(randomSeed) });
-    console.log(`[replay] Math.random seeded with ${JSON.stringify(String(randomSeed))}`);
-  }
+  const randomSeed = getRandomSeed(trace) ??
+    trace.determinism?.probeSeed ??
+    DEFAULT_DETERMINISM_SEED;
+  const fixedEpochMs = Number(
+    trace.determinism?.fixedEpochMs ?? DEFAULT_FIXED_EPOCH_MS
+  );
   let page;
 
   try {
     if (trace.target?.resetStorage) {
       await context.clearCookies();
-      const cleanupPage = await context.newPage();
-      try {
-        await cleanupPage.goto(url, { waitUntil: "domcontentloaded" });
-        await cleanupPage.evaluate(() => {
-          localStorage.clear();
-          sessionStorage.clear();
-        });
-      } finally {
-        await cleanupPage.close();
-      }
     }
 
     page = await context.newPage();
+    await installDeterministicRuntime({
+      context,
+      page,
+      seed: randomSeed,
+      fixedEpochMs,
+      adapterInitScript: trace.determinism?.adapterInitScript
+    });
+    console.log(
+      `[replay] deterministic runtime seed=${JSON.stringify(String(randomSeed))} ` +
+      `epoch=${fixedEpochMs}`
+    );
     await page.goto(url, { waitUntil: trace.target?.waitUntil || "load" });
 
     if (trace.target?.readySelector) {
@@ -188,12 +176,17 @@ async function main() {
     if (trace.target?.focusSelector) {
       await focusElement(page, trace.target.focusSelector);
     }
+    const timelineOptions = {
+      paced: Boolean(videoOutputPath || args.headed),
+      timeScale: args.timeScale
+    };
     if (trace.target?.startDelayMs) {
-      await sleep(Number(trace.target.startDelayMs));
+      const startupTimeline = new VirtualTimeline(page, timelineOptions);
+      await startupTimeline.advanceBy(Number(trace.target.startDelayMs));
     }
 
     await replayEvents(page, trace, {
-      timeScale: args.timeScale,
+      timeline: new VirtualTimeline(page, timelineOptions),
       outputDir,
       strict: args.strict
     });
@@ -212,7 +205,7 @@ async function main() {
       console.log(`[replay] video: ${videoOutputPath}`);
     }
     await browser.close();
-    if (server) await new Promise((resolveClose) => server.close(resolveClose));
+    await closeStaticServer(server?.server);
   }
 }
 
@@ -228,40 +221,6 @@ function getRandomSeed(trace) {
   return seed;
 }
 
-function seededRandomInitScript(seed) {
-  return `
-(() => {
-  const seed = ${JSON.stringify(String(seed))};
-  function hashString(str) {
-    let h = 1779033703 ^ str.length;
-    for (let i = 0; i < str.length; i++) {
-      h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
-      h = h << 13 | h >>> 19;
-    }
-    return () => {
-      h = Math.imul(h ^ h >>> 16, 2246822507);
-      h = Math.imul(h ^ h >>> 13, 3266489909);
-      return (h ^= h >>> 16) >>> 0;
-    };
-  }
-  function mulberry32(a) {
-    return () => {
-      let t = a += 0x6D2B79F5;
-      t = Math.imul(t ^ t >>> 15, t | 1);
-      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-      return ((t ^ t >>> 14) >>> 0) / 4294967296;
-    };
-  }
-  const random = mulberry32(hashString(seed)());
-  Object.defineProperty(Math, "random", {
-    value: random,
-    configurable: true,
-    writable: true
-  });
-})();
-`;
-}
-
 async function replayEvents(page, trace, options) {
   const events = normalizeEvents(trace);
   const maxDurationMs = Number(trace.timing?.maxDurationMs || 0);
@@ -270,10 +229,8 @@ async function replayEvents(page, trace, options) {
   }
 
   let pointer = { x: 0, y: 0 };
-  const start = performance.now();
   for (const ev of events) {
-    const target = start + ev.t / options.timeScale;
-    await sleepUntil(target);
+    await options.timeline.advanceTo(ev.t);
     try {
       pointer = await dispatchEvent(page, trace, ev, pointer, options);
     } catch (err) {
@@ -311,7 +268,14 @@ async function dispatchEvent(page, trace, ev, pointer, options) {
     }
     case "pointer.move": {
       const p = await mapPoint(page, trace, ev);
-      await movePointer(page, pointer, p, Number(ev.durationMs || 0), Number(ev.steps || 0));
+      await movePointer(
+        page,
+        pointer,
+        p,
+        Number(ev.durationMs || 0),
+        Number(ev.steps || 0),
+        options.timeline
+      );
       return p;
     }
     case "pointer.down": {
@@ -330,7 +294,7 @@ async function dispatchEvent(page, trace, ev, pointer, options) {
       const p = await mapPoint(page, trace, ev);
       await page.mouse.move(p.x, p.y);
       await page.mouse.down({ button: buttonName(ev.button) });
-      await sleep(Number(ev.durationMs || 35));
+      await options.timeline.advanceBy(Number(ev.durationMs || 35));
       await page.mouse.up({ button: buttonName(ev.button) });
       return p;
     }
@@ -345,7 +309,7 @@ async function dispatchEvent(page, trace, ev, pointer, options) {
       return pointer;
     case "key.press":
       await page.keyboard.down(keyName(ev));
-      await sleep(Number(ev.durationMs || 35));
+      await options.timeline.advanceBy(Number(ev.durationMs || 35));
       await page.keyboard.up(keyName(ev));
       return pointer;
     default:
@@ -353,13 +317,12 @@ async function dispatchEvent(page, trace, ev, pointer, options) {
   }
 }
 
-async function movePointer(page, from, to, durationMs, steps) {
+async function movePointer(page, from, to, durationMs, steps, timeline) {
   if (!durationMs || durationMs <= 0) {
     await page.mouse.move(to.x, to.y);
     return;
   }
   const count = Math.max(1, steps || Math.ceil(durationMs / 16));
-  const start = performance.now();
   for (let i = 1; i <= count; i++) {
     const r = i / count;
     const p = {
@@ -367,7 +330,7 @@ async function movePointer(page, from, to, durationMs, steps) {
       y: from.y + (to.y - from.y) * r
     };
     await page.mouse.move(p.x, p.y);
-    await sleepUntil(start + durationMs * r);
+    await timeline.advanceBy(durationMs / count);
   }
 }
 
@@ -435,50 +398,6 @@ function resolveMaybe(base, p) {
 
 function safeName(name) {
   return String(name).replace(/[^a-z0-9_.-]+/gi, "_").slice(0, 80) || "replay";
-}
-
-function sleep(ms) {
-  if (!ms || ms <= 0) return Promise.resolve();
-  return new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
-}
-
-async function sleepUntil(target) {
-  while (true) {
-    const remain = target - performance.now();
-    if (remain <= 0) return;
-    await sleep(Math.min(remain, 10));
-  }
-}
-
-async function startStaticServer(root, port) {
-  await stat(root);
-  const server = createServer(async (req, res) => {
-    try {
-      const rawUrl = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
-      const pathname = decodeURIComponent(rawUrl.pathname);
-      const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-      const file = resolve(root, rel);
-      if (!file.startsWith(root)) {
-        res.writeHead(403);
-        res.end("forbidden");
-        return;
-      }
-      const st = await stat(file);
-      if (st.isDirectory()) {
-        res.writeHead(301, { Location: `${pathname.replace(/\/$/, "")}/index.html` });
-        res.end();
-        return;
-      }
-      res.writeHead(200, { "content-type": MIME[extname(file).toLowerCase()] || "application/octet-stream" });
-      createReadStream(file).pipe(res);
-    } catch {
-      res.writeHead(404);
-      res.end("not found");
-    }
-  });
-  await new Promise((resolveListen) => server.listen(port, "127.0.0.1", resolveListen));
-  console.log(`[server] http://127.0.0.1:${port}/ -> ${root}`);
-  return server;
 }
 
 main().catch((err) => {

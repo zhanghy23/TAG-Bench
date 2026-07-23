@@ -32,6 +32,12 @@ export async function runPipeline({ config, sourceRoot, rubric, options }) {
     const traceOutput = await generateTrace({
       profile: config.traceAgent,
       sourceRoot,
+      runtimeRoot: options.root || sourceRoot,
+      url: options.url,
+      path: options.path || "/index.html",
+      port: options.port,
+      autoBuild: !options.noBuild,
+      determinismArtifactDir: join(runDir, "determinism"),
       onCall: (call) => writeTraceCallArtifacts(paths.traceSuite, call)
     });
     await writeText(paths.traceRaw, traceOutput.rawText);
@@ -47,7 +53,7 @@ export async function runPipeline({ config, sourceRoot, rubric, options }) {
 
     const replayArtifacts = await replayTraceInput({
       trace: paths.traceSuite,
-      root: options.root,
+      root: traceOutput.determinism.report.runtime.runtimeRoot || options.root,
       url: options.url,
       path: options.path || "/index.html",
       port: options.port,

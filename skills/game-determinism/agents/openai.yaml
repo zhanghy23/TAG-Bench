@@ -1,0 +1,4 @@
+interface:
+  display_name: "Game Determinism"
+  short_description: "Diagnose and adapt nondeterministic HTML game runtimes"
+  default_prompt: "Use $game-determinism to diagnose a game that remains nondeterministic after standard runtime injection."

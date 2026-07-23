@@ -73,7 +73,10 @@ export async function replayTraceInput(options) {
     const tracePath = join(traceDir, `${stem}.trace.json`);
     const videoPath = join(videoDir, `${stem}.webm`);
     const screenshotPath = join(screenshotDir, `${stem}.png`);
-    await writeJson(tracePath, trace);
+    const replayTrace = suite.determinism && !trace.determinism
+      ? { ...trace, determinism: suite.determinism }
+      : trace;
+    await writeJson(tracePath, replayTrace);
     await replayTrace({
       ...options,
       trace: tracePath,

@@ -16,7 +16,7 @@ function usage() {
   console.log(`HTML Game Eval Harness
 
 Commands:
-  node cli.mjs trace  --source-root ./game/source --out trace-suite.json [--config config.json]
+  node cli.mjs trace  --source-root ./game/source --out trace-suite.json [--root ./game/source]
   node cli.mjs replay --trace trace-suite.json --root ./dist --path /index.html --video-dir ./replays
   node cli.mjs judge  --video replay.webm --out judge.json [--rubric rubric.json]
   node cli.mjs run    --source-root ./game/source --root ./dist --path /index.html --run-dir ./runs/demo
@@ -24,6 +24,8 @@ Commands:
 Common options:
   --config <file>         API profile configuration. Defaults to project config.json.
   --source-root <dir>     Game source directory supplied to Trace Agent.
+  --root <dir>            Runtime root to build/probe; trace defaults to --source-root.
+  --url <url>             Runtime URL to probe instead of serving a local root.
   --rubric <file>         Judge rubric. Defaults to examples/rubric.default.json.
   --headed               Show the browser during replay.
   --video-dir <dir>       Output directory for Trace Suite replay videos.
@@ -49,6 +51,12 @@ async function main() {
     const output = await generateTrace({
       profile: config.traceAgent,
       sourceRoot,
+      runtimeRoot: options.root || sourceRoot,
+      url: options.url,
+      path: options.path || "/index.html",
+      port: options.port,
+      autoBuild: !options.noBuild,
+      determinismArtifactDir: `${requestedOut}.determinism`,
       onCall: async (call) => {
         const artifacts = await writeTraceCallArtifacts(requestedOut, call);
         console.log(`[trace] ${call.stage} raw response: ${artifacts.raw}`);
