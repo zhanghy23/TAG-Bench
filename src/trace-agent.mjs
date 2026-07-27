@@ -148,8 +148,10 @@ export async function generateTrace({
       `[trace] generating trigger conditions for batch ${batchIndex + 1}/${batches.length}`
     );
     const triggerUserPrompt = [
-      "Generate one source-grounded trigger specification for each supplied replay trace.",
-      "Use the traces in their supplied order. Generate trigger conditions only; do not validate, instrument, execute, judge, or repair them.",
+      "Generate one version 2 source-grounded trigger specification for each supplied replay trace.",
+      "For every source-grounded trace, return exactly one semantic trigger boundary, one verbatim contiguous source anchor that is unique within its sourceFile and symbol, and one structured probe assertion.",
+      "The anchor is the only probe location. Do not combine source fragments, return alternative anchors, derive source text, or include downstream effects in the trigger.",
+      "Use the traces in their supplied order. Generate specifications only; do not validate, instrument, execute, judge, or repair them.",
       "",
       "VALIDATION TARGET BATCH:",
       JSON.stringify({ targets: targetBatch }, null, 2),
@@ -196,6 +198,7 @@ export async function generateTrace({
     version: 2,
     name: targetPlan?.name || "generated trace suite",
     determinism: determinism.runtime,
+    triggerSpecVersion: 2,
     traces,
     triggerSpecs
   };

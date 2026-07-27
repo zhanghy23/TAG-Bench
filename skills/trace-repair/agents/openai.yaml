@@ -1,0 +1,4 @@
+interface:
+  display_name: "Trace Repair"
+  short_description: "Plan and repair failed traces from checkpoint images"
+  default_prompt: "Plan the shortest reliable path to a source trigger, inspect ordered checkpoint images, and minimally repair the trace."

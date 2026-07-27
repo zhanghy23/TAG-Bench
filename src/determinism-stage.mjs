@@ -8,7 +8,8 @@ import {
   DEFAULT_DETERMINISM_SEED,
   DEFAULT_FIXED_EPOCH_MS,
   installDeterministicRuntime,
-  readDeterminismSnapshot
+  readDeterminismSnapshot,
+  VirtualTimeline
 } from "./deterministic-runtime.mjs";
 import { prepareGameRoot } from "./game-preparer.mjs";
 import { writeJson } from "./files.mjs";
@@ -17,6 +18,7 @@ import { closeStaticServer, startStaticServer } from "./static-server.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL_PATH = join(HERE, "..", "skills", "game-determinism", "SKILL.md");
 const DEFAULT_PROBE_MS = 1500;
+const DEFAULT_PROBE_FPS = 60;
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
 
 export async function establishDeterministicRuntime({
@@ -34,6 +36,7 @@ export async function establishDeterministicRuntime({
   probe = probeDeterminism,
   createCompletion = createChatCompletion,
   probeMs = DEFAULT_PROBE_MS,
+  probeFps = DEFAULT_PROBE_FPS,
   seed = DEFAULT_DETERMINISM_SEED,
   fixedEpochMs = DEFAULT_FIXED_EPOCH_MS
 }) {
@@ -52,6 +55,8 @@ export async function establishDeterministicRuntime({
       seed: String(seed),
       fixedEpochMs: Number(fixedEpochMs),
       probeMs: Number(probeMs),
+      probeFps: Number(probeFps),
+      frameStepped: true,
       viewport: DEFAULT_VIEWPORT,
       injectedApis: [
         "Math.random",
@@ -89,6 +94,7 @@ export async function establishDeterministicRuntime({
       seed,
       fixedEpochMs,
       probeMs,
+      probeFps,
       artifactDir: join(outputDir, "initial")
     });
     if (report.initialProbe.deterministic) {
@@ -164,6 +170,7 @@ export async function establishDeterministicRuntime({
         seed,
         fixedEpochMs,
         probeMs,
+        probeFps,
         adapterInitScript,
         artifactDir: join(outputDir, "repaired")
       });
@@ -212,17 +219,22 @@ export async function probeDeterminism({
   seed = DEFAULT_DETERMINISM_SEED,
   fixedEpochMs = DEFAULT_FIXED_EPOCH_MS,
   probeMs = DEFAULT_PROBE_MS,
+  probeFps = DEFAULT_PROBE_FPS,
   adapterInitScript = null,
   artifactDir,
   viewport = DEFAULT_VIEWPORT
 }) {
   const playwright = await import("playwright");
   const outputDir = resolve(artifactDir);
+  const fps = Number(probeFps);
+  if (!Number.isFinite(fps) || fps <= 0) {
+    throw new Error("determinism probeFps must be a positive number");
+  }
   await mkdir(outputDir, { recursive: true });
-  const browser = await playwright.chromium.launch({ headless: true });
   const runs = [];
-  try {
-    for (let index = 0; index < 2; index++) {
+  for (let index = 0; index < 2; index++) {
+    const browser = await playwright.chromium.launch({ headless: true });
+    try {
       const context = await browser.newContext({
         viewport,
         deviceScaleFactor: 1
@@ -239,7 +251,11 @@ export async function probeDeterminism({
           adapterInitScript
         });
         await page.goto(url, { waitUntil: "load" });
-        await page.clock.runFor(Number(probeMs));
+        const timeline = new VirtualTimeline(page, {
+          frameStepped: true,
+          frameMs: 1000 / fps
+        });
+        await timeline.advanceBy(Number(probeMs));
         const screenshot = await page.screenshot({ fullPage: false });
         const screenshotPath = join(outputDir, `run-${index + 1}.png`);
         await writeFile(screenshotPath, screenshot);
@@ -253,9 +269,9 @@ export async function probeDeterminism({
       } finally {
         await context.close();
       }
+    } finally {
+      await browser.close();
     }
-  } finally {
-    await browser.close();
   }
 
   const comparisons = {

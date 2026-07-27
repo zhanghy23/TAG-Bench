@@ -23,7 +23,11 @@ test("generates traces and their trigger specs in sequential batches of five", a
   const generatedTraceBatches = [];
   let traceBatchIndex = 0;
   let triggerBatchIndex = 0;
-  await writeFile(join(sourceRoot, "index.html"), "<canvas></canvas>", "utf8");
+  await writeFile(
+    join(sourceRoot, "index.html"),
+    "<script>function fixtureHandler() {}</script><canvas></canvas>",
+    "utf8"
+  );
   globalThis.fetch = async (_url, options) => {
     const request = JSON.parse(options.body);
     requests.push(request);
@@ -34,17 +38,27 @@ test("generates traces and their trigger specs in sequential batches of five", a
     } else if (userPrompt.includes("GENERATED TRACE BATCH:")) {
       const traces = generatedTraceBatches[triggerBatchIndex++];
       content = JSON.stringify({
-        version: 1,
+        version: 2,
         triggerSpecs: traces.map((trace) => ({
           traceName: trace.name,
           purpose: trace.purpose,
           status: "source_grounded",
-          trigger: {
+          triggerBoundary: {
             kind: "function_call",
+            description: "fixtureHandler is called",
+            whyThisProvesTrigger: "the handler implements the fixture target",
+            excludedOutcomes: []
+          },
+          anchor: {
             sourceFile: "index.html",
             symbol: "fixtureHandler",
-            condition: "fixtureHandler is called",
+            exactSource: "function fixtureHandler() {}",
+            nodeType: "function",
             observationPoint: "entry"
+          },
+          probeAssertion: {
+            type: "reached",
+            minimumCount: 1
           },
           sourceEvidence: []
         }))
@@ -117,6 +131,24 @@ test("generates traces and their trigger specs in sequential batches of five", a
     );
     assert.deepEqual(output.traceSuite.traces.map((trace) => trace.purpose), targets);
     assert.deepEqual(output.traceSuite.triggerSpecs.map((spec) => spec.purpose), targets);
+    assert.equal(output.traceSuite.triggerSpecVersion, 2);
+    assert.ok(
+      output.traceSuite.triggerSpecs.every(
+        (spec) =>
+          spec.anchor.exactSource === "function fixtureHandler() {}" &&
+          spec.probeAssertion.type === "reached"
+      )
+    );
+    const triggerRequests = requests.filter((request) =>
+      request.messages[1].content.includes("GENERATED TRACE BATCH:")
+    );
+    assert.equal(triggerRequests.length, 3);
+    for (const request of triggerRequests) {
+      assert.match(request.messages[1].content, /one verbatim contiguous source anchor/);
+      assert.match(request.messages[1].content, /one structured probe assertion/);
+      assert.match(request.messages[0].content, /anchor\.exactSource/);
+      assert.match(request.messages[0].content, /downstream effects/);
+    }
     for (const request of requests) {
       assert.equal(request.messages.length, 2);
       assert.match(request.messages[1].content, /SOURCE FILE: index\.html/);

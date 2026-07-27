@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { replayTraceInput } from "../src/replay-stage.mjs";
+
+test("replays every Trace Suite item and writes inherited determinism", async () => {
+  const root = await mkdtemp(join(tmpdir(), "replay-stage-"));
+  try {
+    const suitePath = join(root, "suite.json");
+    const replayerPath = join(root, "stub-replayer.mjs");
+    await writeFile(replayerPath, "process.exit(0);\n");
+    await writeFile(suitePath, JSON.stringify({
+      name: "suite",
+      determinism: {
+        probeSeed: "suite-seed",
+        fixedEpochMs: 1704067200000
+      },
+      traces: [{
+        version: 1,
+        name: "one",
+        purpose: "exercise one behavior",
+        events: []
+      }]
+    }));
+
+    const artifacts = await replayTraceInput({
+      trace: suitePath,
+      replayer: replayerPath,
+      outputDir: root,
+      traceDir: join(root, "traces"),
+      videoDir: join(root, "videos"),
+      screenshotDir: join(root, "screenshots")
+    });
+
+    assert.equal(artifacts.length, 1);
+    const splitTrace = JSON.parse(await readFile(artifacts[0].trace, "utf8"));
+    assert.equal(splitTrace.determinism.probeSeed, "suite-seed");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

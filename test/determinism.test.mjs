@@ -38,9 +38,42 @@ test("virtual timeline advances browser time monotonically", async () => {
   assert.equal(timeline.elapsedMs, 200);
 });
 
+test("frame-stepped timeline uses identical clock steps with and without wall pacing", async () => {
+  const fastSteps = [];
+  const pacedSteps = [];
+  const fastPage = {
+    clock: {
+      runFor: async (duration) => fastSteps.push(duration)
+    }
+  };
+  const pacedPage = {
+    clock: {
+      runFor: async (duration) => pacedSteps.push(duration)
+    }
+  };
+  const options = {
+    frameStepped: true,
+    frameMs: 20
+  };
+  const fast = new VirtualTimeline(fastPage, options);
+  const paced = new VirtualTimeline(pacedPage, {
+    ...options,
+    paced: true,
+    timeScale: Infinity
+  });
+
+  await fast.advanceBy(55);
+  await paced.advanceBy(55);
+
+  assert.deepEqual(fastSteps, [20, 20, 15]);
+  assert.deepEqual(pacedSteps, fastSteps);
+  assert.equal(fast.elapsedMs, paced.elapsedMs);
+});
+
 test("determinism stage skips the adapter model when the standard probe passes", async () => {
   const root = await mkdtemp(join(tmpdir(), "determinism-pass-"));
   let completionCalls = 0;
+  let probeOptions;
   try {
     const result = await establishDeterministicRuntime({
       profile: {},
@@ -49,7 +82,10 @@ test("determinism stage skips the adapter model when the standard probe passes",
       sourceSummary: { includedFileCount: 1 },
       url: "http://fixture.test/index.html",
       artifactDir: join(root, "artifacts"),
-      probe: async () => passingProbe(),
+      probe: async (options) => {
+        probeOptions = options;
+        return passingProbe();
+      },
       createCompletion: async () => {
         completionCalls += 1;
         throw new Error("unexpected model call");
@@ -59,6 +95,9 @@ test("determinism stage skips the adapter model when the standard probe passes",
     assert.equal(result.report.status, "passed");
     assert.equal(result.runtime.adapterInitScript, null);
     assert.equal(completionCalls, 0);
+    assert.equal(probeOptions.probeFps, 60);
+    assert.equal(result.report.runtime.probeFps, 60);
+    assert.equal(result.report.runtime.frameStepped, true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

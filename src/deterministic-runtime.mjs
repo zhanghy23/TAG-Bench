@@ -129,9 +129,15 @@ export async function readDeterminismSnapshot(page) {
 }
 
 export class VirtualTimeline {
-  constructor(page, { paced = false, timeScale = 1, frameMs = 1000 / 60 } = {}) {
+  constructor(page, {
+    frameStepped = false,
+    paced = false,
+    timeScale = 1,
+    frameMs = 1000 / 60
+  } = {}) {
     this.page = page;
     this.elapsedMs = 0;
+    this.frameStepped = frameStepped;
     this.paced = paced;
     this.timeScale = timeScale;
     this.frameMs = frameMs;
@@ -146,7 +152,7 @@ export class VirtualTimeline {
     let remaining = Number(durationMs);
     if (!Number.isFinite(remaining) || remaining <= 0) return;
     while (remaining > 0) {
-      const step = this.paced ? Math.min(remaining, this.frameMs) : remaining;
+      const step = this.frameStepped ? Math.min(remaining, this.frameMs) : remaining;
       await this.page.clock.runFor(step);
       this.elapsedMs += step;
       remaining -= step;

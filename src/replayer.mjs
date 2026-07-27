@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFile, mkdir } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   DEFAULT_DETERMINISM_SEED,
   DEFAULT_FIXED_EPOCH_MS,
@@ -177,16 +178,16 @@ async function main() {
       await focusElement(page, trace.target.focusSelector);
     }
     const timelineOptions = {
-      paced: Boolean(videoOutputPath || args.headed),
+      wallClockPaced: Boolean(videoOutputPath || args.headed),
       timeScale: args.timeScale
     };
     if (trace.target?.startDelayMs) {
-      const startupTimeline = new VirtualTimeline(page, timelineOptions);
+      const startupTimeline = createTraceTimeline(page, trace, timelineOptions);
       await startupTimeline.advanceBy(Number(trace.target.startDelayMs));
     }
 
     await replayEvents(page, trace, {
-      timeline: new VirtualTimeline(page, timelineOptions),
+      timeline: createTraceTimeline(page, trace, timelineOptions),
       outputDir,
       strict: args.strict
     });
@@ -209,19 +210,35 @@ async function main() {
   }
 }
 
-function validateTrace(trace) {
+export function validateTrace(trace) {
   if (!trace || typeof trace !== "object") throw new Error("trace must be an object");
   if (trace.version !== 1) throw new Error("only trace version 1 is supported");
   if (!Array.isArray(trace.events)) throw new Error("trace.events must be an array");
 }
 
-function getRandomSeed(trace) {
+export function getRandomSeed(trace) {
   const seed = trace.target?.randomSeed ?? trace.randomSeed;
   if (seed == null || seed === "") return null;
   return seed;
 }
 
-async function replayEvents(page, trace, options) {
+export function createTraceTimeline(page, trace, {
+  wallClockPaced = false,
+  timeScale = 1
+} = {}) {
+  const fps = Number(trace.timing?.fps || 60);
+  if (!Number.isFinite(fps) || fps <= 0) {
+    throw new Error("trace timing.fps must be a positive number");
+  }
+  return new VirtualTimeline(page, {
+    frameStepped: true,
+    paced: wallClockPaced,
+    timeScale,
+    frameMs: 1000 / fps
+  });
+}
+
+export async function replayEvents(page, trace, options) {
   const events = normalizeEvents(trace);
   const maxDurationMs = Number(trace.timing?.maxDurationMs || 0);
   if (maxDurationMs > 0 && events.some((ev) => ev.t > maxDurationMs)) {
@@ -358,7 +375,7 @@ async function mapPoint(page, trace, ev) {
   throw new Error(`unknown coordinates.space ${coords.space}`);
 }
 
-async function focusElement(page, selector) {
+export async function focusElement(page, selector) {
   await page.locator(selector).evaluate((el) => {
     if (el instanceof HTMLElement) {
       if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
@@ -400,7 +417,10 @@ function safeName(name) {
   return String(name).replace(/[^a-z0-9_.-]+/gi, "_").slice(0, 80) || "replay";
 }
 
-main().catch((err) => {
-  console.error(`[replay] ${err.message}`);
-  process.exit(1);
-});
+const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
+if (import.meta.url === invokedPath) {
+  main().catch((err) => {
+    console.error(`[replay] ${err.message}`);
+    process.exit(1);
+  });
+}
