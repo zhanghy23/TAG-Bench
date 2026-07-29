@@ -5,12 +5,29 @@ import { createChatCompletion } from "./api-client.mjs";
 import { extractJsonObject } from "./contracts.mjs";
 import { establishDeterministicRuntime } from "./determinism-stage.mjs";
 import { collectSourceSnapshot, formatSourceSnapshot } from "./source-context.mjs";
+import { scanSourceBehaviorInventory } from "./source-behavior-scanner.mjs";
+import { generateComprehensiveTargetPlan } from "./target-planner.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "trace-agent.system.md");
-const TARGET_SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "trace-target-agent.system.md");
 const TRIGGER_SKILL_PATH = join(HERE, "..", "skills", "trigger-spec", "SKILL.md");
 const TRACE_BATCH_SIZE = 5;
+
+export async function generateTargets(options) {
+  const {
+    formattedSource: _formattedSource,
+    determinismSummary: _determinismSummary,
+    ...output
+  } = await generateTargetPlanningContext({
+    ...options,
+    logLabel: options.logLabel || "targets"
+  });
+  return {
+    ...output,
+    rawText: output.calls.map((call) => call.rawText).join("\n"),
+    rawResponse: output.calls.map((call) => call.rawResponse)
+  };
+}
 
 export async function generateTrace({
   profile,
@@ -21,80 +38,44 @@ export async function generateTrace({
   port,
   autoBuild,
   determinismArtifactDir,
+  requirements = "",
   onCall,
-  establishDeterminism = establishDeterministicRuntime
+  establishDeterminism = establishDeterministicRuntime,
+  scanSource = scanSourceBehaviorInventory,
+  planTargets = generateComprehensiveTargetPlan
 }) {
-  const [systemPrompt, targetSystemPrompt, triggerSystemPrompt] = await Promise.all([
+  const [systemPrompt, triggerSystemPrompt] = await Promise.all([
     readFile(SYSTEM_PROMPT_PATH, "utf8"),
-    readFile(TARGET_SYSTEM_PROMPT_PATH, "utf8"),
     readFile(TRIGGER_SKILL_PATH, "utf8")
   ]);
-  const sourceSnapshot = await collectSourceSnapshot(sourceRoot, {
-    maxBytes: profile.maxSourceBytes,
-    maxFileBytes: profile.maxSourceFileBytes
-  });
-  const formattedSource = formatSourceSnapshot(sourceSnapshot);
-  const sourceSummary = {
-    rootName: sourceSnapshot.rootName,
-    includedFileCount: sourceSnapshot.includedFileCount,
-    includedBytes: sourceSnapshot.includedBytes,
-    omittedFileCount: sourceSnapshot.omittedFileCount
-  };
-  const calls = [];
-  const warnings = [];
-  console.log("[trace] checking deterministic runtime before target generation");
-  const determinism = await establishDeterminism({
+  const targetContext = await generateTargetPlanningContext({
     profile,
     sourceRoot,
-    formattedSource,
-    sourceSummary,
     runtimeRoot,
     url,
     path,
     port,
     autoBuild,
-    artifactDir: determinismArtifactDir,
-    onCall
+    determinismArtifactDir,
+    requirements,
+    onCall,
+    establishDeterminism,
+    scanSource,
+    planTargets,
+    logLabel: "trace"
   });
-  const determinismSummary = summarizeDeterminism(determinism.report);
-  console.log(`[trace] deterministic runtime: ${determinism.report.status}`);
-  if (determinism.report.status === "skipped-after-adapter") {
-    warnings.push(
-      `determinism stage skipped after one unsuccessful adapter attempt: ${determinism.report.error}`
-    );
-  }
-
-  const targetUserPrompt = [
-    "Identify a comprehensive set of no more than 20 independent validation targets supported by this HTML game source snapshot.",
-    "Return targets only; do not generate replay actions yet.",
-    "",
-    "DETERMINISTIC RUNTIME:",
-    JSON.stringify(determinismSummary, null, 2),
-    "",
-    formattedSource
-  ].join("\n");
-  const targetMessages = [
-    { role: "system", content: targetSystemPrompt },
-    { role: "user", content: targetUserPrompt }
-  ];
-  const targetResponse = await createChatCompletion(
-    profile,
-    targetMessages,
-    "Trace Target Planner"
-  );
-  const targetCall = parseCall({
-    stage: "targets",
-    input: { messages: targetMessages, sourceSnapshot: sourceSummary },
-    response: targetResponse,
-    label: "Trace Target Planner response"
-  });
-  calls.push(targetCall);
-  if (onCall) await onCall(targetCall);
-  if (targetCall.parseError) warnings.push(targetCall.parseError);
-
-  const targetPlan = targetCall.output;
-  const targets = targetList(targetPlan);
-  console.log(`[trace] target planner returned ${targets.length} target(s)`);
+  const {
+    determinism,
+    determinismSummary,
+    formattedSource,
+    sourceSummary,
+    sourceBehaviorInventory,
+    targetPlan,
+    targetPlanning,
+    targets
+  } = targetContext;
+  const calls = [...targetContext.calls];
+  const warnings = [...targetContext.warnings];
 
   const traces = [];
   const triggerSpecs = [];
@@ -206,12 +187,98 @@ export async function generateTrace({
     traceSuite,
     determinism,
     targetPlan,
+    targetPlanning,
     targets,
     calls,
     warnings,
     sourceSummary,
+    sourceBehaviorInventory,
     rawText: calls.map((call) => call.rawText).join("\n"),
     rawResponse: calls.map((call) => call.rawResponse)
+  };
+}
+
+async function generateTargetPlanningContext({
+  profile,
+  sourceRoot,
+  runtimeRoot,
+  url,
+  path,
+  port,
+  autoBuild,
+  determinismArtifactDir,
+  requirements = "",
+  onCall,
+  establishDeterminism = establishDeterministicRuntime,
+  scanSource = scanSourceBehaviorInventory,
+  planTargets = generateComprehensiveTargetPlan,
+  logLabel = "targets"
+}) {
+  const sourceSnapshot = await collectSourceSnapshot(sourceRoot, {
+    maxBytes: profile.maxSourceBytes,
+    maxFileBytes: profile.maxSourceFileBytes
+  });
+  const formattedSource = formatSourceSnapshot(sourceSnapshot);
+  const sourceSummary = {
+    rootName: sourceSnapshot.rootName,
+    includedFileCount: sourceSnapshot.includedFileCount,
+    includedBytes: sourceSnapshot.includedBytes,
+    omittedFileCount: sourceSnapshot.omittedFileCount
+  };
+  const calls = [];
+  const warnings = [];
+  console.log(`[${logLabel}] checking deterministic runtime before target generation`);
+  const determinism = await establishDeterminism({
+    profile,
+    sourceRoot,
+    formattedSource,
+    sourceSummary,
+    runtimeRoot,
+    url,
+    path,
+    port,
+    autoBuild,
+    artifactDir: determinismArtifactDir,
+    onCall
+  });
+  const determinismSummary = summarizeDeterminism(determinism.report);
+  console.log(`[${logLabel}] deterministic runtime: ${determinism.report.status}`);
+  if (determinism.report.status === "skipped-after-adapter") {
+    warnings.push(
+      `determinism stage skipped after one unsuccessful adapter attempt: ${determinism.report.error}`
+    );
+  }
+
+  console.log(`[${logLabel}] scanning source behavior evidence across nine categories`);
+  const sourceBehaviorInventory = scanSource(sourceSnapshot);
+  console.log(
+    `[${logLabel}] scanner found ${sourceBehaviorInventory.summary.candidateCount} evidence candidate(s)`
+  );
+  const targetPlanning = await planTargets({
+    profile,
+    requirements,
+    sourceSummary,
+    determinismSummary,
+    inventory: sourceBehaviorInventory,
+    onCall
+  });
+  calls.push(...targetPlanning.calls);
+  warnings.push(...targetPlanning.warnings);
+  const targetPlan = targetPlanning.targetPlan;
+  const targets = targetPlanning.targets;
+  console.log(`[${logLabel}] target planner returned ${targets.length} target(s)`);
+
+  return {
+    determinism,
+    determinismSummary,
+    formattedSource,
+    targetPlan,
+    targetPlanning: targetPlanning.report,
+    targets,
+    calls,
+    warnings,
+    sourceSummary,
+    sourceBehaviorInventory
   };
 }
 
@@ -245,11 +312,6 @@ function parseCall({ stage, batchIndex, input, response, label }) {
     rawText: response.text,
     rawResponse: response.payload
   };
-}
-
-function targetList(value) {
-  if (Array.isArray(value)) return value;
-  return Array.isArray(value?.targets) ? value.targets : [];
 }
 
 function traceList(value) {

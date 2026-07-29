@@ -1,0 +1,273 @@
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createChatCompletion } from "./api-client.mjs";
+import { extractJsonObject } from "./contracts.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "trace-target-agent.system.md");
+
+export async function generateComprehensiveTargetPlan({
+  profile,
+  requirements = "",
+  sourceSummary,
+  determinismSummary,
+  inventory,
+  onCall,
+  createCompletion = createChatCompletion,
+  systemPrompt
+}) {
+  const plannerPrompt =
+    systemPrompt == null ? await readFile(SYSTEM_PROMPT_PATH, "utf8") : systemPrompt;
+  const messages = [
+    { role: "system", content: plannerPrompt },
+    {
+      role: "user",
+      content: [
+        "Begin a multi-round target-discovery session.",
+        "Keep a cumulative memory of targets, but do not return replay actions or trigger anchors.",
+        "",
+        "SOURCE SNAPSHOT SUMMARY:",
+        JSON.stringify(sourceSummary, null, 2),
+        "",
+        "DETERMINISTIC RUNTIME:",
+        JSON.stringify(determinismSummary, null, 2),
+        "",
+        "SCANNER ROLE:",
+        inventory.scannerRole
+      ].join("\n")
+    }
+  ];
+  const calls = [];
+  const warnings = [];
+  const accumulatedTargets = [];
+  const targetKeys = new Set();
+  let proposedName = "";
+
+  if (String(requirements).trim()) {
+    const call = await askPlanner({
+      profile,
+      createCompletion,
+      messages,
+      stage: "target-requirements",
+      label: "Requirement Target Extraction",
+      userContent: [
+        "ROUND TYPE: REQUIREMENT EXTRACTION",
+        "Extract every distinct, externally observable validation target explicitly supported by the original game-generation requirements.",
+        "Do not infer source-only mechanics in this round. Do not impose a target-count limit.",
+        'Return exactly {"targets":["..."]}.',
+        "",
+        "ORIGINAL GAME-GENERATION REQUIREMENTS:",
+        String(requirements).trim()
+      ].join("\n"),
+      input: { requirements: String(requirements).trim() },
+      onCall
+    });
+    calls.push(call);
+    if (call.parseError) warnings.push(call.parseError);
+    addTargets(accumulatedTargets, targetKeys, targetList(call.output));
+    if (typeof call.output?.name === "string") proposedName = call.output.name.trim();
+  }
+
+  const emptyCategories = [];
+  for (const category of inventory.categories) {
+    if (category.candidates.length === 0) emptyCategories.push(category.id);
+    const call = await askPlanner({
+      profile,
+      createCompletion,
+      messages,
+      stage: "target-category",
+      categoryId: category.id,
+      label: `Target Category ${category.id}`,
+      userContent: [
+        "ROUND TYPE: SOURCE CATEGORY",
+        `CATEGORY: ${category.title} (${category.id})`,
+        `OBJECTIVE: ${category.objective}`,
+        "",
+        "The scanner candidates below are high-recall evidence bundles, not targets, classifications, or final trigger anchors.",
+        "Review the complete inventory for this category in this single round.",
+        "Infer every distinct externally observable behavior supported by the surrounding source.",
+        "Return every NEW target for this category, including zero if all behavior is already covered or the inventory is empty.",
+        "Do not impose a target-count limit and do not return candidate IDs as targets.",
+        'Return exactly {"targets":["..."]}.',
+        "",
+        "CURRENT TARGET MEMORY:",
+        JSON.stringify(accumulatedTargets, null, 2),
+        "",
+        "COMPLETE SOURCE EVIDENCE INVENTORY:",
+        JSON.stringify(category.candidates, null, 2)
+      ].join("\n"),
+      input: {
+        category: {
+          id: category.id,
+          title: category.title,
+          objective: category.objective
+        },
+        candidates: category.candidates,
+        currentTargets: [...accumulatedTargets]
+      },
+      memoryContent: [
+        `COMPLETED SOURCE CATEGORY: ${category.id}`,
+        `Reviewed ${category.candidates.length} complete scanner evidence bundle(s).`
+      ].join("\n"),
+      onCall
+    });
+    calls.push(call);
+    if (call.parseError) warnings.push(call.parseError);
+    addTargets(accumulatedTargets, targetKeys, targetList(call.output));
+  }
+
+  const consolidationCall = await askPlanner({
+    profile,
+    createCompletion,
+    messages,
+    stage: "target-consolidation",
+    label: "Final Target Audit and Consolidation",
+    userContent: [
+      "ROUND TYPE: FINAL GLOBAL AUDIT AND CONSOLIDATION",
+      "First audit the cumulative targets against the original requirements and all nine completed source categories.",
+      "Add any material externally observable behavior that is still missing directly to the final list.",
+      "Produce the final v4-compatible target object.",
+      "Semantically deduplicate equivalent targets.",
+      "Split a target if it contains multiple independently triggerable behaviors.",
+      "Merge direct visible effects only when they share the same trigger condition.",
+      "Preserve every materially distinct requirement-derived or source-derived behavior.",
+      "Do not impose a target-count limit.",
+      'Return exactly {"name":"short stable suite name","targets":["one concise visible behavior", "..."]}.',
+      "",
+      "TARGETS TO CONSOLIDATE:",
+      JSON.stringify(accumulatedTargets, null, 2),
+      "",
+      "SCANNER COVERAGE SUMMARY:",
+      JSON.stringify(inventory.summary, null, 2),
+      "",
+      "CATEGORIES WITH AN EMPTY SOURCE INVENTORY:",
+      JSON.stringify(emptyCategories)
+    ].join("\n"),
+    input: {
+      targets: [...accumulatedTargets],
+      scannerSummary: inventory.summary,
+      emptyCategories
+    },
+    onCall
+  });
+  calls.push(consolidationCall);
+  if (consolidationCall.parseError) warnings.push(consolidationCall.parseError);
+
+  const consolidatedTargets = normalizedTargets(targetList(consolidationCall.output));
+  const finalTargets =
+    consolidatedTargets.length > 0 ? consolidatedTargets : [...accumulatedTargets];
+  if (consolidatedTargets.length === 0) {
+    warnings.push("Final consolidation returned no valid targets; using accumulated targets");
+  }
+  if (finalTargets.length === 0) {
+    throw new Error("target planning produced no valid targets");
+  }
+
+  const finalName =
+    cleanName(consolidationCall.output?.name) ||
+    cleanName(proposedName) ||
+    `${sourceSummary.rootName || "game"} comprehensive trace suite`;
+
+  return {
+    targetPlan: {
+      name: finalName,
+      targets: finalTargets
+    },
+    targets: finalTargets,
+    accumulatedTargets,
+    calls,
+    warnings,
+    report: {
+      version: 1,
+      requirementRoundRun: Boolean(String(requirements).trim()),
+      categoryCount: inventory.categories.length,
+      categoryCallCount: inventory.categories.length,
+      emptyCategories,
+      scannerSummary: inventory.summary,
+      preConsolidationTargetCount: accumulatedTargets.length,
+      finalTargetCount: finalTargets.length
+    }
+  };
+}
+
+async function askPlanner({
+  profile,
+  createCompletion,
+  messages,
+  stage,
+  categoryId,
+  label,
+  userContent,
+  input,
+  memoryContent,
+  onCall
+}) {
+  const requestMessages = [
+    ...messages.map((message) => ({ ...message })),
+    { role: "user", content: userContent }
+  ];
+  const response = await createCompletion(profile, requestMessages, label);
+  const call = parsePlannerCall({
+    stage,
+    categoryId,
+    input: { ...input, messages: requestMessages },
+    response,
+    label: `${label} response`
+  });
+  messages.push({ role: "user", content: memoryContent || userContent });
+  messages.push({ role: "assistant", content: response.text });
+  if (onCall) await onCall(call);
+  return call;
+}
+
+function parsePlannerCall({
+  stage,
+  categoryId,
+  input,
+  response,
+  label
+}) {
+  let output = null;
+  let parseError = null;
+  try {
+    output = extractJsonObject(response.text, label);
+  } catch (error) {
+    parseError = error.message;
+  }
+  return {
+    stage,
+    categoryId,
+    input,
+    output,
+    parseError,
+    rawText: response.text,
+    rawResponse: response.payload
+  };
+}
+
+function addTargets(output, keys, values) {
+  for (const target of normalizedTargets(values)) {
+    const key = target.toLocaleLowerCase().replace(/\s+/g, " ");
+    if (keys.has(key)) continue;
+    keys.add(key);
+    output.push(target);
+  }
+}
+
+function normalizedTargets(values) {
+  if (!Array.isArray(values)) return [];
+  return values
+    .filter((value) => typeof value === "string")
+    .map((value) => value.trim().replace(/\s+/g, " "))
+    .filter(Boolean);
+}
+
+function targetList(value) {
+  if (Array.isArray(value)) return value;
+  return Array.isArray(value?.targets) ? value.targets : [];
+}
+
+function cleanName(value) {
+  return typeof value === "string" ? value.trim() : "";
+}

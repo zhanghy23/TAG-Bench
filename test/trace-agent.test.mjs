@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chunk, generateTrace } from "../src/trace-agent.mjs";
+import { chunk, generateTargets, generateTrace } from "../src/trace-agent.mjs";
 
 test("splits validation targets into sequential batches of five", () => {
   const targets = Array.from({ length: 12 }, (_, index) => `target-${index + 1}`);
@@ -12,6 +12,93 @@ test("splits validation targets into sequential batches of five", () => {
     targets.slice(5, 10),
     targets.slice(10, 12)
   ]);
+});
+
+test("generates targets without entering trace or trigger generation", async () => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "target-agent-source-"));
+  const targetPlan = {
+    name: "target-only fixture",
+    targets: ["start the game", "complete one round"]
+  };
+  const inventory = {
+    scannerRole: "fixture",
+    categories: [],
+    summary: {
+      candidateCount: 2,
+      categoryCounts: {}
+    }
+  };
+  const plannerCall = {
+    stage: "target-consolidation",
+    input: {},
+    output: targetPlan,
+    parseError: null,
+    rawText: JSON.stringify(targetPlan),
+    rawResponse: { fixture: true }
+  };
+  await writeFile(
+    join(sourceRoot, "index.html"),
+    "<script>function startGame() {}</script><canvas></canvas>",
+    "utf8"
+  );
+
+  try {
+    const output = await generateTargets({
+      profile: {
+        maxSourceBytes: 10000,
+        maxSourceFileBytes: 10000
+      },
+      sourceRoot,
+      runtimeRoot: sourceRoot,
+      determinismArtifactDir: join(sourceRoot, "determinism"),
+      establishDeterminism: async ({ runtimeRoot, artifactDir }) => {
+        assert.equal(runtimeRoot, sourceRoot);
+        assert.equal(artifactDir, join(sourceRoot, "determinism"));
+        return {
+          report: {
+            status: "passed",
+            runtime: {
+              fixedEpochMs: Date.UTC(2024, 0, 1),
+              injectedApis: ["Math.random"]
+            },
+            initialProbe: { deterministic: true }
+          },
+          reportPath: join(sourceRoot, "determinism", "report.json"),
+          runtime: {
+            version: 1,
+            strategy: "seeded-browser-runtime",
+            probeSeed: "test-seed",
+            fixedEpochMs: Date.UTC(2024, 0, 1),
+            adapterInitScript: null
+          }
+        };
+      },
+      scanSource: () => inventory,
+      planTargets: async ({ determinismSummary, inventory: suppliedInventory }) => {
+        assert.equal(determinismSummary.probeDeterministic, true);
+        assert.equal(suppliedInventory, inventory);
+        return {
+          targetPlan,
+          targets: targetPlan.targets,
+          calls: [plannerCall],
+          warnings: [],
+          report: {
+            version: 1,
+            categoryCallCount: 9,
+            finalTargetCount: targetPlan.targets.length
+          }
+        };
+      }
+    });
+
+    assert.deepEqual(output.targetPlan, targetPlan);
+    assert.deepEqual(output.targets, targetPlan.targets);
+    assert.equal(output.calls.length, 1);
+    assert.equal(output.rawText, JSON.stringify(targetPlan));
+    assert.equal("traceSuite" in output, false);
+  } finally {
+    await rm(sourceRoot, { recursive: true, force: true });
+  }
 });
 
 test("generates traces and their trigger specs in sequential batches of five", async () => {
@@ -33,9 +120,7 @@ test("generates traces and their trigger specs in sequential batches of five", a
     requests.push(request);
     const userPrompt = request.messages[1].content;
     let content;
-    if (requests.length === 1) {
-      content = JSON.stringify({ name: "fixture suite", targets });
-    } else if (userPrompt.includes("GENERATED TRACE BATCH:")) {
+    if (userPrompt.includes("GENERATED TRACE BATCH:")) {
       const traces = generatedTraceBatches[triggerBatchIndex++];
       content = JSON.stringify({
         version: 2,
@@ -112,11 +197,21 @@ test("generates traces and their trigger specs in sequential batches of five", a
           adapterInitScript: null
         }
       }),
+      planTargets: async () => ({
+        targetPlan: { name: "fixture suite", targets },
+        targets,
+        calls: [],
+        warnings: [],
+        report: {
+          version: 1,
+          finalTargetCount: targets.length
+        }
+      }),
       onCall: (call) => calls.push(call)
     });
 
-    assert.equal(requests.length, 7);
-    assert.equal(calls.length, 7);
+    assert.equal(requests.length, 6);
+    assert.equal(calls.length, 6);
     assert.deepEqual(
       calls
         .filter((call) => call.stage === "trace-batch")

@@ -72,6 +72,8 @@ async function handleApiRequest(request, response) {
   for await (const chunk of request) chunks.push(chunk);
   const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   const isJudge = body.model === "mock-judge";
+  const systemPrompt = body.messages?.[0]?.content || "";
+  const isTargetPlanner = systemPrompt.includes("Trace Target Planner");
   if (isJudge) {
     const videoPart = body.messages?.[1]?.content?.find((part) => part.type === "video_url");
     if (!videoPart?.video_url?.url?.startsWith("data:video/webm;base64,")) {
@@ -79,14 +81,39 @@ async function handleApiRequest(request, response) {
       response.end(JSON.stringify({ error: { message: "missing video payload" } }));
       return;
     }
-  } else if (!body.messages?.[1]?.content?.includes("SOURCE FILE: index.html")) {
+  } else if (
+    !isTargetPlanner &&
+    !body.messages?.some(
+      (message) =>
+        message.role === "user" &&
+        typeof message.content === "string" &&
+        message.content.includes("SOURCE FILE: index.html")
+    )
+  ) {
     response.writeHead(400, { "content-type": "application/json" });
     response.end(JSON.stringify({ error: { message: "missing source snapshot" } }));
     return;
   }
-  const content = isJudge ? mockJudgeResult() : mockTraceSuite();
+  const content = isJudge
+    ? mockJudgeResult()
+    : isTargetPlanner
+      ? mockTargetPlannerResult(body.messages)
+      : mockTraceSuite();
   response.writeHead(200, { "content-type": "application/json" });
   response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
+}
+
+function mockTargetPlannerResult(messages) {
+  const userPrompt = [...messages]
+    .reverse()
+    .find((message) => message.role === "user")?.content || "";
+  if (userPrompt.includes("ROUND TYPE: FINAL GLOBAL AUDIT AND CONSOLIDATION")) {
+    return {
+      name: "smoke-fixture-suite",
+      targets: ["right movement", "left movement"]
+    };
+  }
+  return { targets: [] };
 }
 
 function mockTraceSuite() {

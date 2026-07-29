@@ -5,6 +5,10 @@ export async function readJson(path) {
   return JSON.parse(await readFile(resolve(path), "utf8"));
 }
 
+export async function readText(path) {
+  return readFile(resolve(path), "utf8");
+}
+
 export async function writeJson(path, value) {
   const absolute = resolve(path);
   await mkdir(dirname(absolute), { recursive: true });

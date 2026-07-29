@@ -6,12 +6,14 @@ import { judgeVideo } from "./vlm-judge.mjs";
 import { replayTraceInput } from "./replay-stage.mjs";
 import { writeJson, writeText } from "./files.mjs";
 
-export async function runPipeline({ config, sourceRoot, rubric, options }) {
+export async function runPipeline({ config, sourceRoot, rubric, requirements = "", options }) {
   const runDir = resolve(options.runDir || defaultRunDir());
   await mkdir(runDir, { recursive: true });
   const paths = {
     traceSuite: join(runDir, "trace-suite.json"),
     traceRaw: join(runDir, "trace-suite.raw.txt"),
+    targetPlanning: join(runDir, "target-planning.json"),
+    sourceInventory: join(runDir, "source-inventory.json"),
     traceDir: join(runDir, "traces"),
     replayDir: join(runDir, "replays"),
     judgeDir: join(runDir, "judges"),
@@ -32,6 +34,7 @@ export async function runPipeline({ config, sourceRoot, rubric, options }) {
     const traceOutput = await generateTrace({
       profile: config.traceAgent,
       sourceRoot,
+      requirements,
       runtimeRoot: options.root || sourceRoot,
       url: options.url,
       path: options.path || "/index.html",
@@ -42,6 +45,12 @@ export async function runPipeline({ config, sourceRoot, rubric, options }) {
     });
     await writeText(paths.traceRaw, traceOutput.rawText);
     await writeJson(paths.traceSuite, traceOutput.traceSuite);
+    await writeJson(paths.targetPlanning, {
+      report: traceOutput.targetPlanning,
+      targetPlan: traceOutput.targetPlan,
+      sourceSummary: traceOutput.sourceSummary
+    });
+    await writeJson(paths.sourceInventory, traceOutput.sourceBehaviorInventory);
     manifest.stages.trace = {
       status: "completed",
       traceCount: traceOutput.traceSuite.traces.length,

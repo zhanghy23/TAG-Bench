@@ -1,14 +1,19 @@
 # HTML Game Eval Harness
 
-A minimal three-stage harness for browser-native HTML games:
+A source-grounded evaluation harness for browser-native HTML games:
 
 ```text
-game source -> source snapshot -> Trace Agent API -> trace-suite.json
+requirements + game source -> comprehensive target planning -> Trace Agent API -> trace-suite.json
 trace suite + local game -> Playwright replay/record -> one WebM per trace
 each WebM + rubric -> VLM Judge API -> one result per trace
 ```
 
-Trace Suite v2 asks the source-only Trace Agent for 2-6 complementary, independently replayable traces. It still has no browser exploration loop, trace ranking, or coverage search. Each video is judged independently; this version intentionally does not invent a cross-trace score aggregation policy.
+Target planning preserves the v4-compatible `{"name":"...","targets":["..."]}`
+contract. It first extracts targets from optional original generation
+requirements, then runs a high-recall source scanner and nine focused LLM
+rounds, audits global coverage, and semantically consolidates the result. The
+existing trace generation, trigger specification, instrumentation,
+verification, and repair contracts remain unchanged.
 
 ## Stored Game Sources
 
@@ -46,6 +51,12 @@ Environment variables override values in `config.json`. You may use different pr
 
 Pass the unbuilt game source directory through `--source-root`. The harness includes readable HTML, JavaScript, TypeScript, CSS, shaders, build configuration, and documentation in a deterministic source snapshot. It skips dependencies, generated distributions, lockfiles, binary files, and minified bundles.
 
+If the original prompt or specification used to generate the game is
+available, pass it with `--requirements`. The file is read as plain text or
+Markdown. Requirement-derived targets and source-derived targets are combined
+before trace generation; omitting the option runs source-derived discovery
+only.
+
 The default snapshot limits are 600 KiB total and 160 KiB per file. They can be adjusted with `traceAgent.maxSourceBytes` and `traceAgent.maxSourceFileBytes` in the API config. This stage analyzes source only; it does not open or play the game.
 
 For gateways that time out during long generations, set `traceAgent.stream` to
@@ -55,12 +66,29 @@ first response chunk.
 
 ## Run Each Stage
 
+Generate targets only, stopping before trace and trigger generation:
+
+```bash
+node cli.mjs targets \
+  --config config.json \
+  --source-root games/catculus/source \
+  --root games/catculus/source \
+  --requirements games/catculus/requirements.md \
+  --out runs/v5/catculus/targets.json
+```
+
+This command performs the deterministic runtime check, source scan, nine
+category calls, and final target consolidation. It writes the v4-compatible
+target object to the requested output and does not generate replay traces,
+trigger specifications, instrumentation, or videos.
+
 Generate and validate a Trace Suite:
 
 ```bash
 node cli.mjs trace \
   --config config.json \
   --source-root games/radius-raid/source \
+  --requirements games/radius-raid/requirements.md \
   --out runs/demo/trace-suite.json
 ```
 
@@ -99,6 +127,7 @@ node cli.mjs judge \
 node cli.mjs run \
   --config config.json \
   --source-root games/radius-raid/source \
+  --requirements games/radius-raid/requirements.md \
   --root games/radius-raid/source \
   --path /index.html \
   --run-dir runs/radius-raid-001 \
@@ -110,6 +139,10 @@ The run directory contains:
 ```text
 trace-suite.json      validated v2 suite contract
 trace-suite.raw.txt   original Trace Agent message
+target-planning.json  final targets plus planning counts and empty categories
+source-inventory.json scanner evidence grouped into nine source categories
+trace-suite.json.targets-*
+                      auditable requirement, category, and final audit/consolidation calls
 traces/               split, independently replayable v1 traces
 replays/              one WebM and final PNG per trace
 judges/               one validated Judge result and raw response per trace
@@ -120,6 +153,7 @@ manifest.json         stage status and artifact paths
 ## Contracts And Prompts
 
 - `prompts/trace-agent.system.md`: exact trace event vocabulary and timing rules.
+- `prompts/trace-target-agent.system.md`: multi-round comprehensive target discovery and consolidation rules.
 - `prompts/vlm-judge.system.md`: evidence-only video scoring rules.
 - `schemas/trace.schema.json`: individual replay trace v1 JSON Schema.
 - `schemas/trace-suite.schema.json`: multi-trace suite v2 JSON Schema.
