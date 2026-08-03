@@ -84,14 +84,16 @@ export async function runPipeline({ config, sourceRoot, rubric, requirements = "
     await writeJson(paths.manifest, manifest);
 
     const judgeResults = [];
-    for (const artifact of replayArtifacts) {
+    for (const [index, artifact] of replayArtifacts.entries()) {
       const stem = basename(artifact.video, extname(artifact.video));
       const resultPath = join(paths.judgeDir, `${stem}.judge.json`);
       const rawPath = join(paths.judgeDir, `${stem}.judge.raw.txt`);
       const judgeOutput = await judgeVideo({
         profile: config.judge,
         videoPath: artifact.video,
-        rubric
+        rubric,
+        scenario: traceOutput.traceSuite.scenarios?.[index] || null,
+        trace: traceOutput.traceSuite.traces[index] || null
       });
       await writeJson(resultPath, judgeOutput.result);
       await writeText(rawPath, judgeOutput.rawText);
@@ -99,6 +101,8 @@ export async function runPipeline({ config, sourceRoot, rubric, requirements = "
         traceName: artifact.name,
         purpose: artifact.purpose,
         coverage: artifact.coverage,
+        targetId: traceOutput.traceSuite.scenarios?.[index]?.targetId || null,
+        scenario: traceOutput.traceSuite.scenarios?.[index] || null,
         video: artifact.video,
         resultPath,
         result: judgeOutput.result

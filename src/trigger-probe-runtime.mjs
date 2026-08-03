@@ -2,12 +2,19 @@ export const TRIGGER_PROBE_GLOBAL = "__HTML_GAME_EVAL_TRIGGER_PROBE__";
 
 export function triggerProbeInitScript({
   targetProbeId = null,
-  assertion = null
+  assertion = null,
+  assertionsByProbeId = null
 } = {}) {
+  const normalizedAssertions = {};
+  for (const [probeId, probeAssertion] of Object.entries(assertionsByProbeId || {})) {
+    if (probeAssertion) normalizedAssertions[String(probeId)] = probeAssertion;
+  }
+  if (targetProbeId != null && assertion) {
+    normalizedAssertions[String(targetProbeId)] = assertion;
+  }
   const globalName = JSON.stringify(TRIGGER_PROBE_GLOBAL);
   const config = JSON.stringify({
-    targetProbeId: targetProbeId == null ? null : String(targetProbeId),
-    assertion: assertion || null
+    assertionsByProbeId: normalizedAssertions
   });
   return `(() => {
     const config = ${config};
@@ -62,9 +69,8 @@ export function triggerProbeInitScript({
       }
       return compare(transition.after, assertion.operator, assertion.expected);
     };
-    const updateAssertion = (item, observation) => {
+    const updateAssertion = (item, observation, assertion) => {
       const evaluation = item.assertionEvaluation;
-      const assertion = config.assertion;
       if (!evaluation || !assertion) return;
 
       if (assertion.type === "reached") {
@@ -140,6 +146,7 @@ export function triggerProbeInitScript({
     };
     const record = (id, kind, value, phase) => {
       const key = String(id);
+      const assertion = config.assertionsByProbeId[key] || null;
       const item = records[key] || (records[key] = {
         id: key,
         count: 0,
@@ -147,9 +154,9 @@ export function triggerProbeInitScript({
         lastSequence: null,
         observations: [],
         observationsTruncated: false,
-        assertionEvaluation: key === config.targetProbeId && config.assertion
+        assertionEvaluation: assertion
           ? {
-              type: config.assertion.type,
+              type: assertion.type,
               passed: false,
               evaluatedCount: 0,
               matchedObservation: null,
@@ -175,7 +182,7 @@ export function triggerProbeInitScript({
         value: safeValue(value)
       };
       retainObservation(item, observation);
-      updateAssertion(item, observation);
+      updateAssertion(item, observation, assertion);
     };
     const api = (operation, id, value, phase) => {
       if (operation === "reached") record(id, "reached", true, null);

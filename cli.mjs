@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, requireOption } from "./src/args.mjs";
 import { loadConfig } from "./src/config.mjs";
@@ -11,6 +12,14 @@ import { runPipeline } from "./src/pipeline.mjs";
 import { instrumentTriggerSpecs } from "./src/trigger-instrumenter.mjs";
 import { verifyTriggerSuite } from "./src/trigger-verifier.mjs";
 import { repairFailedTraces } from "./src/trace-repair.mjs";
+import { resolveTriggerFailures } from "./src/trigger-resolution.mjs";
+import { rankTraceSuite } from "./src/trace-ranking.mjs";
+import {
+  runAdaptiveTraceSelection
+} from "./src/adaptive-trace-selection.mjs";
+import {
+  continueLlmProbeInstrumentation
+} from "./src/llm-probe-continuation.mjs";
 
 const DEFAULT_RUBRIC = fileURLToPath(new URL("./examples/rubric.default.json", import.meta.url));
 const DEFAULT_CONFIG = fileURLToPath(new URL("./config.json", import.meta.url));
@@ -20,8 +29,12 @@ function usage() {
 
 Commands:
   node cli.mjs targets --source-root ./game/source --out targets.json [--requirements requirements.md] [--root ./game/source]
-  node cli.mjs trace  --source-root ./game/source --out trace-suite.json [--requirements requirements.md] [--root ./game/source]
+  node cli.mjs trace  --source-root ./game/source --out trace-suite.json [--targets targets.json | --requirements requirements.md] [--root ./game/source] [--llm-instrument-out-root ./instrumented]
+  node cli.mjs instrument-llm --trace trace-suite.json --source-root ./game/source --out-root ./instrumented [--conversation-prefix trace-suite.json]
   node cli.mjs instrument --trace trace-suite.json --source-root ./game/source --out-root ./instrumented
+  node cli.mjs resolve-triggers --targets targets.json --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./resolved
+  node cli.mjs rank-traces --trace trace-suite.json --out trace-ranking.json
+  node cli.mjs select-traces --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./selection --out selected-suite.json
   node cli.mjs verify-triggers --trace trace-suite.json --instrumentation-report report.json --out verification.json
   node cli.mjs repair-traces --trace trace-suite.json --verification verification.json --instrumentation-report report.json --source-root ./game/source --run-dir ./repairs --out repaired-suite.json
   node cli.mjs replay --trace trace-suite.json --root ./dist --path /index.html --video-dir ./replays
@@ -32,14 +45,22 @@ Common options:
   --config <file>         API profile configuration. Defaults to project config.json.
   --source-root <dir>     Game source directory supplied to Trace Agent.
   --requirements <file>   Optional original game-generation requirements (text or Markdown).
+  --targets <file>        Existing v4-compatible target plan; skips target discovery and planning.
   --out-root <dir>        New source copy written by the instrument command.
+  --llm-instrument-out-root <dir>
+                          Enable the fourth trace-generation call and write an LLM-instrumented source copy.
+  --llm-instrument-report <file>
+                          Fourth-stage instrumentation report. Defaults beside the trace suite.
+  --conversation-prefix <path>
+                          Prefix of saved scenario/trace/probe-plan artifacts. Defaults to --trace.
   --report <file>         Trigger instrumentation report path.
   --instrumentation-report <file>
                           Existing report produced by the instrument command.
   --verification <file>   Existing report produced by verify-triggers.
-  --trace-numbers <list>  One-based trace numbers, comma separated. Default: all failed traces.
-  --max-rounds <n>        Maximum visual repair rounds per Trace. Default: 3.
-  --run-dir <dir>         Directory for repair conversations, videos, frames, and reports.
+  --trace-numbers <list>  One-based trace numbers, comma separated. Verify default: all; repair default: all failed.
+  --max-rounds <n>        Maximum repair rounds. Trigger default: 2; Trace default: 3, hard cap: 5.
+  --run-dir <dir>         Directory for resolution, selection, repair, and audit artifacts.
+  --resume                Resume an interrupted select-traces run from --run-dir.
   --force                 Replace an existing instrumented output root.
   --root <dir>            Runtime root to build/probe; targets/trace default to --source-root.
   --url <url>             Runtime URL to probe instead of serving a local root.
@@ -105,17 +126,25 @@ async function main() {
     const config = await loadConfig(options.config || DEFAULT_CONFIG);
     const sourceRoot = requireOption(options, "sourceRoot");
     const requestedOut = requireOption(options, "out");
-    const requirements = options.requirements ? await readText(options.requirements) : "";
+    const targetPlan = options.targets ? await readJson(options.targets) : undefined;
+    const requirements =
+      !targetPlan && options.requirements ? await readText(options.requirements) : "";
+    if (targetPlan && options.requirements) {
+      console.warn("[trace] --requirements is ignored when --targets is supplied");
+    }
     const output = await generateTrace({
       profile: config.traceAgent,
       sourceRoot,
       requirements,
+      targetPlan,
       runtimeRoot: options.root || sourceRoot,
       url: options.url,
       path: options.path || "/index.html",
       port: options.port,
       autoBuild: !options.noBuild,
       determinismArtifactDir: `${requestedOut}.determinism`,
+      instrumentationOutputRoot: options.llmInstrumentOutRoot,
+      instrumentationForce: Boolean(options.force),
       onCall: async (call) => {
         const artifacts = await writeTraceCallArtifacts(requestedOut, call);
         console.log(`[trace] ${call.stage} raw response: ${artifacts.raw}`);
@@ -125,11 +154,58 @@ async function main() {
     await writeJson(`${requestedOut}.target-planning.json`, {
       report: output.targetPlanning,
       targetPlan: output.targetPlan,
-      sourceSummary: output.sourceSummary
+      sourceSummary: output.sourceSummary,
+      inputTargets: options.targets || null
     });
-    await writeJson(`${requestedOut}.source-inventory.json`, output.sourceBehaviorInventory);
+    if (output.sourceBehaviorInventory) {
+      await writeJson(`${requestedOut}.source-inventory.json`, output.sourceBehaviorInventory);
+    }
+    if (output.instrumentation) {
+      const instrumentationPath = await writeJson(
+        options.llmInstrumentReport || `${requestedOut}.llm-instrumentation.json`,
+        output.instrumentation
+      );
+      console.log(
+        `[trace] LLM instrumentation: ${JSON.stringify(output.instrumentation.summary)}`
+      );
+      console.log(`[trace] instrumented source: ${output.instrumentation.instrumentedRoot}`);
+      console.log(`[trace] instrumentation report: ${instrumentationPath}`);
+    }
     for (const warning of output.warnings) console.warn(`[trace] ${warning}`);
     console.log(`[trace] ${out}`);
+    return;
+  }
+
+  if (command === "instrument-llm") {
+    const config = await loadConfig(options.config || DEFAULT_CONFIG);
+    const tracePath = requireOption(options, "trace");
+    const conversationPrefix = options.conversationPrefix || tracePath;
+    const output = await continueLlmProbeInstrumentation({
+      profile: config.traceAgent,
+      suite: await readJson(tracePath),
+      conversationPrefix,
+      sourceRoot: requireOption(options, "sourceRoot"),
+      outputRoot: requireOption(options, "outRoot"),
+      force: Boolean(options.force),
+      autoBuild: !options.noBuild,
+      path: options.path || "/index.html",
+      onCall: async (call) => {
+        const artifacts = await writeTraceCallArtifacts(conversationPrefix, call);
+        console.log(`[instrument-llm] ${call.stage} raw response: ${artifacts.raw}`);
+      }
+    });
+    const reportPath =
+      options.report ||
+      options.llmInstrumentReport ||
+      `${tracePath}.llm-instrumentation.json`;
+    const report = await writeJson(reportPath, output.instrumentation);
+    console.log(
+      `[instrument-llm] ${JSON.stringify(output.instrumentation.summary)}`
+    );
+    console.log(
+      `[instrument-llm] source: ${output.instrumentation.instrumentedRoot}`
+    );
+    console.log(`[instrument-llm] report: ${report}`);
     return;
   }
 
@@ -150,6 +226,63 @@ async function main() {
     return;
   }
 
+  if (command === "resolve-triggers") {
+    const config = await loadConfig(options.config || DEFAULT_CONFIG);
+    const sourceRoot = requireOption(options, "sourceRoot");
+    const runDir = resolve(requireOption(options, "runDir"));
+    const outputRoot = options.outRoot
+      ? resolve(options.outRoot)
+      : resolve(runDir, "instrumented-source");
+    const output = await resolveTriggerFailures({
+      profile: config.traceAgent,
+      targetPlan: await readJson(requireOption(options, "targets")),
+      suite: await readJson(requireOption(options, "trace")),
+      instrumentation: await readJson(
+        requireOption(options, "instrumentationReport")
+      ),
+      sourceRoot,
+      outputRoot,
+      maxRounds: options.maxRounds,
+      onCall: async (call) => {
+        const artifacts = await writeTraceCallArtifacts(
+          resolve(runDir, "trigger-resolution"),
+          call
+        );
+        console.log(`[resolve-triggers] ${call.traceName} raw response: ${artifacts.raw}`);
+      }
+    });
+    const targetsPath = await writeJson(
+      resolve(runDir, "targets.json"),
+      output.targetPlan
+    );
+    const tracePath = await writeJson(
+      resolve(runDir, "trace-suite.json"),
+      output.traceSuite
+    );
+    const instrumentationPath = await writeJson(
+      resolve(runDir, "instrumentation.json"),
+      output.instrumentation
+    );
+    const reportPath = await writeJson(
+      resolve(runDir, "resolution-report.json"),
+      output.report
+    );
+    console.log(`[resolve-triggers] ${JSON.stringify({
+      status: output.report.status,
+      removed: output.report.removed.length,
+      repaired: output.report.repairs.filter((item) => item.status === "repaired").length,
+      unresolved: output.report.unresolved.length,
+      traces: output.traceSuite.traces.length,
+      instrumented: output.instrumentation.summary.instrumented || 0
+    })}`);
+    console.log(`[resolve-triggers] targets: ${targetsPath}`);
+    console.log(`[resolve-triggers] suite: ${tracePath}`);
+    console.log(`[resolve-triggers] source: ${output.instrumentation.instrumentedRoot}`);
+    console.log(`[resolve-triggers] instrumentation: ${instrumentationPath}`);
+    console.log(`[resolve-triggers] report: ${reportPath}`);
+    return;
+  }
+
   if (command === "verify-triggers") {
     const suite = await readJson(requireOption(options, "trace"));
     const instrumentation = await readJson(requireOption(options, "instrumentationReport"));
@@ -162,11 +295,60 @@ async function main() {
       port: options.port,
       autoBuild: !options.noBuild,
       headed: Boolean(options.headed),
-      outputDir: options.outputDir || process.cwd()
+      outputDir: options.outputDir || process.cwd(),
+      traceNumbers: parseTraceNumbers(options.traceNumbers)
     });
     const out = await writeJson(requireOption(options, "out"), report);
     console.log(`[verify-triggers] ${JSON.stringify(report.summary)}`);
     console.log(`[verify-triggers] report: ${out}`);
+    return;
+  }
+
+  if (command === "rank-traces") {
+    const report = rankTraceSuite(
+      await readJson(requireOption(options, "trace"))
+    );
+    const out = await writeJson(requireOption(options, "out"), report);
+    console.log(`[rank-traces] ${JSON.stringify(report.summary)}`);
+    console.log(`[rank-traces] report: ${out}`);
+    return;
+  }
+
+  if (command === "select-traces") {
+    const config = await loadConfig(options.config || DEFAULT_CONFIG);
+    const output = await runAdaptiveTraceSelection({
+      profile: config.traceAgent,
+      sourceRoot: requireOption(options, "sourceRoot"),
+      suite: await readJson(requireOption(options, "trace")),
+      instrumentation: await readJson(
+        requireOption(options, "instrumentationReport")
+      ),
+      runtimeRoot: options.root,
+      url: options.url,
+      path: options.path || "/index.html",
+      port: options.port,
+      autoBuild: !options.noBuild,
+      headed: Boolean(options.headed),
+      outputDir: requireOption(options, "runDir"),
+      maxRounds: options.maxRounds,
+      resume: Boolean(options.resume)
+    });
+    const out = await writeJson(
+      requireOption(options, "out"),
+      output.traceSuite
+    );
+    console.log(`[select-traces] ${JSON.stringify(output.report.summary)}`);
+    console.log(`[select-traces] status: ${output.report.status}`);
+    console.log(`[select-traces] suite: ${out}`);
+    console.log(`[select-traces] report: ${output.reportPath}`);
+    console.log(
+      `[select-traces] instrumentation: ${output.instrumentationPath}`
+    );
+    if (output.report.status !== "completed") {
+      console.warn(
+        `[select-traces] ${output.report.summary.uncoveredProbes} instrumented probe(s) remain uncovered`
+      );
+    }
     return;
   }
 

@@ -5,9 +5,10 @@ description: Plan the shortest reliable source-grounded interaction path to a ga
 
 # Trace Repair
 
-Act as one continuous agent across planning, visual review, and repair. Preserve prior
-messages and decisions. Treat the source trigger probe as the final authority and visual
-milestones as repair evidence.
+Treat each review request as self-contained. Raw messages and images from earlier rounds are
+intentionally not resent. The supplied CURRENT TRACE is the complete cumulative Trace produced
+by the previous repair, and a compact summary may describe the immediately preceding round.
+Treat the source trigger probe as the final authority and visual milestones as repair evidence.
 
 ## Invariants
 
@@ -28,8 +29,9 @@ milestones as repair evidence.
 ## PLAN Stage
 
 Read the source, failed Trace, trigger specification, instrumentation entry, and verification
-result. Derive the source prerequisites leading to the trigger. Convert them into 2 to 8 ordered
-visual milestones.
+result. Derive the source prerequisites leading to the trigger. Convert them into at least 2
+ordered visual milestones. There is no fixed upper limit; use as many milestones as the trigger
+path needs.
 
 Each checkpoint time must be a deterministic millisecond timestamp within
 `trace.timing.maxDurationMs`. Place it after the relevant action and animation delay. Source-only
@@ -66,9 +68,10 @@ Inspect the attached checkpoint images in milestone order, followed by the final
 Use the supplied final-probe result as non-visual evidence. Identify the first failed milestone
 and explain the visible evidence.
 
-If a repair is needed, return the full replacement Trace. Make the smallest action, coordinate,
-or timing changes required to reach the failed milestone. Preserve all invariants. Update
-milestone checkpoint times only when the repaired event timing requires it.
+If a repair is needed, return the full replacement Trace. It must include every earlier action
+that should remain as well as all new or corrected actions for the next replay. Make the smallest
+action, coordinate, or timing changes required to reach the failed milestone. Preserve all
+invariants. Update milestone checkpoint times only when the repaired event timing requires it.
 
 Return exactly one JSON object:
 

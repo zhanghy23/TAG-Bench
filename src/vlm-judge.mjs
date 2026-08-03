@@ -7,7 +7,13 @@ import { extractJsonObject, validateJudgeResult } from "./contracts.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "vlm-judge.system.md");
 
-export async function judgeVideo({ profile, videoPath, rubric }) {
+export async function judgeVideo({
+  profile,
+  videoPath,
+  rubric,
+  scenario = null,
+  trace = null
+}) {
   const metadata = await stat(videoPath);
   const maxBytes = Number(profile.maxVideoBytes || 50 * 1024 * 1024);
   if (metadata.size > maxBytes) {
@@ -18,6 +24,31 @@ export async function judgeVideo({ profile, videoPath, rubric }) {
   const mime = videoMime(videoPath);
   const contextText = [
     "Evaluate the attached replay video.",
+    ...(scenario
+      ? [
+          "",
+          "VALIDATION SCENARIO:",
+          JSON.stringify({
+            targetId: scenario.targetId,
+            originalTarget: scenario.originalTarget,
+            triggerState: scenario.triggerState,
+            expectedOutcome: scenario.expectedOutcome
+          }, null, 2),
+          "",
+          "Judge the expectedOutcome from video evidence after the replay enters triggerState. Do not treat the source probe as proof that the expectedOutcome is correct."
+        ]
+      : []),
+    ...(trace
+      ? [
+          "",
+          "REPLAY TRACE PURPOSE:",
+          JSON.stringify({
+            name: trace.name,
+            purpose: trace.purpose,
+            coverage: trace.coverage
+          }, null, 2)
+        ]
+      : []),
     "",
     "SCORING RUBRIC:",
     JSON.stringify(rubric, null, 2)

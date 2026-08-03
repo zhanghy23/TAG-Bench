@@ -98,7 +98,7 @@ async function handleApiRequest(request, response) {
     ? mockJudgeResult()
     : isTargetPlanner
       ? mockTargetPlannerResult(body.messages)
-      : mockTraceSuite();
+      : mockTraceAgentResult(body.messages);
   response.writeHead(200, { "content-type": "application/json" });
   response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }));
 }
@@ -110,10 +110,62 @@ function mockTargetPlannerResult(messages) {
   if (userPrompt.includes("ROUND TYPE: FINAL GLOBAL AUDIT AND CONSOLIDATION")) {
     return {
       name: "smoke-fixture-suite",
-      targets: ["right movement", "left movement"]
+      targets: ["start the game", "right movement"]
     };
   }
   return { targets: [] };
+}
+
+function mockTraceAgentResult(messages) {
+  const userPrompt = [...messages]
+    .reverse()
+    .find((message) => message.role === "user")?.content || "";
+  if (userPrompt.includes("Decompose every validation target")) return mockScenarioSuite();
+  if (userPrompt.includes("generate exactly one independent replay trace")) return mockTraceSuite();
+  if (userPrompt.includes("generate one version 4 source-grounded probe plan")) {
+    return mockProbePlanSuite();
+  }
+  throw new Error(`unexpected trace-agent prompt: ${userPrompt.slice(0, 120)}`);
+}
+
+function mockScenarioSuite() {
+  return {
+    version: 1,
+    scenarios: [
+      {
+        targetId: "target-001",
+        originalTarget: "start the game",
+        activation: "load the page and click the canvas",
+        triggerState: {
+          description: "the canvas click handler has set started to true",
+          whyThisIsTheTrigger: "the game has entered its playing lifecycle state"
+        },
+        expectedOutcome: {
+          description: "the game displays its playing presentation",
+          judge: "vlm"
+        },
+        traceGoal: "enter the playing lifecycle state",
+        mustNotValidateInTrace: ["the game displays its playing presentation"],
+        sourceEvidence: []
+      },
+      {
+        targetId: "target-002",
+        originalTarget: "right movement",
+        activation: "start the game and hold ArrowRight",
+        triggerState: {
+          description: "the animation frame enters the started-and-right branch",
+          whyThisIsTheTrigger: "the movement update is now eligible to execute"
+        },
+        expectedOutcome: {
+          description: "the square visibly moves to the right",
+          judge: "vlm"
+        },
+        traceGoal: "enter the active right-movement update branch",
+        mustNotValidateInTrace: ["the square visibly moves to the right"],
+        sourceEvidence: []
+      }
+    ]
+  };
 }
 
 function mockTraceSuite() {
@@ -121,18 +173,81 @@ function mockTraceSuite() {
     version: 2,
     name: "smoke-fixture-suite",
     traces: [
-      mockTrace("smoke-move-right", "right movement", ["entry flow", "movement"], "ArrowRight"),
-      mockTrace("smoke-move-left", "left movement", ["alternate control"], "ArrowLeft")
+      mockTrace("smoke-start", "enter the playing lifecycle state", "target-001"),
+      mockTrace(
+        "smoke-move-right",
+        "enter the active right-movement update branch",
+        "target-002",
+        "ArrowRight"
+      )
     ]
   };
 }
 
-function mockTrace(name, purpose, coverage, key) {
+function mockProbePlanSuite() {
+  return {
+    version: 4,
+    probePlans: [
+      {
+        targetId: "target-001",
+        traceName: "smoke-start",
+        purpose: "enter the playing lifecycle state",
+        status: "source_grounded",
+        probeTemplate: "statement_after_reached",
+        triggerBoundary: {
+          kind: "state_transition",
+          description: "the click handler sets started to true",
+          whyThisProvesTrigger: "the game has entered its playing state",
+          excludedOutcomes: ["the game displays its playing presentation"]
+        },
+        anchor: {
+          sourceFile: "index.html",
+          symbol: "canvas click handler",
+          exactSource: "started = true;"
+        },
+        assertionParameters: null,
+        sourceEvidence: []
+      },
+      {
+        targetId: "target-002",
+        traceName: "smoke-move-right",
+        purpose: "enter the active right-movement update branch",
+        status: "source_grounded",
+        probeTemplate: "branch_reached",
+        triggerBoundary: {
+          kind: "branch_entry",
+          description: "the frame loop enters the started-and-right branch",
+          whyThisProvesTrigger: "the movement update has become active",
+          excludedOutcomes: ["the square visibly moves to the right"]
+        },
+        anchor: {
+          sourceFile: "index.html",
+          symbol: "frame",
+          exactSource: "if (started && right) x = Math.min(600, x + 2);"
+        },
+        assertionParameters: null,
+        sourceEvidence: []
+      }
+    ]
+  };
+}
+
+function mockTrace(name, purpose, targetId, key = null) {
+  const events = [
+    { t: 100, type: "pointer.click", button: "left", x: 320, y: 180, durationMs: 35 }
+  ];
+  if (key) {
+    events.push(
+      { t: 300, type: "key.down", key },
+      { t: 1000, type: "key.up", key }
+    );
+  }
+  events.push({ t: 1200, type: "marker", label: "trigger state entered" });
   return {
     version: 1,
     name,
     purpose,
-    coverage,
+    coverage: [targetId],
     viewport: { width: 640, height: 360, deviceScaleFactor: 1 },
     target: {
       waitUntil: "load",
@@ -144,12 +259,7 @@ function mockTrace(name, purpose, coverage, key) {
     },
     coordinates: { space: "element", selector: "canvas", width: 640, height: 360 },
     timing: { unit: "ms", fps: 60, maxDurationMs: 1500 },
-    events: [
-      { t: 100, type: "pointer.click", button: "left", x: 320, y: 180, durationMs: 35 },
-      { t: 300, type: "key.down", key },
-      { t: 1000, type: "key.up", key },
-      { t: 1200, type: "marker", label: "movement demonstrated" }
-    ]
+    events
   };
 }
 

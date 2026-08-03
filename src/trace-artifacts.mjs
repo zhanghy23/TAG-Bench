@@ -23,8 +23,30 @@ function artifactSuffix(call) {
     return `targets-${category}`;
   }
   if (call.stage === "determinism-adapter") return "determinism-adapter";
-  if (call.stage === "trigger-batch") {
-    return `trigger-batch-${String(call.batchIndex + 1).padStart(2, "0")}`;
+  if (call.stage === "scenario-batch") {
+    return `scenario-batch-${String(call.batchIndex + 1).padStart(2, "0")}`;
+  }
+  if (call.stage === "trace-batch") {
+    return `trace-batch-${String(call.batchIndex + 1).padStart(2, "0")}`;
+  }
+  if (call.stage === "probe-plan-batch" || call.stage === "trigger-batch") {
+    const batch = String(call.batchIndex + 1).padStart(2, "0");
+    const attempt = Number(call.attemptIndex || 0);
+    return attempt === 0
+      ? `probe-plan-batch-${batch}`
+      : `probe-plan-batch-${batch}-repair-${String(attempt).padStart(2, "0")}`;
+  }
+  if (call.stage === "probe-instrumentation-batch") {
+    const batch = String(call.batchIndex + 1).padStart(2, "0");
+    const attempt = Number(call.attemptIndex || 0);
+    return attempt === 0
+      ? `probe-instrumentation-batch-${batch}`
+      : `probe-instrumentation-batch-${batch}-repair-${String(attempt).padStart(2, "0")}`;
+  }
+  if (call.stage === "trigger-resolution") {
+    const round = String(call.roundIndex + 1).padStart(2, "0");
+    const traceName = String(call.traceName || "unknown").replace(/[^a-z0-9_-]+/gi, "-");
+    return `trigger-resolution-${round}-${traceName}`;
   }
   return `batch-${String(call.batchIndex + 1).padStart(2, "0")}`;
 }

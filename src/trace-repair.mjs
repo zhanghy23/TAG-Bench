@@ -13,6 +13,7 @@ import {
 import { verifyTriggerSuite } from "./trigger-verifier.mjs";
 
 const DEFAULT_MAX_ROUNDS = 3;
+const MAX_REPAIR_ROUNDS = 5;
 const MAX_TRACE_DURATION_MS = 60000;
 const ALLOWED_MILESTONE_STATUSES = new Set([
   "pass",
@@ -39,7 +40,12 @@ export async function repairFailedTraces({
   executeRound
 }) {
   assertRepairInputs({ suite, verification, instrumentation });
-  const roundsLimit = boundedInteger(maxRounds, 1, 10, DEFAULT_MAX_ROUNDS);
+  const roundsLimit = boundedInteger(
+    maxRounds,
+    1,
+    MAX_REPAIR_ROUNDS,
+    DEFAULT_MAX_ROUNDS
+  );
   const root = resolve(outputDir);
   const skill = await readFile(
     new URL("../skills/trace-repair/SKILL.md", import.meta.url),
@@ -160,7 +166,7 @@ async function repairOneTrace({
     outputDir,
     `${String(item.traceNumber).padStart(2, "0")}-${safeName(item.trace.name)}`
   );
-  const messages = [
+  const planningMessages = [
     { role: "system", content: skill },
     {
       role: "user",
@@ -173,10 +179,10 @@ async function repairOneTrace({
       })
     }
   ];
-  const planInputMessages = structuredClone(messages);
+  const planInputMessages = structuredClone(planningMessages);
   const planResponse = await createCompletion(
     profile,
-    messages,
+    planningMessages,
     `Trace Repair Agent plan ${item.trace.name}`
   );
   const planOutput = extractJsonObject(
@@ -184,7 +190,10 @@ async function repairOneTrace({
     `Trace Repair Agent plan ${item.trace.name}`
   );
   let milestones = validatePlan(planOutput, item.trace);
-  messages.push({ role: "assistant", content: planResponse.text });
+  const auditMessages = [
+    ...planInputMessages,
+    { role: "assistant", content: planResponse.text }
+  ];
   await writeRepairCallArtifacts({
     directory: traceRoot,
     stem: "plan",
@@ -198,6 +207,7 @@ async function repairOneTrace({
   const rounds = [];
   let status = "exhausted";
   let resolution = `maximum repair rounds reached (${maxRounds})`;
+  let previousRoundSummary = null;
 
   for (let roundNumber = 1; roundNumber <= maxRounds; roundNumber++) {
     console.log(
@@ -220,7 +230,9 @@ async function repairOneTrace({
       roundNumber,
       trace: currentTrace,
       milestones,
-      finalProbe: execution.finalProbe
+      finalProbe: execution.finalProbe,
+      planStrategy: planOutput.strategy,
+      previousRoundSummary
     });
     const reviewMessage = {
       role: "user",
@@ -229,11 +241,14 @@ async function repairOneTrace({
         imagePaths: execution.imagePaths || []
       })
     };
-    messages.push(reviewMessage);
-    const reviewInputMessages = structuredClone(messages);
+    const reviewMessages = [
+      { role: "system", content: skill },
+      reviewMessage
+    ];
+    const reviewInputMessages = structuredClone(reviewMessages);
     const reviewResponse = await createCompletion(
       profile,
-      messages,
+      reviewMessages,
       `Trace Repair Agent review ${item.trace.name} round ${roundNumber}`
     );
     const reviewOutput = extractJsonObject(
@@ -244,7 +259,10 @@ async function repairOneTrace({
       trace: currentTrace,
       milestones
     });
-    messages.push({ role: "assistant", content: reviewResponse.text });
+    auditMessages.push(
+      reviewMessage,
+      { role: "assistant", content: reviewResponse.text }
+    );
 
     const callArtifacts = await writeRepairCallArtifacts({
       directory: roundDir,
@@ -272,6 +290,11 @@ async function repairOneTrace({
       review: reviewOutput,
       callArtifacts
     });
+    previousRoundSummary = summarizeReviewRound({
+      roundNumber,
+      review,
+      finalProbe: execution.finalProbe
+    });
 
     if (allMilestonesPassed && finalProbePassed) {
       status = "completed";
@@ -296,7 +319,10 @@ async function repairOneTrace({
     }
   }
 
-  await writeJson(join(traceRoot, "conversation.json"), sanitizeMessages(messages));
+  await writeJson(
+    join(traceRoot, "conversation.json"),
+    sanitizeMessages(auditMessages)
+  );
   await writeJson(join(traceRoot, "final-trace.json"), currentTrace);
   return {
     traceNumber: item.traceNumber,
@@ -408,13 +434,31 @@ function planningPrompt({
   ].join("\n");
 }
 
-function reviewPrompt({ roundNumber, trace, milestones, finalProbe }) {
+function reviewPrompt({
+  roundNumber,
+  trace,
+  milestones,
+  finalProbe,
+  planStrategy,
+  previousRoundSummary
+}) {
   return [
     "STAGE: REVIEW_AND_REPAIR",
     `REPAIR ROUND: ${roundNumber}`,
+    "This request is self-contained. No earlier raw messages or images are attached.",
+    "CURRENT TRACE is the complete cumulative Trace returned by the previous repair round.",
+    "Preserve its successful actions and return a complete replacement Trace when repair is needed.",
     "Inspect the attached checkpoint images in milestone order.",
     "The images are ordered as the ACTIVE MILESTONES, followed by one final replay frame.",
     "Return only the REVIEW_AND_REPAIR JSON object defined by the skill.",
+    "",
+    "ORIGINAL PLAN STRATEGY:",
+    planStrategy,
+    "",
+    "PREVIOUS ROUND SUMMARY:",
+    previousRoundSummary
+      ? JSON.stringify(previousRoundSummary, null, 2)
+      : "None. This is the first replay round.",
     "",
     "CURRENT TRACE:",
     JSON.stringify(trace, null, 2),
@@ -425,6 +469,25 @@ function reviewPrompt({ roundNumber, trace, milestones, finalProbe }) {
     "FINAL SOURCE PROBE RESULT:",
     JSON.stringify(finalProbe, null, 2)
   ].join("\n");
+}
+
+function summarizeReviewRound({ roundNumber, review, finalProbe }) {
+  return {
+    roundNumber,
+    milestoneStatuses: review.milestoneResults.map((result) => ({
+      id: result.id,
+      status: result.status
+    })),
+    firstFailedMilestoneId: review.firstFailedMilestoneId,
+    diagnosis: review.diagnosis,
+    outcome: review.outcome,
+    finalProbe: finalProbe && typeof finalProbe === "object"
+      ? {
+          status: finalProbe.status,
+          reason: finalProbe.reason
+        }
+      : finalProbe ?? null
+  };
 }
 
 function validatePlan(output, trace) {
@@ -441,8 +504,8 @@ function validatePlan(output, trace) {
 }
 
 function validateMilestones(milestones, trace) {
-  if (!Array.isArray(milestones) || milestones.length < 2 || milestones.length > 8) {
-    throw new Error("repair plan must contain 2..8 milestones");
+  if (!Array.isArray(milestones) || milestones.length < 2) {
+    throw new Error("repair plan must contain at least 2 milestones");
   }
   const ids = new Set();
   const maxDurationMs = Number(trace.timing?.maxDurationMs || 0);

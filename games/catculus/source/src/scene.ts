@@ -54,7 +54,7 @@ export class Scene extends Container {
     private marked: SkillId;
     private skillBg: SkillBg;
     private skillIcons: TextEntity;
-    private maxPossibleMulti: number = 13;
+    private maxPossibleMulti: number = 5;
     private catMoveDelay: number = 1;
 
     constructor(game: Game) {

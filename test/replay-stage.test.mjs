@@ -3,7 +3,22 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { replayTraceInput } from "../src/replay-stage.mjs";
+import {
+  buildReplayArgs,
+  replayTraceInput
+} from "../src/replay-stage.mjs";
+
+test("forwards port zero so the child replayer requests an available port", () => {
+  const args = buildReplayArgs({
+    trace: "trace.json",
+    root: "dist",
+    port: 0
+  });
+  const portIndex = args.indexOf("--port");
+
+  assert.notEqual(portIndex, -1);
+  assert.equal(args[portIndex + 1], "0");
+});
 
 test("replays every Trace Suite item and writes inherited determinism", async () => {
   const root = await mkdtemp(join(tmpdir(), "replay-stage-"));

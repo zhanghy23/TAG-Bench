@@ -79,3 +79,41 @@ test("online state-transition evaluation keeps the first matching transition", (
   );
   assert.equal(evaluation.passed, true);
 });
+
+test("online evaluation independently tracks assertions for multiple probes", () => {
+  const sandbox = {};
+  runInNewContext(
+    triggerProbeInitScript({
+      assertionsByProbeId: {
+        "fixture:reached": {
+          type: "reached",
+          minimumCount: 2
+        },
+        "fixture:transition": {
+          type: "state_transition",
+          operator: "decreased"
+        }
+      }
+    }),
+    sandbox
+  );
+  const probe = sandbox[TRIGGER_PROBE_GLOBAL];
+
+  probe("reached", "fixture:reached");
+  probe("state", "fixture:transition", 4, "before");
+  probe("state", "fixture:transition", 1, "after");
+  probe("reached", "fixture:reached");
+  probe("reached", "fixture:unconfigured");
+
+  const records = probe.snapshot().records;
+  assert.equal(records["fixture:reached"].assertionEvaluation.passed, true);
+  assert.equal(records["fixture:reached"].assertionEvaluation.evaluatedCount, 2);
+  assert.equal(records["fixture:transition"].assertionEvaluation.passed, true);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(
+      records["fixture:transition"].assertionEvaluation.matchedTransition
+    )),
+    { before: 4, after: 1 }
+  );
+  assert.equal(records["fixture:unconfigured"].assertionEvaluation, null);
+});

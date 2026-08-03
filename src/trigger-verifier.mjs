@@ -29,6 +29,7 @@ export async function verifyTriggerSuite({
   autoBuild = true,
   headed = false,
   outputDir = process.cwd(),
+  traceNumbers,
   playwright
 }) {
   if (!Array.isArray(suite?.traces)) throw new Error("trace suite must contain traces");
@@ -38,6 +39,8 @@ export async function verifyTriggerSuite({
   if (!Array.isArray(instrumentation?.entries)) {
     throw new Error("instrumentation report must contain entries");
   }
+  const selectedTraces = selectTraceEntries(suite.traces, traceNumbers);
+  const probeDefinitions = buildProbeDefinitions({ suite, instrumentation });
 
   let server;
   let runtimeRoot = root || instrumentation.instrumentedRoot;
@@ -58,7 +61,7 @@ export async function verifyTriggerSuite({
   const browserApi = playwright || await import("playwright");
   const results = [];
   try {
-    for (const [index, trace] of suite.traces.entries()) {
+    for (const { index, trace } of selectedTraces) {
       const browser = await browserApi.chromium.launch({
         headless: !headed,
         args: ["--autoplay-policy=no-user-gesture-required"]
@@ -75,12 +78,17 @@ export async function verifyTriggerSuite({
           instrumented,
           index,
           url: targetUrl,
-          outputDir: resolve(outputDir)
+          outputDir: resolve(outputDir),
+          probeDefinitions
         });
         results.push(result);
+        const probeProgress = result.probeSummary
+          ? `; all probes ${result.probeSummary.passed}/${result.probeSummary.total} passed, ` +
+            `${result.probeSummary.observed} observed`
+          : "";
         console.log(
           `[verify-triggers] ${String(index + 1).padStart(2, "0")}/${suite.traces.length} ` +
-          `${result.status} ${trace.name}: ${result.reason}`
+          `${result.status} ${trace.name}: ${result.reason}${probeProgress}`
         );
       } finally {
         await browser.close();
@@ -93,6 +101,7 @@ export async function verifyTriggerSuite({
   return {
     version: 1,
     suiteName: suite.name,
+    selectedTraceNumbers: selectedTraces.map(({ index }) => index + 1),
     runtimeRoot: runtimeRoot ? resolve(runtimeRoot) : null,
     url: targetUrl,
     summary: summarize(results),
@@ -100,14 +109,15 @@ export async function verifyTriggerSuite({
   };
 }
 
-async function verifyOneTrace({
+export async function verifyOneTrace({
   browser,
   trace,
   spec,
   instrumented,
   index,
   url,
-  outputDir
+  outputDir,
+  probeDefinitions
 }) {
   const base = {
     index,
@@ -164,7 +174,13 @@ async function verifyOneTrace({
     });
     await installTriggerProbeRuntime(context, {
       targetProbeId: instrumented.probeId,
-      assertion: spec.probeAssertion
+      assertion: spec.probeAssertion,
+      assertionsByProbeId: Object.fromEntries(
+        (probeDefinitions || []).map((definition) => [
+          definition.probeId,
+          definition.assertion
+        ])
+      )
     });
     await page.goto(url, { waitUntil: trace.target?.waitUntil || "load" });
 
@@ -189,7 +205,28 @@ async function verifyOneTrace({
 
     const snapshot = await readTriggerProbeSnapshot(page);
     const record = snapshot.records[instrumented.probeId] || null;
-    const evaluation = evaluateProbeAssertion(spec.probeAssertion, record);
+    const probeResults = evaluateProbeSnapshot(
+      probeDefinitions || [{
+        probeId: instrumented.probeId,
+        traceIndex: index,
+        traceNumber: index + 1,
+        traceName: trace.name,
+        purpose: trace.purpose,
+        assertion: spec.probeAssertion
+      }],
+      snapshot.records
+    );
+    const ownProbe = probeResults.find(
+      (result) => result.probeId === instrumented.probeId
+    );
+    const evaluation = ownProbe?.evaluation ||
+      evaluateProbeAssertion(spec.probeAssertion, record);
+    const passedProbeIds = probeResults
+      .filter((result) => result.status === "passed")
+      .map((result) => result.probeId);
+    const failedProbeIds = probeResults
+      .filter((result) => result.status === "failed")
+      .map((result) => result.probeId);
     return {
       ...base,
       status: evaluation.passed ? "passed" : "failed",
@@ -197,6 +234,16 @@ async function verifyOneTrace({
       evaluation,
       record,
       observedProbeIds: Object.keys(snapshot.records),
+      passedProbeIds,
+      failedProbeIds,
+      probeSummary: {
+        total: probeResults.length,
+        observed: probeResults.filter((result) => result.observed).length,
+        passed: passedProbeIds.length,
+        failed: failedProbeIds.length
+      },
+      probeResults,
+      probeRecords: snapshot.records,
       runtimeErrors
     };
   } catch (error) {
@@ -209,6 +256,24 @@ async function verifyOneTrace({
   } finally {
     await context.close();
   }
+}
+
+export function evaluateProbeSnapshot(probeDefinitions, records = {}) {
+  return probeDefinitions.map((definition) => {
+    const record = records[definition.probeId] || null;
+    const evaluation = evaluateProbeAssertion(definition.assertion, record);
+    return {
+      probeId: definition.probeId,
+      traceIndex: definition.traceIndex,
+      traceNumber: definition.traceNumber,
+      traceName: definition.traceName,
+      purpose: definition.purpose,
+      assertion: definition.assertion,
+      observed: Boolean(record),
+      status: evaluation.passed ? "passed" : "failed",
+      evaluation
+    };
+  });
 }
 
 export function evaluateProbeAssertion(assertion, record) {
@@ -342,4 +407,63 @@ function summarize(results) {
   const summary = { total: results.length, passed: 0, failed: 0 };
   for (const result of results) summary[result.status] += 1;
   return summary;
+}
+
+function selectTraceEntries(traces, traceNumbers) {
+  if (traceNumbers == null) {
+    return traces.map((trace, index) => ({ index, trace }));
+  }
+  if (!Array.isArray(traceNumbers) || traceNumbers.length === 0) {
+    throw new Error("traceNumbers must contain at least one one-based trace number");
+  }
+  const seen = new Set();
+  return traceNumbers.map((traceNumber) => {
+    if (
+      !Number.isInteger(traceNumber) ||
+      traceNumber < 1 ||
+      traceNumber > traces.length
+    ) {
+      throw new Error(
+        `trace number ${JSON.stringify(traceNumber)} is outside 1-${traces.length}`
+      );
+    }
+    if (seen.has(traceNumber)) {
+      throw new Error(`trace number ${traceNumber} was requested more than once`);
+    }
+    seen.add(traceNumber);
+    return { index: traceNumber - 1, trace: traces[traceNumber - 1] };
+  });
+}
+
+function buildProbeDefinitions({ suite, instrumentation }) {
+  const definitions = [];
+  const probeIds = new Set();
+  for (const [index, trace] of suite.traces.entries()) {
+    const spec = suite.triggerSpecs[index];
+    const entry = instrumentation.entries[index];
+    if (
+      !spec ||
+      spec.traceName !== trace.name ||
+      !spec.probeAssertion ||
+      !entry ||
+      entry.traceName !== trace.name ||
+      entry.status !== "instrumented" ||
+      !entry.probeId
+    ) {
+      continue;
+    }
+    if (probeIds.has(entry.probeId)) {
+      throw new Error(`duplicate instrumented probe id ${JSON.stringify(entry.probeId)}`);
+    }
+    probeIds.add(entry.probeId);
+    definitions.push({
+      probeId: entry.probeId,
+      traceIndex: index,
+      traceNumber: index + 1,
+      traceName: trace.name,
+      purpose: trace.purpose,
+      assertion: spec.probeAssertion
+    });
+  }
+  return definitions;
 }

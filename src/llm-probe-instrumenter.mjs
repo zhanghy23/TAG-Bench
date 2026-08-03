@@ -1,0 +1,849 @@
+import {
+  access,
+  cp,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile
+} from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { createChatCompletion } from "./api-client.mjs";
+import { extractJsonObject } from "./contracts.mjs";
+import { prepareGameRoot } from "./game-preparer.mjs";
+import { TRIGGER_PROBE_GLOBAL } from "./trigger-probe-runtime.mjs";
+
+const MAX_ATTEMPTS = 3;
+const SKIPPED_COPY_DIRECTORIES = new Set([
+  ".git",
+  "build",
+  "coverage",
+  "dist",
+  "node_modules",
+  "out"
+]);
+
+export async function createLlmProbeInstrumentationSession({
+  profile,
+  sourceRoot,
+  outputRoot,
+  force = false,
+  autoBuild = true,
+  path = "/index.html",
+  systemPrompt,
+  onCall,
+  createCompletion = createChatCompletion,
+  validateBuild
+}) {
+  if (typeof systemPrompt !== "string" || systemPrompt.trim().length === 0) {
+    throw new Error("probe instrumentation system prompt is required");
+  }
+  const root = resolve(sourceRoot);
+  const instrumentedRoot = resolve(outputRoot);
+  assertSeparateRoots(root, instrumentedRoot);
+  await prepareOutputRoot({ root, instrumentedRoot, force });
+
+  const entries = [];
+  const sites = new Map();
+  const knownProbeFiles = new Map();
+  const batches = [];
+
+  return {
+    async instrumentBatch({
+      batchIndex,
+      plans,
+      traces,
+      scenarios,
+      probeMessages,
+      acceptedProbeResponseText
+    }) {
+      if (!Array.isArray(plans) || !Array.isArray(traces) || plans.length !== traces.length) {
+        throw new Error("probe instrumentation batch requires aligned plans and traces");
+      }
+      const entryStart = entries.length;
+      const batchEntries = plans.map((plan, index) => {
+        const trace = traces[index];
+        const globalIndex = entryStart + index;
+        const probeId = makeProbeId(globalIndex, trace?.name);
+        return {
+          index: globalIndex,
+          targetId: plan?.targetId || null,
+          traceName: trace?.name || plan?.traceName || null,
+          purpose: trace?.purpose || plan?.purpose || null,
+          probeId,
+          status: plan?.status === "source_grounded" ? "pending" : "skipped",
+          reason: plan?.status === "source_grounded"
+            ? null
+            : plan?.reason || "probe plan was not source grounded",
+          anchor: plan?.anchor || null,
+          probeTemplate: plan?.probeTemplate || null,
+          assertion: plan?.assertion || null,
+          siteKey: plan?.status === "source_grounded" ? siteKey(plan) : null,
+          identityKey: plan?.status === "source_grounded" ? identityKey(plan) : null
+        };
+      });
+      const activeEntries = batchEntries.filter((entry) => entry.status === "pending");
+
+      if (activeEntries.length > 0) {
+        const requests = activeEntries.map((entry) => {
+          const plan = plans[entry.index - entryStart];
+          const anchorContextSites = [...sites.values()]
+            .filter((site) =>
+              site.sourceFile === entry.anchor.sourceFile &&
+              entry.anchor.exactSource.includes(site.originalAnchor)
+            )
+            .map((site) => ({
+              siteKey: site.siteKey,
+              originalAnchor: site.originalAnchor,
+              probeTemplate: site.logicalProbes[0]?.probeTemplate || null,
+              probeIds: site.logicalProbes.map((candidate) => candidate.probeId)
+            }));
+          const activeNestedSites = activeEntries
+            .filter((candidate) =>
+              candidate.probeId !== entry.probeId &&
+              candidate.anchor.sourceFile === entry.anchor.sourceFile &&
+              entry.anchor.exactSource.includes(candidate.anchor.exactSource)
+            )
+            .map((candidate) => ({
+              siteKey: candidate.siteKey,
+              originalAnchor: candidate.anchor.exactSource,
+              probeTemplate: candidate.probeTemplate,
+              probeIds: [candidate.probeId]
+            }));
+          const identicalWithProbeIds = [
+            ...activeEntries
+              .filter((candidate) =>
+                candidate.identityKey === entry.identityKey &&
+                candidate.probeId !== entry.probeId
+              )
+              .map((candidate) => candidate.probeId),
+            ...(sites.get(entry.siteKey)?.logicalProbes || [])
+              .filter((candidate) => candidate.identityKey === entry.identityKey)
+              .map((candidate) => candidate.probeId)
+          ];
+          return {
+            probeId: entry.probeId,
+            targetId: entry.targetId,
+            traceName: entry.traceName,
+            purpose: entry.purpose,
+            siteKey: entry.siteKey,
+            existingSiteProbeIds: (sites.get(entry.siteKey)?.logicalProbes || [])
+              .map((candidate) => candidate.probeId),
+            anchorContextSites: mergeAnchorContextSites(anchorContextSites),
+            replacementContextSites: mergeAnchorContextSites([
+              ...anchorContextSites,
+              ...activeNestedSites
+            ]),
+            identicalWithProbeIds,
+            probeTemplate: plan.probeTemplate,
+            triggerBoundary: plan.triggerBoundary,
+            anchor: plan.anchor,
+            assertion: plan.assertion
+          };
+        });
+        const sourceFiles = await currentSourceFiles({
+          root: instrumentedRoot,
+          requests,
+          maxFileBytes: Number(profile.maxSourceFileBytes || 100000)
+        });
+        const instrumentationPrompt = [
+          "Instrument every source-grounded logical probe request in the current source.",
+          "Use one edit for all requests sharing a siteKey. Preserve existing probes and never nest expression wrappers.",
+          "Return the version 1 exact-replacement JSON contract from the system instructions.",
+          "",
+          "INSTRUMENTATION REQUESTS:",
+          JSON.stringify({ requests }, null, 2),
+          "",
+          "EXISTING SITES:",
+          JSON.stringify({ sites: [...sites.values()] }, null, 2),
+          "",
+          "CURRENT SOURCE FILES:",
+          JSON.stringify({ sourceFiles }, null, 2)
+        ].join("\n");
+        let messages = [
+          { role: "system", content: systemPrompt },
+          ...probeMessages.slice(1),
+          { role: "assistant", content: acceptedProbeResponseText },
+          { role: "user", content: instrumentationPrompt }
+        ];
+        let accepted = null;
+        let lastError = null;
+        for (let attemptIndex = 0; attemptIndex < MAX_ATTEMPTS; attemptIndex++) {
+          if (attemptIndex > 0) {
+            console.log(
+              `[trace] repairing source instrumentation for batch ${batchIndex + 1}, ` +
+              `attempt ${attemptIndex + 1}/${MAX_ATTEMPTS}`
+            );
+          }
+          const response = await createCompletion(
+            profile,
+            messages,
+            attemptIndex === 0
+              ? `Probe Instrumentation Agent batch ${batchIndex + 1}`
+              : `Probe Instrumentation Agent batch ${batchIndex + 1} repair ${attemptIndex}`
+          );
+          const call = parseInstrumentationCall({
+            batchIndex,
+            attemptIndex,
+            messages,
+            requests,
+            sourceFiles,
+            response
+          });
+          let validated = null;
+          if (!call.parseError) {
+            try {
+              validated = await validatePatch({
+                value: call.output,
+                requests,
+                root: instrumentedRoot,
+                knownProbeFiles
+              });
+              await validatePatchBuild({
+                root: instrumentedRoot,
+                edits: validated.edits,
+                autoBuild,
+                path,
+                validateBuild
+              });
+            } catch (error) {
+              call.validationError = error.message;
+            }
+          }
+          if (call.parseError) call.validationError = call.parseError;
+          if (onCall) await onCall(call);
+
+          if (!call.validationError) {
+            accepted = validated;
+            await applyEdits(instrumentedRoot, accepted.edits);
+            break;
+          }
+          lastError = call.validationError;
+          console.warn(
+            `[trace] Probe Instrumentation Agent batch ${batchIndex + 1} ` +
+            `attempt ${attemptIndex + 1} rejected: ${lastError}`
+          );
+          if (attemptIndex + 1 < MAX_ATTEMPTS) {
+            messages = [
+              ...messages,
+              { role: "assistant", content: response.text },
+              {
+                role: "user",
+                content: repairPrompt({
+                  error: lastError,
+                  expectedProbeIds: requests.map((request) => request.probeId),
+                  expectedSiteKeys: [...new Set(requests.map((request) => request.siteKey))]
+                })
+              }
+            ];
+          }
+        }
+        if (!accepted) {
+          throw new Error(
+            `Probe Instrumentation Agent batch ${batchIndex + 1} failed after ` +
+            `${MAX_ATTEMPTS} attempts: ${lastError}`
+          );
+        }
+
+        for (const entry of activeEntries) {
+          entry.status = "instrumented";
+          entry.reason = null;
+          entry.instrumentation = {
+            mode: "llm_exact_replacement",
+            probeTemplate: entry.probeTemplate,
+            siteKey: entry.siteKey
+          };
+          knownProbeFiles.set(entry.probeId, entry.anchor.sourceFile);
+          const existingSite = sites.get(entry.siteKey) || {
+            siteKey: entry.siteKey,
+            sourceFile: entry.anchor.sourceFile,
+            symbol: entry.anchor.symbol,
+            originalAnchor: entry.anchor.exactSource,
+            logicalProbes: []
+          };
+          existingSite.logicalProbes.push({
+            probeId: entry.probeId,
+            identityKey: entry.identityKey,
+            probeTemplate: entry.probeTemplate,
+            assertion: entry.assertion
+          });
+          sites.set(entry.siteKey, existingSite);
+        }
+      }
+
+      entries.push(...batchEntries);
+      batches.push({
+        batchIndex,
+        total: batchEntries.length,
+        instrumented: batchEntries.filter((entry) => entry.status === "instrumented").length,
+        skipped: batchEntries.filter((entry) => entry.status === "skipped").length
+      });
+      return batchEntries;
+    },
+
+    report() {
+      return {
+        version: 2,
+        mode: "llm_exact_replacement",
+        sourceRoot: root,
+        instrumentedRoot,
+        probeGlobal: TRIGGER_PROBE_GLOBAL,
+        summary: summarize(entries),
+        entries,
+        sites: [...sites.values()],
+        batches
+      };
+    }
+  };
+}
+
+function parseInstrumentationCall({
+  batchIndex,
+  attemptIndex,
+  messages,
+  requests,
+  sourceFiles,
+  response
+}) {
+  let output = null;
+  let parseError = null;
+  try {
+    output = extractJsonObject(
+      response.text,
+      `Probe Instrumentation Agent batch ${batchIndex + 1} response`
+    );
+  } catch (error) {
+    parseError = error.message;
+  }
+  return {
+    stage: "probe-instrumentation-batch",
+    batchIndex,
+    attemptIndex,
+    input: { messages, requests, sourceFiles },
+    output,
+    parseError,
+    validationError: null,
+    rawText: response.text,
+    rawResponse: response.payload
+  };
+}
+
+async function validatePatch({ value, requests, root, knownProbeFiles }) {
+  if (value?.version !== 1) {
+    throw new Error(`returned version ${JSON.stringify(value?.version)}, expected 1`);
+  }
+  if (!Array.isArray(value.edits)) throw new Error("edits must be an array");
+  const requestById = new Map(requests.map((request) => [request.probeId, request]));
+  const expectedSiteKeys = new Set(requests.map((request) => request.siteKey));
+  const seenProbeIds = new Set();
+  const seenSiteKeys = new Set();
+  const edits = [];
+
+  for (const [editIndex, edit] of value.edits.entries()) {
+    if (!edit || typeof edit !== "object" || Array.isArray(edit)) {
+      throw new Error(`edit ${editIndex + 1} must be an object`);
+    }
+    if (!Array.isArray(edit.probeIds) || edit.probeIds.length === 0) {
+      throw new Error(`edit ${editIndex + 1} must include probeIds`);
+    }
+    if (!Array.isArray(edit.siteKeys) || edit.siteKeys.length === 0) {
+      throw new Error(`edit ${editIndex + 1} must include siteKeys`);
+    }
+    for (const probeId of edit.probeIds) {
+      if (!requestById.has(probeId)) {
+        throw new Error(`edit ${editIndex + 1} contains unknown probeId ${JSON.stringify(probeId)}`);
+      }
+      if (seenProbeIds.has(probeId)) {
+        throw new Error(`probeId ${JSON.stringify(probeId)} appears in more than one edit`);
+      }
+      seenProbeIds.add(probeId);
+    }
+    for (const key of edit.siteKeys) {
+      if (!expectedSiteKeys.has(key)) {
+        throw new Error(`edit ${editIndex + 1} contains unknown siteKey ${JSON.stringify(key)}`);
+      }
+      if (seenSiteKeys.has(key)) {
+        throw new Error(`siteKey ${JSON.stringify(key)} appears in more than one edit`);
+      }
+      seenSiteKeys.add(key);
+    }
+    const editRequests = edit.probeIds.map((probeId) => requestById.get(probeId));
+    const requiredSiteKeys = new Set(editRequests.map((request) => request.siteKey));
+    for (const key of edit.siteKeys) {
+      if (!requiredSiteKeys.has(key)) {
+        throw new Error(`edit ${editIndex + 1} siteKey is not represented by its probeIds`);
+      }
+    }
+    for (const key of requiredSiteKeys) {
+      if (!edit.siteKeys.includes(key)) {
+        throw new Error(`edit ${editIndex + 1} omits siteKey ${JSON.stringify(key)}`);
+      }
+    }
+    const allowedFiles = new Set(editRequests.map((request) => request.anchor.sourceFile));
+    if (!allowedFiles.has(edit.sourceFile)) {
+      throw new Error(`edit ${editIndex + 1} sourceFile does not match its probe requests`);
+    }
+    if (
+      typeof edit.currentExactSource !== "string" ||
+      edit.currentExactSource.length === 0 ||
+      typeof edit.replacement !== "string" ||
+      edit.replacement.length === 0
+    ) {
+      throw new Error(`edit ${editIndex + 1} requires currentExactSource and replacement`);
+    }
+    if (edit.currentExactSource === edit.replacement) {
+      throw new Error(`edit ${editIndex + 1} does not change the source`);
+    }
+    const sourcePath = safeSourcePath(root, edit.sourceFile);
+    const source = await readFile(sourcePath, "utf8");
+    const start = uniqueIndex(source, edit.currentExactSource, `edit ${editIndex + 1} currentExactSource`);
+    const end = start + edit.currentExactSource.length;
+    for (const request of editRequests) {
+      if (
+        !edit.currentExactSource.includes(request.anchor.exactSource) &&
+        !matchesInstrumentedAnchor(
+          edit.currentExactSource,
+          request,
+          request.anchorContextSites
+        )
+      ) {
+        throw new Error(
+          `edit ${editIndex + 1} does not contain original anchor for ${request.probeId}`
+        );
+      }
+      if (
+        request.probeTemplate !== "function_reached" &&
+        request.probeTemplate !== "branch_reached" &&
+        !edit.replacement.includes(request.anchor.exactSource) &&
+        !matchesInstrumentedAnchor(
+          edit.replacement,
+          request,
+          request.replacementContextSites
+        )
+      ) {
+        throw new Error(
+          `edit ${editIndex + 1} replacement removes original anchor for ${request.probeId}`
+        );
+      }
+      validateProbeCode(edit.replacement, request);
+    }
+    for (const marker of markersIn(edit.currentExactSource)) {
+      if (!edit.replacement.includes(marker)) {
+        throw new Error(`edit ${editIndex + 1} removes existing marker ${marker}`);
+      }
+    }
+    const expressionSiteCount = new Set(
+      editRequests
+        .filter((request) => request.probeTemplate === "expression_result")
+        .map((request) => request.siteKey)
+    ).size;
+    if (expressionSiteCount > 0) {
+      const wrapperCount = (
+        edit.replacement.match(
+          /\(\s*\(?__htmlGameEvalValue(?:\s*:\s*any)?\)?\s*=>/g
+        ) || []
+      ).length;
+      if (wrapperCount > expressionSiteCount) {
+        throw new Error(`edit ${editIndex + 1} nests or duplicates expression wrappers`);
+      }
+    }
+    edits.push({
+      sourceFile: edit.sourceFile,
+      currentExactSource: edit.currentExactSource,
+      replacement: edit.replacement,
+      start,
+      end
+    });
+  }
+
+  for (const probeId of requestById.keys()) {
+    if (!seenProbeIds.has(probeId)) {
+      throw new Error(`missing edit for probeId ${JSON.stringify(probeId)}`);
+    }
+  }
+  for (const key of expectedSiteKeys) {
+    if (!seenSiteKeys.has(key)) throw new Error(`missing edit for siteKey ${JSON.stringify(key)}`);
+  }
+  rejectOverlappingEdits(edits);
+  const simulated = await simulateEdits(root, edits);
+  const expectedProbeFiles = new Map(knownProbeFiles);
+  for (const request of requests) {
+    expectedProbeFiles.set(request.probeId, request.anchor.sourceFile);
+  }
+  for (const [probeId, sourceFile] of expectedProbeFiles) {
+    const source = simulated.get(sourceFile) ?? await readFile(safeSourcePath(root, sourceFile), "utf8");
+    requireMarkerPair(source, probeId);
+  }
+  return { edits };
+}
+
+function validateProbeCode(replacement, request) {
+  requireMarkerPair(replacement, request.probeId);
+  const id = JSON.stringify(request.probeId);
+  if (request.probeTemplate === "expression_result") {
+    requireSnippet(replacement, `?.("expression", ${id}, __htmlGameEvalValue)`, request.probeId);
+    return;
+  }
+  if (request.probeTemplate === "statement_state_value") {
+    requireSnippet(replacement, `?.("state", ${id},`, request.probeId);
+    requireSnippet(replacement, `"value")`, request.probeId);
+    return;
+  }
+  if (request.probeTemplate === "statement_state_transition") {
+    requireSnippet(replacement, `?.("state", ${id},`, request.probeId);
+    requireSnippet(replacement, `"before")`, request.probeId);
+    requireSnippet(replacement, `"after")`, request.probeId);
+    return;
+  }
+  requireSnippet(replacement, `?.("reached", ${id})`, request.probeId);
+}
+
+function requireSnippet(source, snippet, probeId) {
+  if (!source.includes(snippet)) {
+    throw new Error(`probe ${JSON.stringify(probeId)} is missing required runtime call ${snippet}`);
+  }
+}
+
+function matchesInstrumentedAnchor(source, request, contextSites = []) {
+  const anchor = request.anchor.exactSource;
+  const positioned = contextSites
+    .map((site) => {
+      const start = anchor.indexOf(site.originalAnchor);
+      return {
+        ...site,
+        start,
+        end: start + site.originalAnchor.length
+      };
+    })
+    .filter((site) => site.start >= 0)
+    .sort((left, right) => left.start - right.start || right.end - left.end);
+  const selected = [];
+  let anchorCursor = 0;
+  for (const site of positioned) {
+    if (site.start < anchorCursor) continue;
+    selected.push(site);
+    anchorCursor = site.end;
+  }
+  if (selected.length === 0) return false;
+
+  const prefix = anchor.slice(0, selected[0].start);
+  const prefixStart = prefix.length > 0 ? source.indexOf(prefix) : 0;
+  if (prefixStart < 0) return false;
+  let sourceCursor = prefixStart + prefix.length;
+
+  for (const [index, site] of selected.entries()) {
+    const nextAnchorStart = selected[index + 1]?.start ?? anchor.length;
+    const nextFragment = anchor.slice(site.end, nextAnchorStart);
+    let nextSourceStart = nextFragment.length > 0
+      ? source.indexOf(nextFragment, sourceCursor)
+      : source.length;
+    let matched = false;
+    while (nextSourceStart >= sourceCursor) {
+      const interval = source.slice(sourceCursor, nextSourceStart);
+      if (
+        containsMarkerPair(interval, site.probeIds) &&
+        (
+          interval.includes(site.originalAnchor) ||
+          ["function_reached", "branch_reached"].includes(site.probeTemplate)
+        )
+      ) {
+        matched = true;
+        break;
+      }
+      if (nextFragment.length === 0) break;
+      nextSourceStart = source.indexOf(nextFragment, nextSourceStart + 1);
+    }
+    if (!matched) return false;
+    sourceCursor = nextSourceStart + nextFragment.length;
+  }
+  return true;
+}
+
+function containsMarkerPair(source, probeIds = []) {
+  return probeIds.some((probeId) => {
+    const begin = source.indexOf(markerBegin(probeId));
+    const end = source.indexOf(markerEnd(probeId), begin);
+    return begin >= 0 && end >= begin;
+  });
+}
+
+function mergeAnchorContextSites(sites) {
+  const merged = new Map();
+  for (const site of sites) {
+    const existing = merged.get(site.siteKey);
+    if (!existing) {
+      merged.set(site.siteKey, {
+        ...site,
+        probeIds: [...new Set(site.probeIds)]
+      });
+      continue;
+    }
+    existing.probeIds = [...new Set([...existing.probeIds, ...site.probeIds])];
+  }
+  return [...merged.values()];
+}
+
+function markerBegin(probeId) {
+  return `/* TRACE_PROBE_BEGIN ${probeId} */`;
+}
+
+function markerEnd(probeId) {
+  return `/* TRACE_PROBE_END ${probeId} */`;
+}
+
+function requireMarkerPair(source, probeId) {
+  const begin = markerBegin(probeId);
+  const end = markerEnd(probeId);
+  if (countOccurrences(source, begin) !== 1 || countOccurrences(source, end) !== 1) {
+    throw new Error(`probe ${JSON.stringify(probeId)} must have exactly one marker pair`);
+  }
+  if (source.indexOf(begin) > source.indexOf(end)) {
+    throw new Error(`probe ${JSON.stringify(probeId)} marker order is invalid`);
+  }
+}
+
+function markersIn(source) {
+  return source.match(/\/\* TRACE_PROBE_(?:BEGIN|END) [^*\r\n]+ \*\//g) || [];
+}
+
+function countOccurrences(source, value) {
+  let count = 0;
+  let cursor = 0;
+  while ((cursor = source.indexOf(value, cursor)) >= 0) {
+    count++;
+    cursor += value.length;
+  }
+  return count;
+}
+
+function uniqueIndex(source, exact, label) {
+  const start = source.indexOf(exact);
+  if (start < 0) throw new Error(`${label} was not found`);
+  if (source.indexOf(exact, start + exact.length) >= 0) {
+    throw new Error(`${label} is not unique`);
+  }
+  return start;
+}
+
+function rejectOverlappingEdits(edits) {
+  const byFile = new Map();
+  for (const edit of edits) {
+    if (!byFile.has(edit.sourceFile)) byFile.set(edit.sourceFile, []);
+    byFile.get(edit.sourceFile).push(edit);
+  }
+  for (const [sourceFile, fileEdits] of byFile) {
+    const sorted = [...fileEdits].sort((left, right) => left.start - right.start);
+    for (let index = 1; index < sorted.length; index++) {
+      if (sorted[index].start < sorted[index - 1].end) {
+        throw new Error(`source edits overlap in ${sourceFile}`);
+      }
+    }
+  }
+}
+
+async function simulateEdits(root, edits) {
+  const result = new Map();
+  const files = [...new Set(edits.map((edit) => edit.sourceFile))];
+  for (const sourceFile of files) {
+    let source = await readFile(safeSourcePath(root, sourceFile), "utf8");
+    const fileEdits = edits
+      .filter((edit) => edit.sourceFile === sourceFile)
+      .sort((left, right) => right.start - left.start);
+    for (const edit of fileEdits) {
+      source =
+        source.slice(0, edit.start) +
+        edit.replacement +
+        source.slice(edit.end);
+    }
+    result.set(sourceFile, source);
+  }
+  return result;
+}
+
+async function applyEdits(root, edits) {
+  const simulated = await simulateEdits(root, edits);
+  await Promise.all(
+    [...simulated].map(([sourceFile, source]) =>
+      writeFile(safeSourcePath(root, sourceFile), source, "utf8")
+    )
+  );
+}
+
+async function validatePatchBuild({
+  root,
+  edits,
+  autoBuild,
+  path,
+  validateBuild
+}) {
+  const temp = await mkdtemp(join(dirname(root), ".llm-probe-stage-"));
+  const stageRoot = join(temp, "source");
+  try {
+    await copySourceRoot(root, stageRoot);
+    await linkDependencies(root, stageRoot);
+    await applyEdits(stageRoot, edits);
+    if (validateBuild) {
+      await validateBuild({ root: stageRoot, path, autoBuild });
+    } else {
+      await prepareGameRoot({ root: stageRoot, path, autoBuild });
+    }
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+async function currentSourceFiles({ root, requests, maxFileBytes }) {
+  const sourceFiles = [];
+  for (const sourceFile of [...new Set(requests.map((request) => request.anchor.sourceFile))]) {
+    const source = await readFile(safeSourcePath(root, sourceFile), "utf8");
+    const fileRequests = requests.filter((request) => request.anchor.sourceFile === sourceFile);
+    sourceFiles.push({
+      sourceFile,
+      content: source.length <= maxFileBytes
+        ? source
+        : sourceExcerpts(source, fileRequests, maxFileBytes),
+      complete: source.length <= maxFileBytes,
+      totalCharacters: source.length
+    });
+  }
+  return sourceFiles;
+}
+
+function sourceExcerpts(source, requests, maxFileBytes) {
+  const excerpts = [];
+  const radius = Math.max(1000, Math.floor(maxFileBytes / Math.max(2, requests.length * 2)));
+  for (const request of requests) {
+    let anchorStart = source.indexOf(request.anchor.exactSource);
+    if (anchorStart < 0) {
+      for (const site of request.anchorContextSites || []) {
+        for (const probeId of site.probeIds || []) {
+          anchorStart = source.indexOf(markerBegin(probeId));
+          if (anchorStart >= 0) break;
+        }
+        if (anchorStart >= 0) break;
+      }
+    }
+    if (anchorStart < 0) continue;
+    excerpts.push(
+      source.slice(
+        Math.max(0, anchorStart - radius),
+        Math.min(source.length, anchorStart + request.anchor.exactSource.length + radius)
+      )
+    );
+  }
+  return excerpts.join("\n\n/* SOURCE_EXCERPT_BOUNDARY */\n\n").slice(0, maxFileBytes);
+}
+
+function repairPrompt({ error, expectedProbeIds, expectedSiteKeys }) {
+  return [
+    "Your previous source-instrumentation patch was rejected.",
+    `VALIDATION OR BUILD ERROR: ${error}`,
+    "Return the complete corrected version 1 object against the same current source.",
+    `Required probeIds: ${JSON.stringify(expectedProbeIds)}`,
+    `Required siteKeys: ${JSON.stringify(expectedSiteKeys)}`,
+    "Preserve all game code and existing probe markers. Use one edit per colliding site and never nest expression wrappers.",
+    "Return JSON only."
+  ].join("\n");
+}
+
+function siteKey(plan) {
+  return stableKey([
+    plan.anchor.sourceFile,
+    plan.anchor.symbol,
+    plan.anchor.exactSource
+  ]);
+}
+
+function identityKey(plan) {
+  return stableKey([
+    plan.anchor.sourceFile,
+    plan.anchor.symbol,
+    plan.anchor.exactSource,
+    plan.probeTemplate,
+    plan.assertion
+  ]);
+}
+
+function stableKey(value) {
+  return `site-${hashString(JSON.stringify(value))}`;
+}
+
+function hashString(value) {
+  return createHash("sha256").update(value).digest("hex").slice(0, 16);
+}
+
+function makeProbeId(index, traceName) {
+  const safeName = String(traceName || `trace-${index + 1}`)
+    .replace(/[^a-z0-9_.:-]+/gi, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 120) || `trace-${index + 1}`;
+  return `${String(index + 1).padStart(3, "0")}:${safeName}`;
+}
+
+function safeSourcePath(root, sourceFile) {
+  if (typeof sourceFile !== "string" || sourceFile.length === 0) {
+    throw new Error("sourceFile must be a non-empty relative path");
+  }
+  const path = resolve(root, sourceFile);
+  const rel = relative(root, path);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) {
+    throw new Error(`sourceFile escapes instrumented root: ${sourceFile}`);
+  }
+  return path;
+}
+
+function summarize(entries) {
+  const summary = { total: entries.length };
+  for (const entry of entries) {
+    summary[entry.status] = (summary[entry.status] || 0) + 1;
+  }
+  return summary;
+}
+
+function assertSeparateRoots(root, instrumentedRoot) {
+  const outputRelative = relative(root, instrumentedRoot);
+  const sourceRelative = relative(instrumentedRoot, root);
+  if (
+    root === instrumentedRoot ||
+    (!outputRelative.startsWith("..") && !isAbsolute(outputRelative)) ||
+    (!sourceRelative.startsWith("..") && !isAbsolute(sourceRelative))
+  ) {
+    throw new Error("source root and instrumented output root must not contain one another");
+  }
+}
+
+async function prepareOutputRoot({ root, instrumentedRoot, force }) {
+  if (await exists(instrumentedRoot)) {
+    if (!force) {
+      throw new Error(
+        `instrumented output root already exists: ${instrumentedRoot}; use force to replace it`
+      );
+    }
+    await rm(instrumentedRoot, { recursive: true, force: true });
+  }
+  await copySourceRoot(root, instrumentedRoot);
+  await linkDependencies(root, instrumentedRoot);
+}
+
+async function copySourceRoot(root, destination) {
+  await cp(root, destination, {
+    recursive: true,
+    filter: (source) => {
+      if (source === root) return true;
+      return !SKIPPED_COPY_DIRECTORIES.has(source.split(/[\\/]/).at(-1));
+    }
+  });
+}
+
+async function linkDependencies(root, destination) {
+  const sourceModules = join(root, "node_modules");
+  if (!(await exists(sourceModules))) return;
+  const destinationModules = join(destination, "node_modules");
+  if (await exists(destinationModules)) return;
+  await symlink(sourceModules, destinationModules, "junction");
+}
+
+async function exists(path) {
+  return access(path).then(() => true, () => false);
+}
