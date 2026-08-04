@@ -296,6 +296,42 @@ entries; the complete cross-target scenario mapping remains in
 more probes still lack a passing trace. Skipped/non-instrumented entries are
 reported separately and are not counted as uncovered.
 
+## V6 Exact Final Trace Selection
+
+After adaptive replay finishes, optimize all successful execution matrices into
+the globally shortest final Trace Suite:
+
+~~~bash
+node cli.mjs optimize-traces \
+  --trace runs/v5/catculus/trace-suite-v4.json \
+  --selection-report runs/v5/catculus/trace-selection-v4-repair/selection-report.json \
+  --instrumentation-report runs/v5/catculus/llm-instrumentation.json \
+  --out runs/v6/catculus/final-trace-suite.json \
+  --report runs/v6/catculus/final-selection-report.json \
+  --instrumentation-out runs/v6/catculus/final-instrumentation.json
+~~~
+
+The command makes no API calls and performs no new browser replay. It reads
+every completed initial and post-repair verification matrix. A trace whose own
+probe failed remains eligible for targets that its real replay did pass. The
+optimization universe is the union of those passed probes; instrumented probes
+that no execution passed and non-instrumented targets are recorded but excluded
+from the optimization constraints.
+
+V6 solves an exact duration-weighted set cover. The primary objective is minimum
+total deterministic replay duration, followed by minimum trace count and a
+stable candidate-id tie break. Zero-coverage and dominated candidates are
+removed before an exact branch-and-bound search. The final suite contains an
+evaluationCatalog for every covered target and a deterministic assignment from
+each target to one retained trace. The final instrumentation artifact keeps
+entries aligned to the retained traces plus evaluationEntries for the complete
+covered probe catalog.
+
+Replaying the V6 suite with verify-triggers evaluates every item in the
+evaluationCatalog on every retained trace. The verification report includes
+aggregate passedProbeIds, failedProbeIds, and probeCoverageSummary, which can be
+checked before the final VLM scoring pass.
+
 Replay every suite item against a local build and record deterministic WebM outputs:
 
 ```bash

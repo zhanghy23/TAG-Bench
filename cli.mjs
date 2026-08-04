@@ -18,6 +18,9 @@ import {
   runAdaptiveTraceSelection
 } from "./src/adaptive-trace-selection.mjs";
 import {
+  optimizeFinalTraceSelection
+} from "./src/final-trace-optimizer.mjs";
+import {
   continueLlmProbeInstrumentation
 } from "./src/llm-probe-continuation.mjs";
 
@@ -35,6 +38,7 @@ Commands:
   node cli.mjs resolve-triggers --targets targets.json --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./resolved
   node cli.mjs rank-traces --trace trace-suite.json --out trace-ranking.json
   node cli.mjs select-traces --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./selection --out selected-suite.json
+  node cli.mjs optimize-traces --trace trace-suite.json --selection-report selection-report.json --instrumentation-report report.json --out final-suite.json --report final-selection.json --instrumentation-out final-instrumentation.json
   node cli.mjs verify-triggers --trace trace-suite.json --instrumentation-report report.json --out verification.json
   node cli.mjs repair-traces --trace trace-suite.json --verification verification.json --instrumentation-report report.json --source-root ./game/source --run-dir ./repairs --out repaired-suite.json
   node cli.mjs replay --trace trace-suite.json --root ./dist --path /index.html --video-dir ./replays
@@ -56,6 +60,11 @@ Common options:
   --report <file>         Trigger instrumentation report path.
   --instrumentation-report <file>
                           Existing report produced by the instrument command.
+  --selection-report <file>
+                          Completed report produced by select-traces.
+  --working-trace <file>  Working Trace Suite containing accepted repairs. Defaults to the selection report artifact.
+  --instrumentation-out <file>
+                          Optimized instrumentation report aligned to the final Trace Suite.
   --verification <file>   Existing report produced by verify-triggers.
   --trace-numbers <list>  One-based trace numbers, comma separated. Verify default: all; repair default: all failed.
   --max-rounds <n>        Maximum repair rounds. Trigger default: 2; Trace default: 3, hard cap: 5.
@@ -349,6 +358,56 @@ async function main() {
         `[select-traces] ${output.report.summary.uncoveredProbes} instrumented probe(s) remain uncovered`
       );
     }
+    return;
+  }
+
+  if (command === "optimize-traces") {
+    const tracePath = requireOption(options, "trace");
+    const selectionReportPath = requireOption(options, "selectionReport");
+    const selectionReport = await readJson(selectionReportPath);
+    const workingTracePath =
+      options.workingTrace ||
+      selectionReport.artifacts?.workingSuite;
+    if (!workingTracePath) {
+      throw new Error(
+        "--working-trace is required when the selection report has no workingSuite artifact"
+      );
+    }
+    const output = await optimizeFinalTraceSelection({
+      suite: await readJson(tracePath),
+      workingSuite: await readJson(workingTracePath),
+      instrumentation: await readJson(
+        requireOption(options, "instrumentationReport")
+      ),
+      selectionReport,
+      selectionReportPath
+    });
+    const suitePath = await writeJson(
+      requireOption(options, "out"),
+      output.traceSuite
+    );
+    const instrumentationPath = await writeJson(
+      requireOption(options, "instrumentationOut"),
+      output.instrumentation
+    );
+    output.report.artifacts = {
+      traceSuite: suitePath,
+      instrumentation: instrumentationPath
+    };
+    const reportPath = await writeJson(
+      requireOption(options, "report"),
+      output.report
+    );
+    output.report.artifacts.report = reportPath;
+    await writeJson(reportPath, output.report);
+    console.log(
+      "[optimize-traces] " + JSON.stringify(output.report.summary)
+    );
+    console.log("[optimize-traces] suite: " + suitePath);
+    console.log("[optimize-traces] report: " + reportPath);
+    console.log(
+      "[optimize-traces] instrumentation: " + instrumentationPath
+    );
     return;
   }
 

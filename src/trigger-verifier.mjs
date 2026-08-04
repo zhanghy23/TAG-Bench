@@ -98,6 +98,13 @@ export async function verifyTriggerSuite({
     await closeStaticServer(server?.server);
   }
 
+  const passedProbeIds = [
+    ...new Set(results.flatMap((result) => result.passedProbeIds || []))
+  ];
+  const expectedProbeIds = probeDefinitions.map(
+    (definition) => definition.probeId
+  );
+  const passedProbeIdSet = new Set(passedProbeIds);
   return {
     version: 1,
     suiteName: suite.name,
@@ -105,6 +112,15 @@ export async function verifyTriggerSuite({
     runtimeRoot: runtimeRoot ? resolve(runtimeRoot) : null,
     url: targetUrl,
     summary: summarize(results),
+    probeCoverageSummary: {
+      total: expectedProbeIds.length,
+      passed: passedProbeIds.length,
+      failed: expectedProbeIds.length - passedProbeIds.length
+    },
+    passedProbeIds,
+    failedProbeIds: expectedProbeIds.filter(
+      (probeId) => !passedProbeIdSet.has(probeId)
+    ),
     results
   };
 }
@@ -435,7 +451,34 @@ function selectTraceEntries(traces, traceNumbers) {
   });
 }
 
-function buildProbeDefinitions({ suite, instrumentation }) {
+export function buildProbeDefinitions({ suite, instrumentation }) {
+  if (Array.isArray(suite.evaluationCatalog)) {
+    const definitions = [];
+    const probeIds = new Set();
+    for (const [index, item] of suite.evaluationCatalog.entries()) {
+      if (!item?.probeId || !item?.assertion) {
+        throw new Error(
+          "evaluation catalog item " + (index + 1) +
+          " requires probeId and assertion"
+        );
+      }
+      if (probeIds.has(item.probeId)) {
+        throw new Error(
+          "duplicate evaluation probe id " + JSON.stringify(item.probeId)
+        );
+      }
+      probeIds.add(item.probeId);
+      definitions.push({
+        probeId: item.probeId,
+        traceIndex: Number(item.originalTraceNumber || index + 1) - 1,
+        traceNumber: Number(item.originalTraceNumber || index + 1),
+        traceName: item.originalTraceName || null,
+        purpose: item.purpose || "",
+        assertion: item.assertion
+      });
+    }
+    return definitions;
+  }
   const definitions = [];
   const probeIds = new Set();
   for (const [index, trace] of suite.traces.entries()) {
