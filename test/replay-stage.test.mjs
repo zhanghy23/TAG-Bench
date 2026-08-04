@@ -20,6 +20,24 @@ test("forwards port zero so the child replayer requests an available port", () =
   assert.equal(args[portIndex + 1], "0");
 });
 
+test("forwards the optional visible replay pointer", () => {
+  const args = buildReplayArgs({
+    trace: "trace.json",
+    showPointer: true
+  });
+
+  assert.equal(args.includes("--show-pointer"), true);
+});
+
+test("forwards optional page audio capture", () => {
+  const args = buildReplayArgs({
+    trace: "trace.json",
+    recordAudio: true
+  });
+
+  assert.equal(args.includes("--record-audio"), true);
+});
+
 test("replays every Trace Suite item and writes inherited determinism", async () => {
   const root = await mkdtemp(join(tmpdir(), "replay-stage-"));
   try {

@@ -3,15 +3,22 @@
 A source-grounded evaluation harness for browser-native HTML games:
 
 ```text
-requirements + game source -> comprehensive target planning -> scenario/trace/probe conversation -> trace-suite.json
+mature game source -> overall game description + comprehensive detailed targets
+detailed targets + generated game source -> scenario/trace/probe conversation -> trace-suite.json
 trace suite + local game -> Playwright replay/record -> one WebM per trace
 each WebM + rubric -> VLM Judge API -> one result per trace
 ```
 
-Target planning preserves the v4-compatible `{"name":"...","targets":["..."]}`
-contract. It first extracts targets from optional original generation
-requirements, then runs a high-recall source scanner and nine focused LLM
-rounds, audits global coverage, and semantically consolidates the result.
+![Source-derived browser game benchmark pipeline](docs/figures/source-derived-browser-game-benchmark.png)
+
+Target planning extends the v4-compatible target object to
+`{"name":"...","description":"...","targets":["..."]}`. Starting only from a
+mature game's source, it runs a high-recall source scanner and nine focused
+LLM rounds, then semantically consolidates every supported behavior. The same
+final consolidation call also writes one cohesive overall game description.
+Together, `description` and `targets` form the trusted requirements document
+for a downstream game-generation model; this stage does not validate the
+mature reference game against those requirements.
 Each group of five targets then uses one continuous three-turn model
 conversation to separate trigger state from expected outcome, generate traces,
 and plan source-grounded probes. An optional fourth turn can apply the probe
@@ -40,6 +47,10 @@ export TRACE_AGENT_API_KEY="..."
 export TRACE_AGENT_MODEL="..."
 export TRACE_AGENT_BASE_URL="https://your-endpoint/v1"
 
+export GAME_GENERATOR_API_KEY="..."
+export GAME_GENERATOR_MODEL="..."
+export GAME_GENERATOR_BASE_URL="https://your-endpoint/v1"
+
 export VLM_JUDGE_API_KEY="..."
 export VLM_JUDGE_MODEL="..."
 export VLM_JUDGE_BASE_URL="https://your-endpoint/v1"
@@ -53,11 +64,8 @@ Environment variables override values in `config.json`. You may use different pr
 
 Pass the unbuilt game source directory through `--source-root`. The harness includes readable HTML, JavaScript, TypeScript, CSS, shaders, build configuration, and documentation in a deterministic source snapshot. It skips dependencies, generated distributions, lockfiles, binary files, and minified bundles.
 
-If the original prompt or specification used to generate the game is
-available, pass it with `--requirements`. The file is read as plain text or
-Markdown. Requirement-derived targets and source-derived targets are combined
-before trace generation; omitting the option runs source-derived discovery
-only.
+Target generation uses the mature game source as its only product input. It
+does not require an original prompt or a hand-written requirements document.
 
 The default snapshot limits are 600 KiB total and 160 KiB per file. They can be adjusted with `traceAgent.maxSourceBytes` and `traceAgent.maxSourceFileBytes` in the API config. This stage analyzes source only; it does not open or play the game.
 
@@ -75,14 +83,33 @@ node cli.mjs targets \
   --config config.json \
   --source-root games/catculus/source \
   --root games/catculus/source \
-  --requirements games/catculus/requirements.md \
   --out runs/v5/catculus/targets.json
 ```
 
-This command performs the deterministic runtime check, source scan, nine
-category calls, and final target consolidation. It writes the v4-compatible
-target object to the requested output and does not generate replay traces,
-trigger specifications, instrumentation, or videos.
+This command reads the mature source without building or running the game. It
+performs the source scan, nine category calls, and one final consolidation
+call. It writes `name`, the
+overall game `description`, and all detailed `targets` to the requested output.
+It does not generate replay traces, trigger specifications, instrumentation,
+or videos.
+
+Generate a new TypeScript game from the trusted description and detailed
+requirements:
+
+```bash
+node cli.mjs generate-game \
+  --config config.json \
+  --targets runs/v6/catculus/targets.json \
+  --out-root games/generated-catculus/source
+```
+
+The game-generation provider is configured independently through the
+`gameGenerator` profile or the `GAME_GENERATOR_API_KEY`,
+`GAME_GENERATOR_MODEL`, and `GAME_GENERATOR_BASE_URL` environment variables.
+The model receives the overall `description` and every detailed target in one
+request. It must return a self-contained TypeScript project whose `npm run
+build` command produces `dist/index.html`. Existing output directories are not
+overwritten unless `--force` is supplied.
 
 Generate and validate a Trace Suite:
 
@@ -341,6 +368,7 @@ node cli.mjs replay \
   --path /index.html \
   --video-dir runs/demo/replays \
   --trace-dir runs/demo/traces \
+  --show-pointer \
   --headed
 ```
 
@@ -360,6 +388,60 @@ node cli.mjs judge \
   --rubric examples/rubric.default.json \
   --out runs/demo/judge.json
 ```
+
+After `optimize-traces` and a suite replay, evaluate every target assigned to
+each final selected video with a multimodal judge and compute a duration-weighted
+visual-quality score:
+
+```bash
+node cli.mjs replay \
+  --trace runs/v6/catculus/final-trace-suite.json \
+  --root runs/v5/catculus/llm-instrumented-source \
+  --path /index.html \
+  --port 0 \
+  --output-dir runs/v6/catculus/final-replay \
+  --video-dir runs/v6/catculus/final-replay/videos \
+  --trace-dir runs/v6/catculus/final-replay/traces \
+  --screenshot-dir runs/v6/catculus/final-replay/screenshots \
+  --record-audio \
+  --show-pointer
+
+VLM_JUDGE_MODEL=seed-2.0-pro node cli.mjs judge-final-suite \
+  --trace runs/v6/catculus/final-trace-suite.json \
+  --selection-report runs/v6/catculus/final-selection-report.json \
+  --video-dir runs/v6/catculus/final-replay/videos \
+  --run-dir runs/v6/catculus/final-vlm-judge \
+  --out runs/v6/catculus/final-vlm-report.json \
+  --resume
+```
+
+`--record-audio` injects a page-level recorder before the game loads, captures
+both HTML media music and Web Audio sound effects, and muxes an Opus track into
+the Playwright WebM. The replay fails loudly if the requested final file has no
+audio stream. Temporary visual-only and audio-only files are removed after a
+successful mux.
+
+`judge-final-suite` converts WebM replays to H.264/AAC MP4 before submission,
+because the selected video judge must accept MP4. It preserves an optional audio
+stream and records audio codec metadata in each judge input. A passed source
+probe authoritatively establishes trigger-state entry but does not make the
+expected outcome pass; the judge evaluates only the subsequent visible or
+audible result. Every evaluated target receives a binary VLM pass/fail decision.
+The same call scores motion fluidity, aesthetics, readability, thematic
+coherence, interaction feedback, and composition/polish on a 0-10 scale. The
+final report includes pass/fail counts relative to all source targets and uses
+actual MP4 duration to calculate the overall and per-dimension weighted means.
+Per-video inputs, raw responses, normalized results, and converted MP4s are kept
+under `--run-dir`; `--resume` reuses already validated per-video results.
+To avoid router timeouts from large structured responses, one video is evaluated
+in sequential batches of at most 12 targets. Each batch is persisted under
+`--run-dir/batches`, so `--resume` also continues inside a partially judged video.
+
+Use `--show-pointer` for behavior-validation videos whose result depends on a
+click, hold, or drag path. The replay adds a page-level, high-contrast cursor;
+while a button is held it turns red and leaves a short red trail. The overlay
+uses `pointer-events: none`, so it cannot change hit testing or game input. It is
+opt-in so clean presentation-only recordings remain unchanged.
 
 ## Run The Full Pipeline
 

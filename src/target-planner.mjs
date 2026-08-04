@@ -29,9 +29,9 @@ export async function generateComprehensiveTargetPlan({
         "",
         "SOURCE SNAPSHOT SUMMARY:",
         JSON.stringify(sourceSummary, null, 2),
-        "",
-        "DETERMINISTIC RUNTIME:",
-        JSON.stringify(determinismSummary, null, 2),
+        ...(determinismSummary
+          ? ["", "DETERMINISTIC RUNTIME:", JSON.stringify(determinismSummary, null, 2)]
+          : []),
         "",
         "SCANNER ROLE:",
         inventory.scannerRole
@@ -42,9 +42,10 @@ export async function generateComprehensiveTargetPlan({
   const warnings = [];
   const accumulatedTargets = [];
   const targetKeys = new Set();
+  const hasRequirements = Boolean(String(requirements).trim());
   let proposedName = "";
 
-  if (String(requirements).trim()) {
+  if (hasRequirements) {
     const call = await askPlanner({
       profile,
       createCompletion,
@@ -125,15 +126,22 @@ export async function generateComprehensiveTargetPlan({
     label: "Final Target Audit and Consolidation",
     userContent: [
       "ROUND TYPE: FINAL GLOBAL AUDIT AND CONSOLIDATION",
-      "First audit the cumulative targets against the original requirements and all nine completed source categories.",
+      hasRequirements
+        ? "First audit the cumulative targets against the original requirements and all nine completed source categories."
+        : "First audit the cumulative targets against all nine completed source categories.",
       "Add any material externally observable behavior that is still missing directly to the final list.",
       "Produce the final v4-compatible target object.",
       "Semantically deduplicate equivalent targets.",
       "Split a target if it contains multiple independently triggerable behaviors.",
       "Merge direct visible effects only when they share the same trigger condition.",
-      "Preserve every materially distinct requirement-derived or source-derived behavior.",
+      hasRequirements
+        ? "Preserve every materially distinct requirement-derived or source-derived behavior."
+        : "Preserve every materially distinct source-derived behavior.",
       "Do not impose a target-count limit.",
-      'Return exactly {"name":"short stable suite name","targets":["one concise visible behavior", "..."]}.',
+      "Also write one concise overall game description for a game-generation model.",
+      "The description must explain the game type, player objective, core gameplay loop, primary interaction style, theme, and progression structure.",
+      "Keep the description high-level and cohesive. Do not enumerate the detailed targets, mention source files or benchmark machinery, or invent unsupported mechanics.",
+      'Return exactly {"name":"short stable suite name","description":"cohesive overall game description","targets":["one concise visible behavior", "..."]}.',
       "",
       "TARGETS TO CONSOLIDATE:",
       JSON.stringify(accumulatedTargets, null, 2),
@@ -168,10 +176,15 @@ export async function generateComprehensiveTargetPlan({
     cleanName(consolidationCall.output?.name) ||
     cleanName(proposedName) ||
     `${sourceSummary.rootName || "game"} comprehensive trace suite`;
+  const description = cleanDescription(consolidationCall.output?.description);
+  if (!description) {
+    warnings.push("Final consolidation returned no overall game description");
+  }
 
   return {
     targetPlan: {
       name: finalName,
+      description,
       targets: finalTargets
     },
     targets: finalTargets,
@@ -180,13 +193,14 @@ export async function generateComprehensiveTargetPlan({
     warnings,
     report: {
       version: 1,
-      requirementRoundRun: Boolean(String(requirements).trim()),
+      requirementRoundRun: hasRequirements,
       categoryCount: inventory.categories.length,
       categoryCallCount: inventory.categories.length,
       emptyCategories,
       scannerSummary: inventory.summary,
       preConsolidationTargetCount: accumulatedTargets.length,
-      finalTargetCount: finalTargets.length
+      finalTargetCount: finalTargets.length,
+      descriptionGenerated: Boolean(description)
     }
   };
 }
@@ -270,4 +284,8 @@ function targetList(value) {
 
 function cleanName(value) {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function cleanDescription(value) {
+  return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
 }

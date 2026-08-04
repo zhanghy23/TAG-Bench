@@ -18,6 +18,7 @@ test("generates targets without entering trace or trigger generation", async () 
   const sourceRoot = await mkdtemp(join(tmpdir(), "target-agent-source-"));
   const targetPlan = {
     name: "target-only fixture",
+    description: "A fixture game where the player completes one round.",
     targets: ["start the game", "complete one round"]
   };
   const inventory = {
@@ -49,33 +50,12 @@ test("generates targets without entering trace or trigger generation", async () 
         maxSourceFileBytes: 10000
       },
       sourceRoot,
-      runtimeRoot: sourceRoot,
-      determinismArtifactDir: join(sourceRoot, "determinism"),
-      establishDeterminism: async ({ runtimeRoot, artifactDir }) => {
-        assert.equal(runtimeRoot, sourceRoot);
-        assert.equal(artifactDir, join(sourceRoot, "determinism"));
-        return {
-          report: {
-            status: "passed",
-            runtime: {
-              fixedEpochMs: Date.UTC(2024, 0, 1),
-              injectedApis: ["Math.random"]
-            },
-            initialProbe: { deterministic: true }
-          },
-          reportPath: join(sourceRoot, "determinism", "report.json"),
-          runtime: {
-            version: 1,
-            strategy: "seeded-browser-runtime",
-            probeSeed: "test-seed",
-            fixedEpochMs: Date.UTC(2024, 0, 1),
-            adapterInitScript: null
-          }
-        };
+      establishDeterminism: async () => {
+        throw new Error("source-only target generation must not probe the runtime");
       },
       scanSource: () => inventory,
       planTargets: async ({ determinismSummary, inventory: suppliedInventory }) => {
-        assert.equal(determinismSummary.probeDeterministic, true);
+        assert.equal(determinismSummary, null);
         assert.equal(suppliedInventory, inventory);
         return {
           targetPlan,
@@ -95,6 +75,7 @@ test("generates targets without entering trace or trigger generation", async () 
     assert.deepEqual(output.targets, targetPlan.targets);
     assert.equal(output.calls.length, 1);
     assert.equal(output.rawText, JSON.stringify(targetPlan));
+    assert.equal(output.determinism, null);
     assert.equal("traceSuite" in output, false);
   } finally {
     await rm(sourceRoot, { recursive: true, force: true });

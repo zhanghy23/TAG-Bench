@@ -82,6 +82,8 @@ export async function generateTargets(options) {
     ...output
   } = await generateTargetPlanningContext({
     ...options,
+    requirements: "",
+    runDeterminism: false,
     logLabel: options.logLabel || "targets"
   });
   return {
@@ -471,6 +473,7 @@ async function generateTargetPlanningContext({
   establishDeterminism = establishDeterministicRuntime,
   scanSource = scanSourceBehaviorInventory,
   planTargets = generateComprehensiveTargetPlan,
+  runDeterminism = true,
   logLabel = "targets"
 }) {
   const normalizedTargetPlan = suppliedTargetPlan
@@ -489,27 +492,33 @@ async function generateTargetPlanningContext({
   };
   const calls = [];
   const warnings = [];
-  const nextStage = normalizedTargetPlan ? "trace generation" : "target generation";
-  console.log(`[${logLabel}] checking deterministic runtime before ${nextStage}`);
-  const determinism = await establishDeterminism({
-    profile,
-    sourceRoot,
-    formattedSource,
-    sourceSummary,
-    runtimeRoot,
-    url,
-    path,
-    port,
-    autoBuild,
-    artifactDir: determinismArtifactDir,
-    onCall
-  });
-  const determinismSummary = summarizeDeterminism(determinism.report);
-  console.log(`[${logLabel}] deterministic runtime: ${determinism.report.status}`);
-  if (determinism.report.status === "skipped-after-adapter") {
-    warnings.push(
-      `determinism stage skipped after one unsuccessful adapter attempt: ${determinism.report.error}`
-    );
+  let determinism = null;
+  let determinismSummary = null;
+  if (runDeterminism) {
+    const nextStage = normalizedTargetPlan ? "trace generation" : "target generation";
+    console.log(`[${logLabel}] checking deterministic runtime before ${nextStage}`);
+    determinism = await establishDeterminism({
+      profile,
+      sourceRoot,
+      formattedSource,
+      sourceSummary,
+      runtimeRoot,
+      url,
+      path,
+      port,
+      autoBuild,
+      artifactDir: determinismArtifactDir,
+      onCall
+    });
+    determinismSummary = summarizeDeterminism(determinism.report);
+    console.log(`[${logLabel}] deterministic runtime: ${determinism.report.status}`);
+    if (determinism.report.status === "skipped-after-adapter") {
+      warnings.push(
+        `determinism stage skipped after one unsuccessful adapter attempt: ${determinism.report.error}`
+      );
+    }
+  } else {
+    console.log(`[${logLabel}] source-only discovery; skipping runtime determinism check`);
   }
 
   if (normalizedTargetPlan) {

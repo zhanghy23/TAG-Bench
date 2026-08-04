@@ -32,6 +32,8 @@ export function buildReplayArgs(options) {
   if (options.screenshot) args.push("--screenshot", resolve(options.screenshot));
   if (options.timeScale) args.push("--time-scale", String(options.timeScale));
   if (options.headed) args.push("--headed");
+  if (options.recordAudio) args.push("--record-audio");
+  if (options.showPointer) args.push("--show-pointer");
   if (options.noBuild) args.push("--no-build");
   args.push("--strict");
   return args;

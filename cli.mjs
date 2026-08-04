@@ -5,6 +5,7 @@ import { parseArgs, requireOption } from "./src/args.mjs";
 import { loadConfig } from "./src/config.mjs";
 import { readJson, readText, writeJson, writeText } from "./src/files.mjs";
 import { generateTargets, generateTrace } from "./src/trace-agent.mjs";
+import { generateGameProject } from "./src/game-generator.mjs";
 import { writeTraceCallArtifacts } from "./src/trace-artifacts.mjs";
 import { replayTraceInput } from "./src/replay-stage.mjs";
 import { judgeVideo } from "./src/vlm-judge.mjs";
@@ -21,6 +22,9 @@ import {
   optimizeFinalTraceSelection
 } from "./src/final-trace-optimizer.mjs";
 import {
+  judgeFinalTraceSuite
+} from "./src/final-suite-judge.mjs";
+import {
   continueLlmProbeInstrumentation
 } from "./src/llm-probe-continuation.mjs";
 
@@ -31,7 +35,8 @@ function usage() {
   console.log(`HTML Game Eval Harness
 
 Commands:
-  node cli.mjs targets --source-root ./game/source --out targets.json [--requirements requirements.md] [--root ./game/source]
+  node cli.mjs targets --source-root ./game/source --out targets.json
+  node cli.mjs generate-game --targets targets.json --out-root ./generated-game/source [--force]
   node cli.mjs trace  --source-root ./game/source --out trace-suite.json [--targets targets.json | --requirements requirements.md] [--root ./game/source] [--llm-instrument-out-root ./instrumented]
   node cli.mjs instrument-llm --trace trace-suite.json --source-root ./game/source --out-root ./instrumented [--conversation-prefix trace-suite.json]
   node cli.mjs instrument --trace trace-suite.json --source-root ./game/source --out-root ./instrumented
@@ -43,14 +48,15 @@ Commands:
   node cli.mjs repair-traces --trace trace-suite.json --verification verification.json --instrumentation-report report.json --source-root ./game/source --run-dir ./repairs --out repaired-suite.json
   node cli.mjs replay --trace trace-suite.json --root ./dist --path /index.html --video-dir ./replays
   node cli.mjs judge  --video replay.webm --out judge.json [--rubric rubric.json]
+  node cli.mjs judge-final-suite --trace final-suite.json --selection-report final-selection.json --video-dir ./replays --run-dir ./final-judge --out final-vlm-report.json [--resume]
   node cli.mjs run    --source-root ./game/source --root ./dist --path /index.html --run-dir ./runs/demo [--requirements requirements.md]
 
 Common options:
   --config <file>         API profile configuration. Defaults to project config.json.
   --source-root <dir>     Game source directory supplied to Trace Agent.
   --requirements <file>   Optional original game-generation requirements (text or Markdown).
-  --targets <file>        Existing v4-compatible target plan; skips target discovery and planning.
-  --out-root <dir>        New source copy written by the instrument command.
+  --targets <file>        Existing target plan used by game generation or trace generation.
+  --out-root <dir>        Output source directory for generation or instrumentation.
   --llm-instrument-out-root <dir>
                           Enable the fourth trace-generation call and write an LLM-instrumented source copy.
   --llm-instrument-report <file>
@@ -70,7 +76,7 @@ Common options:
   --max-rounds <n>        Maximum repair rounds. Trigger default: 2; Trace default: 3, hard cap: 5.
   --run-dir <dir>         Directory for resolution, selection, repair, and audit artifacts.
   --resume                Resume an interrupted select-traces run from --run-dir.
-  --force                 Replace an existing instrumented output root.
+  --force                 Replace an existing generated or instrumented output root.
   --root <dir>            Runtime root to build/probe; targets/trace default to --source-root.
   --url <url>             Runtime URL to probe instead of serving a local root.
   --rubric <file>         Judge rubric. Defaults to examples/rubric.default.json.
@@ -78,6 +84,8 @@ Common options:
   --video-dir <dir>       Output directory for Trace Suite replay videos.
   --trace-dir <dir>       Output directory for split v1 trace files.
   --screenshot-dir <dir>  Output directory for final Trace Suite frames.
+  --record-audio          Capture page music and sound effects into replay videos.
+  --show-pointer          Draw a visible cursor and held-drag trail in replay video.
   --no-build              Disable automatic npm install/build before replay.
   --port <n>              Local static server port. Default: 8080.
   --replayer <file>       Override the built-in src/replayer.mjs.
@@ -95,17 +103,12 @@ async function main() {
     const config = await loadConfig(options.config || DEFAULT_CONFIG);
     const sourceRoot = requireOption(options, "sourceRoot");
     const requestedOut = requireOption(options, "out");
-    const requirements = options.requirements ? await readText(options.requirements) : "";
+    if (options.requirements) {
+      throw new Error("targets uses mature game source only; --requirements is not supported");
+    }
     const output = await generateTargets({
       profile: config.traceAgent,
       sourceRoot,
-      requirements,
-      runtimeRoot: options.root || sourceRoot,
-      url: options.url,
-      path: options.path || "/index.html",
-      port: options.port,
-      autoBuild: !options.noBuild,
-      determinismArtifactDir: `${requestedOut}.determinism`,
       onCall: async (call) => {
         const artifacts = await writeTraceCallArtifacts(requestedOut, call);
         console.log(`[targets] ${call.stage} raw response: ${artifacts.raw}`);
@@ -116,18 +119,41 @@ async function main() {
       report: output.targetPlanning,
       targetPlan: output.targetPlan,
       sourceSummary: output.sourceSummary,
-      determinism: {
-        status: output.determinism.report.status,
-        reportPath: output.determinism.reportPath,
-        runtime: output.determinism.runtime
-      }
+      determinism: { status: "not-run", reason: "source-only target discovery" }
     });
     await writeJson(`${requestedOut}.source-inventory.json`, output.sourceBehaviorInventory);
     await writeText(`${requestedOut}.raw.txt`, output.rawText);
     for (const warning of output.warnings) console.warn(`[targets] ${warning}`);
     console.log(`[targets] generated ${output.targets.length} target(s)`);
     console.log(`[targets] output: ${out}`);
-    console.log(`[targets] determinism: ${output.determinism.reportPath}`);
+    return;
+  }
+
+  if (command === "generate-game") {
+    const config = await loadConfig(options.config || DEFAULT_CONFIG);
+    const targetsPath = requireOption(options, "targets");
+    const outputRoot = requireOption(options, "outRoot");
+    const targetPlan = await readJson(targetsPath);
+    console.log(
+      `[generate-game] generating TypeScript game from ${targetPlan.targets?.length || 0} requirement(s)`
+    );
+    const output = await generateGameProject({
+      profile: config.gameGenerator,
+      targetPlan,
+      outputRoot,
+      force: Boolean(options.force)
+    });
+    const rawPath = await writeText(`${outputRoot}.generation.raw.txt`, output.rawText);
+    const reportPath = await writeJson(`${outputRoot}.generation.json`, {
+      version: output.version,
+      outputRoot: output.outputRoot,
+      project: output.project,
+      specification: output.specification,
+      model: config.gameGenerator.model,
+      rawResponsePath: rawPath
+    });
+    console.log(`[generate-game] wrote ${output.project.fileCount} file(s) to ${output.outputRoot}`);
+    console.log(`[generate-game] report: ${reportPath}`);
     return;
   }
 
@@ -465,6 +491,38 @@ async function main() {
     const out = await writeJson(requireOption(options, "out"), output.result);
     await writeText(`${out}.raw.txt`, output.rawText);
     console.log(`[judge] ${out}`);
+    return;
+  }
+
+  if (command === "judge-final-suite") {
+    const config = await loadConfig(options.config || DEFAULT_CONFIG);
+    const report = await judgeFinalTraceSuite({
+      profile: config.judge,
+      suite: await readJson(requireOption(options, "trace")),
+      selectionReport: await readJson(requireOption(options, "selectionReport")),
+      videoDir: requireOption(options, "videoDir"),
+      runDir: requireOption(options, "runDir"),
+      resume: Boolean(options.resume),
+      onProgress(event) {
+        const rank = `${event.index + 1}/${event.total}`;
+        if (event.type === "judging") {
+          console.log(`[judge-final-suite] ${rank} ${event.trace.name}: judging ${event.targetCount} target(s) in ${event.batchCount} batch(es), video ${event.durationMs}ms`);
+        } else if (event.type === "judging_batch") {
+          console.log(`[judge-final-suite] ${rank} ${event.trace.name}: batch ${event.batchIndex + 1}/${event.batchCount}, ${event.targetCount} target(s)`);
+        } else if (event.type === "resumed_batch") {
+          console.log(`[judge-final-suite] ${rank} ${event.trace.name}: resumed batch ${event.batchIndex + 1}/${event.batchCount}`);
+        } else if (event.type === "resumed") {
+          console.log(`[judge-final-suite] ${rank} ${event.trace.name}: resumed`);
+        } else if (event.type === "completed") {
+          const passed = event.result.targetResults.filter((item) => item.status === "pass").length;
+          console.log(`[judge-final-suite] ${rank} ${event.trace.name}: ${passed}/${event.result.targetResults.length} target(s) passed, visual ${event.result.visualQuality.overallScore}/10`);
+        }
+      }
+    });
+    report.model = config.judge.model;
+    const out = await writeJson(requireOption(options, "out"), report);
+    console.log(`[judge-final-suite] ${JSON.stringify(report.summary)}`);
+    console.log(`[judge-final-suite] report: ${out}`);
     return;
   }
 

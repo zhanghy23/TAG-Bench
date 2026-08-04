@@ -16,6 +16,18 @@ const DEFAULT_CONFIG = {
     stream: true,
     jsonMode: true
   },
+  gameGenerator: {
+    baseUrl: "https://api.openai.com/v1",
+    apiKeyEnv: "GAME_GENERATOR_API_KEY",
+    model: "",
+    temperature: 0.2,
+    maxTokens: 30000,
+    maxRetries: 30,
+    retryBaseDelayMs: 1500,
+    timeoutMs: 600000,
+    stream: true,
+    jsonMode: true
+  },
   judge: {
     baseUrl: "https://api.openai.com/v1",
     apiKeyEnv: "VLM_JUDGE_API_KEY",
@@ -35,6 +47,10 @@ const ENV_OVERRIDES = {
     baseUrl: "TRACE_AGENT_BASE_URL",
     model: "TRACE_AGENT_MODEL"
   },
+  gameGenerator: {
+    baseUrl: "GAME_GENERATOR_BASE_URL",
+    model: "GAME_GENERATOR_MODEL"
+  },
   judge: {
     baseUrl: "VLM_JUDGE_BASE_URL",
     model: "VLM_JUDGE_MODEL"
@@ -48,6 +64,7 @@ export async function loadConfig(configPath) {
   }
   return {
     traceAgent: resolveProfile("traceAgent", fileConfig.traceAgent),
+    gameGenerator: resolveProfile("gameGenerator", fileConfig.gameGenerator),
     judge: resolveProfile("judge", fileConfig.judge)
   };
 }

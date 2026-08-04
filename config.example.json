@@ -13,6 +13,18 @@
     "stream": true,
     "jsonMode": true
   },
+  "gameGenerator": {
+    "baseUrl": "https://api.openai.com/v1",
+    "apiKeyEnv": "GAME_GENERATOR_API_KEY",
+    "model": "replace-with-game-generation-model",
+    "temperature": 0.2,
+    "maxTokens": 30000,
+    "maxRetries": 30,
+    "retryBaseDelayMs": 1500,
+    "timeoutMs": 600000,
+    "stream": true,
+    "jsonMode": true
+  },
   "judge": {
     "baseUrl": "https://api.openai.com/v1",
     "apiKeyEnv": "VLM_JUDGE_API_KEY",

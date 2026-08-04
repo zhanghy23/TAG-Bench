@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile, mkdir, rm } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
+import { performance } from "node:perf_hooks";
 import {
   DEFAULT_DETERMINISM_SEED,
   DEFAULT_FIXED_EPOCH_MS,
@@ -10,6 +11,14 @@ import {
 } from "./deterministic-runtime.mjs";
 import { prepareGameRoot } from "./game-preparer.mjs";
 import { closeStaticServer, startStaticServer } from "./static-server.mjs";
+import {
+  fileHasAudio,
+  installPageAudioCapture,
+  muxReplayAudio,
+  probeMediaStreams,
+  stopPageAudioCapture,
+  writeCapturedAudio
+} from "./audio-capture.mjs";
 
 function usage() {
   console.log(`Usage:
@@ -29,6 +38,8 @@ Options:
   --screenshot <file>         Extra screenshot after replay finishes.
   --video <file>              Record video to an exact .webm path.
   --video-dir <dir>           Record browser video to this directory.
+  --record-audio              Capture page audio and mux it into the replay video.
+  --show-pointer              Draw a non-interactive replay cursor and drag trail.
   --no-build                  Do not automatically install/build a non-runnable source root.
   --strict                    Fail on unknown events instead of warning.
   --help                      Show this help.
@@ -64,6 +75,8 @@ function parseArgs(argv) {
     else if (a === "--screenshot") args.screenshot = next();
     else if (a === "--video") args.video = next();
     else if (a === "--video-dir") args.videoDir = next();
+    else if (a === "--record-audio") args.recordAudio = true;
+    else if (a === "--show-pointer") args.showPointer = true;
     else if (a === "--no-build") args.noBuild = true;
     else if (a === "--strict") args.strict = true;
     else throw new Error(`unknown argument: ${a}`);
@@ -133,10 +146,19 @@ async function main() {
     : args.videoDir
       ? join(resolve(args.videoDir), `${safeName(trace.name || "replay")}.webm`)
       : undefined;
+  if (args.recordAudio && !videoOutputPath) {
+    throw new Error("--record-audio requires --video or --video-dir");
+  }
+  const visualVideoPath = args.recordAudio && videoOutputPath
+    ? `${videoOutputPath}.visual.webm`
+    : videoOutputPath;
+  const audioOutputPath = args.recordAudio && videoOutputPath
+    ? `${videoOutputPath}.audio.webm`
+    : undefined;
   if (videoOutputPath) {
     await mkdir(dirname(videoOutputPath), { recursive: true });
     contextOptions.recordVideo = {
-      dir: dirname(videoOutputPath),
+      dir: dirname(visualVideoPath),
       size: { width, height }
     };
   }
@@ -148,12 +170,22 @@ async function main() {
     trace.determinism?.fixedEpochMs ?? DEFAULT_FIXED_EPOCH_MS
   );
   let page;
+  let pageVideoStartMs;
+  let pageAudioStartMs;
+  let capturedAudio;
+
+  if (args.recordAudio) {
+    await installPageAudioCapture(context, () => {
+      pageAudioStartMs = performance.now();
+    });
+  }
 
   try {
     if (trace.target?.resetStorage) {
       await context.clearCookies();
     }
 
+    pageVideoStartMs = performance.now();
     page = await context.newPage();
     await installDeterministicRuntime({
       context,
@@ -166,6 +198,7 @@ async function main() {
       `[replay] deterministic runtime seed=${JSON.stringify(String(randomSeed))} ` +
       `epoch=${fixedEpochMs}`
     );
+    pageAudioStartMs = undefined;
     await page.goto(url, { waitUntil: trace.target?.waitUntil || "load" });
 
     if (trace.target?.readySelector) {
@@ -176,6 +209,9 @@ async function main() {
     }
     if (trace.target?.focusSelector) {
       await focusElement(page, trace.target.focusSelector);
+    }
+    if (args.showPointer) {
+      await installReplayPointer(page);
     }
     const timelineOptions = {
       wallClockPaced: Boolean(videoOutputPath || args.headed),
@@ -198,15 +234,51 @@ async function main() {
       await page.screenshot({ path: out, fullPage: false });
     }
   } finally {
-    const video = page?.video?.();
-    await context.close();
-    if (video && videoOutputPath) {
-      await video.saveAs(videoOutputPath);
-      await video.delete().catch(() => {});
-      console.log(`[replay] video: ${videoOutputPath}`);
+    try {
+      if (args.recordAudio && page) {
+        capturedAudio = await stopPageAudioCapture(page);
+      }
+      const video = page?.video?.();
+      await context.close();
+      if (video && visualVideoPath) {
+        await video.saveAs(visualVideoPath);
+        await video.delete().catch(() => {});
+      }
+      if (args.recordAudio && videoOutputPath && visualVideoPath && audioOutputPath) {
+        await writeCapturedAudio(audioOutputPath, capturedAudio);
+        const audioOffsetMs = Math.max(
+          0,
+          Number(pageAudioStartMs || pageVideoStartMs) - Number(pageVideoStartMs || 0)
+        );
+        await muxReplayAudio({
+          visualPath: visualVideoPath,
+          audioPath: audioOutputPath,
+          outputPath: videoOutputPath,
+          audioOffsetMs
+        });
+        if (!await fileHasAudio(videoOutputPath)) {
+          throw new Error(`muxed replay has no audio stream: ${videoOutputPath}`);
+        }
+        const streams = await probeMediaStreams(videoOutputPath);
+        const audio = streams.find((stream) => stream.codec_type === "audio");
+        console.log(
+          `[replay] audio: ${audio?.codec_name || "unknown"} ` +
+          `${audio?.sample_rate || "unknown"}Hz, offset ${Math.round(audioOffsetMs)}ms`
+        );
+        if (capturedAudio.errors.length) {
+          console.warn(`[replay] audio capture warning: ${capturedAudio.errors.join("; ")}`);
+        }
+        await rm(visualVideoPath, { force: true });
+        await rm(audioOutputPath, { force: true });
+      }
+      if (video && videoOutputPath) {
+        console.log(`[replay] video: ${videoOutputPath}`);
+      }
+    } finally {
+      await context.close().catch(() => {});
+      await browser.close();
+      await closeStaticServer(server?.server);
     }
-    await browser.close();
-    await closeStaticServer(server?.server);
   }
 }
 
@@ -383,6 +455,102 @@ export async function focusElement(page, selector) {
     }
   }).catch(async () => {
     await page.locator(selector).click({ position: { x: 1, y: 1 }, trial: false });
+  });
+}
+
+export async function installReplayPointer(page) {
+  await page.evaluate(() => {
+    if (document.querySelector("[data-replay-pointer-root]")) return;
+
+    const root = document.createElement("div");
+    root.dataset.replayPointerRoot = "true";
+    Object.assign(root.style, {
+      position: "fixed",
+      inset: "0",
+      pointerEvents: "none",
+      zIndex: "2147483647",
+      overflow: "hidden",
+      contain: "strict"
+    });
+
+    const trail = document.createElement("div");
+    trail.dataset.replayPointerTrail = "true";
+    const cursor = document.createElement("div");
+    cursor.dataset.replayPointerCursor = "true";
+    Object.assign(cursor.style, {
+      position: "absolute",
+      width: "18px",
+      height: "18px",
+      marginLeft: "-9px",
+      marginTop: "-9px",
+      borderRadius: "50%",
+      border: "3px solid white",
+      boxSizing: "border-box",
+      background: "#1677ff",
+      boxShadow: "0 0 0 2px rgba(0,0,0,.85), 0 0 8px rgba(0,0,0,.8)",
+      display: "none"
+    });
+    root.append(trail, cursor);
+    document.documentElement.append(root);
+
+    let pressed = false;
+    let trailCount = 0;
+    const position = (element, x, y) => {
+      element.style.left = `${x}px`;
+      element.style.top = `${y}px`;
+    };
+    const addTrailPoint = (x, y) => {
+      const dot = document.createElement("div");
+      dot.dataset.replayPointerTrailPoint = "true";
+      Object.assign(dot.style, {
+        position: "absolute",
+        left: `${x}px`,
+        top: `${y}px`,
+        width: "8px",
+        height: "8px",
+        marginLeft: "-4px",
+        marginTop: "-4px",
+        borderRadius: "50%",
+        background: "#ff3b30",
+        border: "1px solid white",
+        boxSizing: "border-box",
+        boxShadow: "0 0 0 1px rgba(0,0,0,.7)"
+      });
+      trail.append(dot);
+      trailCount++;
+      while (trailCount > 80 && trail.firstElementChild) {
+        trail.firstElementChild.remove();
+        trailCount--;
+      }
+    };
+
+    window.addEventListener("mousemove", (event) => {
+      cursor.style.display = "block";
+      position(cursor, event.clientX, event.clientY);
+      if (pressed) addTrailPoint(event.clientX, event.clientY);
+    }, true);
+    window.addEventListener("mousedown", (event) => {
+      pressed = true;
+      trail.replaceChildren();
+      trailCount = 0;
+      cursor.style.width = "24px";
+      cursor.style.height = "24px";
+      cursor.style.marginLeft = "-12px";
+      cursor.style.marginTop = "-12px";
+      cursor.style.background = "#ff3b30";
+      position(cursor, event.clientX, event.clientY);
+      addTrailPoint(event.clientX, event.clientY);
+    }, true);
+    window.addEventListener("mouseup", (event) => {
+      if (pressed) addTrailPoint(event.clientX, event.clientY);
+      pressed = false;
+      cursor.style.width = "18px";
+      cursor.style.height = "18px";
+      cursor.style.marginLeft = "-9px";
+      cursor.style.marginTop = "-9px";
+      cursor.style.background = "#1677ff";
+      position(cursor, event.clientX, event.clientY);
+    }, true);
   });
 }
 

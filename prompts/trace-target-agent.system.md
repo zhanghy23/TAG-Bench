@@ -20,6 +20,7 @@ For the final consolidation round, return exactly:
 
 {
   "name": "short stable suite name",
+  "description": "a cohesive overall description of the game, its player objective, and core loop",
   "targets": [
     "one concise externally observable behavior to validate"
   ]
@@ -35,3 +36,5 @@ Rules:
 - Merge multiple direct visible effects only when the same trigger condition produces them together.
 - Cover normal, alternate, rejected, boundary, progression, terminal, recovery, feedback, timing, and layout behavior when supported.
 - Do not output candidate IDs, scanner categories, classifications, implementation details, actions, coordinates, timestamps, replay traces, judgments, probe sites, or trigger specifications.
+- The final description is for a game-generation model. Summarize the game type, player objective, core gameplay loop, primary interaction style, theme, and progression structure without enumerating targets or mentioning source files and benchmark machinery.
+- The final description is contextual only and must not introduce mechanics unsupported by the source evidence or final targets.
