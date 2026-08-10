@@ -82,6 +82,139 @@ test("generates targets without entering trace or trigger generation", async () 
   }
 });
 
+test("trace resume reuses a completed saved batch without model calls", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "trace-agent-resume-"));
+  const sourceRoot = join(temp, "source");
+  const outputRoot = join(temp, "instrumented");
+  const prefix = join(temp, "trace-suite.json");
+  await import("node:fs/promises").then(({ mkdir }) => mkdir(sourceRoot));
+  await writeFile(
+    join(sourceRoot, "index.html"),
+    "<script>function fixtureHandler() {}</script><canvas></canvas>",
+    "utf8"
+  );
+  const targetText = "start the fixture";
+  const scenario = {
+    targetId: "target-001",
+    originalTarget: targetText,
+    activation: "load the fixture",
+    triggerState: {
+      description: "fixtureHandler is entered",
+      whyThisIsTheTrigger: "the handler is the activation boundary"
+    },
+    expectedOutcome: { description: targetText, judge: "vlm" },
+    traceGoal: "enter fixtureHandler",
+    mustNotValidateInTrace: [targetText],
+    sourceEvidence: []
+  };
+  const trace = {
+    version: 1,
+    name: "fixture-trace",
+    purpose: scenario.traceGoal,
+    coverage: [scenario.targetId],
+    events: []
+  };
+  const probePlan = {
+    targetId: scenario.targetId,
+    traceName: trace.name,
+    purpose: trace.purpose,
+    status: "source_grounded",
+    probeTemplate: "function_reached",
+    triggerBoundary: {
+      kind: "lifecycle_entry",
+      description: "fixtureHandler is called",
+      whyThisProvesTrigger: "the function entry is the trigger state",
+      excludedOutcomes: [targetText]
+    },
+    anchor: {
+      sourceFile: "index.html",
+      symbol: "fixtureHandler",
+      exactSource: "function fixtureHandler() {}"
+    },
+    assertionParameters: null,
+    sourceEvidence: []
+  };
+  const probeResponse = JSON.stringify({ version: 4, probePlans: [probePlan] });
+  await Promise.all([
+    writeFile(
+      `${prefix}.scenario-batch-01.output.json`,
+      JSON.stringify({ version: 1, scenarios: [scenario] }),
+      "utf8"
+    ),
+    writeFile(
+      `${prefix}.trace-batch-01.output.json`,
+      JSON.stringify({ version: 2, traces: [trace] }),
+      "utf8"
+    ),
+    writeFile(
+      `${prefix}.probe-plan-batch-01.output.json`,
+      probeResponse,
+      "utf8"
+    ),
+    writeFile(
+      `${prefix}.probe-plan-batch-01.input.json`,
+      JSON.stringify({ messages: [{ role: "system", content: "probe" }] }),
+      "utf8"
+    ),
+    writeFile(`${prefix}.probe-plan-batch-01.raw.txt`, probeResponse, "utf8")
+  ]);
+
+  const originalFetch = globalThis.fetch;
+  let restoreCalls = 0;
+  globalThis.fetch = async () => {
+    throw new Error("a completed resumed batch must not call the model");
+  };
+  try {
+    const output = await generateTrace({
+      profile: {
+        maxSourceBytes: 10000,
+        maxSourceFileBytes: 10000
+      },
+      sourceRoot,
+      targetPlan: { name: "resume fixture", targets: [targetText] },
+      resume: true,
+      resumePrefix: prefix,
+      instrumentationOutputRoot: outputRoot,
+      createInstrumentationSession: async ({ resume }) => {
+        assert.equal(resume, true);
+        let entries = [];
+        return {
+          async restoreBatch({ plans, traces }) {
+            restoreCalls++;
+            entries = plans.map((plan, index) => ({
+              targetId: plan.targetId,
+              traceName: traces[index].name,
+              status: "instrumented"
+            }));
+            return { restored: true, entries };
+          },
+          async instrumentBatch() {
+            assert.fail("completed instrumentation must not be generated again");
+          },
+          report() {
+            return {
+              summary: { total: entries.length, instrumented: entries.length },
+              entries,
+              sites: [],
+              batches: []
+            };
+          }
+        };
+      },
+      establishDeterminism: fixtureDeterminism,
+      scanSource: () => assert.fail("source scanner must not run for supplied targets"),
+      planTargets: async () => assert.fail("target planner must not run for supplied targets")
+    });
+    assert.equal(restoreCalls, 1);
+    assert.equal(output.traceSuite.traces.length, 1);
+    assert.equal(output.traceSuite.probePlans.length, 1);
+    assert.equal(output.calls.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
 test("generates traces from a supplied target plan in sequential batches of five", async () => {
   const sourceRoot = await mkdtemp(join(tmpdir(), "trace-agent-source-"));
   const originalFetch = globalThis.fetch;

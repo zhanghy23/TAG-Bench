@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { access, readFile, stat } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 const BUILD_DIRECTORIES = ["dist", "build", "out"];
 
@@ -63,7 +63,44 @@ async function isRunnableEntry(root, urlPath) {
   if (!metadata?.isFile()) return false;
   if (!/\.html?$/i.test(entry)) return true;
   const html = await readFile(entry, "utf8");
-  return !/<script\b[^>]*\bsrc\s*=\s*["'][^"']+\.(?:ts|tsx|jsx)(?:[?#][^"']*)?["']/i.test(html);
+  for (const source of scriptSources(html)) {
+    if (isExternalScriptSource(source)) continue;
+
+    const cleanSource = source.split(/[?#]/, 1)[0];
+    if (!cleanSource) return false;
+
+    let decodedSource;
+    try {
+      decodedSource = decodeURIComponent(cleanSource);
+    } catch {
+      return false;
+    }
+
+    if (/\.(?:ts|tsx|jsx)$/i.test(decodedSource)) return false;
+
+    const scriptPath = decodedSource.startsWith("/")
+      ? resolve(root, `.${decodedSource}`)
+      : resolve(dirname(entry), decodedSource);
+    const scriptRelativePath = relative(root, scriptPath);
+    if (scriptRelativePath.startsWith("..") || isAbsolute(scriptRelativePath)) return false;
+
+    const scriptMetadata = await stat(scriptPath).catch(() => null);
+    if (!scriptMetadata?.isFile()) return false;
+  }
+  return true;
+}
+
+function scriptSources(html) {
+  const sources = [];
+  const pattern = /<script\b[^>]*\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi;
+  for (const match of html.matchAll(pattern)) {
+    sources.push((match[1] ?? match[2] ?? match[3] ?? "").trim());
+  }
+  return sources;
+}
+
+function isExternalScriptSource(source) {
+  return source.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(source);
 }
 
 function resolveEntry(root, urlPath) {

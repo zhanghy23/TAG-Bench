@@ -1,6 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createChatCompletion } from "./api-client.mjs";
 import { extractJsonObject } from "./contracts.mjs";
 import { establishDeterministicRuntime } from "./determinism-stage.mjs";
@@ -105,6 +105,8 @@ export async function generateTrace({
   requirements = "",
   targetPlan: suppliedTargetPlan,
   onCall,
+  resume = false,
+  resumePrefix,
   instrumentationOutputRoot,
   instrumentationForce = false,
   instrumentationValidateBuild,
@@ -113,6 +115,12 @@ export async function generateTrace({
   scanSource = scanSourceBehaviorInventory,
   planTargets = generateComprehensiveTargetPlan
 }) {
+  if (resume && !resumePrefix) {
+    throw new Error("trace resume requires a resumePrefix containing saved batch artifacts");
+  }
+  if (resume && !suppliedTargetPlan) {
+    throw new Error("trace resume requires a supplied target plan");
+  }
   const [
     scenarioSystemPrompt,
     systemPrompt,
@@ -161,6 +169,7 @@ export async function generateTrace({
         sourceRoot,
         outputRoot: instrumentationOutputRoot,
         force: instrumentationForce,
+        resume,
         autoBuild,
         path,
         systemPrompt: instrumentationSystemPrompt,
@@ -182,6 +191,52 @@ export async function generateTrace({
   }));
   const batches = chunk(targetItems, TRACE_BATCH_SIZE);
   for (const [batchIndex, targetBatch] of batches.entries()) {
+    const savedBatch = resume
+      ? await loadSavedTraceBatch({
+          prefix: resumePrefix,
+          batchIndex,
+          targetBatch
+        })
+      : null;
+    if (savedBatch) {
+      console.log(
+        `[trace] resuming batch ${batchIndex + 1}/${batches.length} from saved scenario, trace, and probe-plan artifacts`
+      );
+      if (instrumentationSession) {
+        const restored = await instrumentationSession.restoreBatch({
+          batchIndex,
+          plans: savedBatch.probePlans,
+          traces: savedBatch.traces,
+          scenarios: savedBatch.scenarios
+        });
+        if (restored.restored) {
+          console.log(
+            `[trace] restored completed probe instrumentation for batch ${batchIndex + 1}/${batches.length}`
+          );
+        } else {
+          console.log(
+            `[trace] batch ${batchIndex + 1}/${batches.length} has ${restored.missingProbeIds.length} missing probe marker(s); retrying instrumentation only`
+          );
+          await instrumentationSession.instrumentBatch({
+            batchIndex,
+            plans: savedBatch.probePlans,
+            traces: savedBatch.traces,
+            scenarios: savedBatch.scenarios,
+            probeMessages: savedBatch.probeMessages,
+            acceptedProbeResponseText: savedBatch.acceptedProbeResponseText
+          });
+        }
+      }
+      scenarios.push(...savedBatch.scenarios);
+      traces.push(...savedBatch.traces);
+      probePlans.push(...savedBatch.probePlans);
+      triggerSpecs.push(
+        ...savedBatch.probePlans.map((plan, index) =>
+          toLegacyTriggerSpec(plan, savedBatch.traces[index])
+        )
+      );
+      continue;
+    }
     console.log(
       `[trace] decomposing batch ${batchIndex + 1}/${batches.length} with ${targetBatch.length} target(s)`
     );
@@ -648,6 +703,91 @@ function scenarioList(value) {
 function probePlanList(value) {
   if (Array.isArray(value)) return value;
   return Array.isArray(value?.probePlans) ? value.probePlans : [];
+}
+
+export async function loadSavedTraceBatch({ prefix, batchIndex, targetBatch }) {
+  const batch = String(batchIndex + 1).padStart(2, "0");
+  const scenarioOutput = await readJsonIfPresent(
+    `${prefix}.scenario-batch-${batch}.output.json`
+  );
+  if (scenarioOutput == null) return null;
+  const scenarios = scenarioList(scenarioOutput);
+  const scenarioError = scenarioBatchAlignmentError(scenarios, targetBatch);
+  if (scenarioError) {
+    throw new Error(
+      `saved Scenario Agent batch ${batchIndex + 1} is incompatible: ${scenarioError}`
+    );
+  }
+
+  const traceOutput = await readJsonIfPresent(
+    `${prefix}.trace-batch-${batch}.output.json`
+  );
+  if (traceOutput == null) return null;
+  const traces = traceList(traceOutput);
+  const traceError = traceBatchAlignmentError(traces, scenarios);
+  if (traceError) {
+    throw new Error(
+      `saved Trace Agent batch ${batchIndex + 1} is incompatible: ${traceError}`
+    );
+  }
+
+  const directory = dirname(prefix);
+  const prefixName = basename(prefix);
+  const escapedPrefix = escapeRegExp(prefixName);
+  const planPattern = new RegExp(
+    `^${escapedPrefix}\\.probe-plan-batch-${batch}(?:-repair-(\\d+))?\\.output\\.json$`
+  );
+  const candidates = (await readdir(directory))
+    .map((name) => {
+      const match = name.match(planPattern);
+      return match
+        ? { name, attemptIndex: match[1] ? Number(match[1]) : 0 }
+        : null;
+    })
+    .filter(Boolean)
+    .sort((left, right) => right.attemptIndex - left.attemptIndex);
+
+  for (const candidate of candidates) {
+    const outputPath = join(directory, candidate.name);
+    const output = await readJsonIfPresent(outputPath);
+    const normalized = normalizeProbePlanBatch(output, scenarios, traces);
+    if (normalized.error) continue;
+    const artifactStem = outputPath.slice(0, -".output.json".length);
+    const input = await readJsonIfPresent(`${artifactStem}.input.json`);
+    const acceptedProbeResponseText = await readTextIfPresent(`${artifactStem}.raw.txt`);
+    if (!Array.isArray(input?.messages) || acceptedProbeResponseText == null) {
+      throw new Error(
+        `saved Probe Plan Agent batch ${batchIndex + 1} is missing its input or raw-response artifact`
+      );
+    }
+    return {
+      scenarios,
+      traces,
+      probePlans: normalized.plans,
+      probeMessages: input.messages,
+      acceptedProbeResponseText,
+      probeAttemptIndex: candidate.attemptIndex
+    };
+  }
+  return null;
+}
+
+async function readJsonIfPresent(path) {
+  const text = await readTextIfPresent(path);
+  return text == null ? null : JSON.parse(text);
+}
+
+async function readTextIfPresent(path) {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function scenarioBatchAlignmentError(scenarios, targets) {

@@ -127,6 +127,79 @@ test("optimizes all real replay coverage including a trace whose own probe faile
   }
 });
 
+test("optimizes verified executions from a wave selection report", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "final-wave-optimizer-"));
+  const suite = fixtureSuite();
+  const instrumentation = fixtureInstrumentation();
+  const variantSpecs = [
+    { id: "v0001-w0-t001-trace-a", traceIndex: 0, probes: ["probe-a", "probe-b"] },
+    { id: "v0002-w1-t004-trace-d", traceIndex: 3, probes: ["probe-c", "probe-d"] }
+  ];
+
+  try {
+    const variants = [];
+    for (const spec of variantSpecs) {
+      const trace = suite.traces[spec.traceIndex];
+      const tracePath = join(directory, spec.id + ".json");
+      const verificationPath = join(directory, spec.id + "-verification.json");
+      await writeFile(tracePath, JSON.stringify(trace));
+      await writeFile(verificationPath, JSON.stringify({
+        version: 1,
+        results: [{
+          index: spec.traceIndex,
+          traceName: trace.name,
+          status: "passed",
+          passedProbeIds: spec.probes,
+          observedProbeIds: spec.probes
+        }]
+      }));
+      variants.push({
+        variantId: spec.id,
+        originalTraceNumber: spec.traceIndex + 1,
+        traceName: trace.name,
+        phase: spec.traceIndex === 0 ? "discovery" : "repair",
+        tracePath,
+        verificationPath,
+        replayDurationMs: trace.events.at(-1).t,
+        passedProbeIds: spec.probes
+      });
+    }
+    const selectionReport = {
+      version: 2,
+      strategy: "wavefront-verified-donor-reuse",
+      status: "completed",
+      iterations: [],
+      variants,
+      coverage: suite.traces.map((trace, index) => ({
+        probeId: "probe-" + String.fromCharCode(97 + index),
+        targetId: "target-" + String.fromCharCode(97 + index),
+        originalTraceNumber: index + 1,
+        originalTraceName: trace.name,
+        status: "covered"
+      })),
+      artifacts: {}
+    };
+
+    const output = await optimizeFinalTraceSelection({
+      suite,
+      workingSuite: structuredClone(suite),
+      instrumentation,
+      selectionReport,
+      selectionReportPath: join(directory, "selection-report.json")
+    });
+
+    assert.equal(output.report.summary.candidateExecutions, 2);
+    assert.equal(output.report.summary.coverableTargets, 4);
+    assert.equal(output.report.summary.selectedTraces, 2);
+    assert.deepEqual(
+      output.report.selected.map((item) => item.candidateId).sort(),
+      variantSpecs.map((item) => "variant-" + item.id).sort()
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 function candidate(candidateId, replayDurationMs, passedProbeIds) {
   return { candidateId, replayDurationMs, passedProbeIds };
 }

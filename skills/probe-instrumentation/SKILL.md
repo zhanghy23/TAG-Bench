@@ -13,6 +13,8 @@ Do not redesign a trace, move a trigger boundary, judge an expected outcome, or 
 - Treat `currentSourceFiles` as authoritative. They may already contain probes from earlier batches.
 - Preserve game code, comments, existing probe markers, and evaluation order.
 - Replace the smallest unique contiguous block that can express the requested probe safely.
+- Do not reformat surrounding code. Outside probe blocks, only add braces when a one-line branch
+  or loop requires them to keep the probe in the same control-flow region.
 - Never add imports, dependencies, timers, event handlers, logging, or control-flow changes.
 - Never remove, rename, reorder, or wrap an existing logical probe.
 - Use `Reflect.get(globalThis, "__HTML_GAME_EVAL_TRIGGER_PROBE__")` for every runtime call.
@@ -136,6 +138,9 @@ Contracts:
 - Return every supplied `siteKey` exactly once across `edits[].siteKeys`.
 - Use only supplied source files, site keys, probe IDs, templates, anchors, and assertions.
 - `currentExactSource` must occur exactly once in the current file.
+- After removing the newly requested probe blocks, `replacement` must preserve the current game
+  code token-for-token. Formatting-only differences are unnecessary; balanced braces are allowed
+  only for the single-line control-flow cases described by the closed templates.
 - `replacement` must preserve the original anchor verbatim when the template adds code outside
   that span. For `function_reached` and `branch_reached`, preserve the declaration or condition,
   original body operations, and behavior while adding the entry call inside the anchored span.

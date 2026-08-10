@@ -151,6 +151,13 @@ export async function collectVerifiedTraceCandidates({
   selectionReportPath,
   knownProbeIds
 }) {
+  if (Array.isArray(selectionReport.variants)) {
+    return collectWaveVerifiedTraceCandidates({
+      selectionReport,
+      selectionReportPath,
+      knownProbeIds
+    });
+  }
   const candidates = [];
   const discarded = [];
   let totalExecutions = 0;
@@ -228,6 +235,77 @@ export async function collectVerifiedTraceCandidates({
         trace
       });
     }
+  }
+  return { candidates, discarded, totalExecutions };
+}
+
+async function collectWaveVerifiedTraceCandidates({
+  selectionReport,
+  selectionReportPath,
+  knownProbeIds
+}) {
+  const candidates = [];
+  const discarded = [];
+  let totalExecutions = 0;
+  for (const variant of selectionReport.variants) {
+    if (!variant?.tracePath || !variant?.verificationPath) continue;
+    totalExecutions++;
+    const tracePath = resolveReportArtifact(
+      variant.tracePath,
+      selectionReportPath
+    );
+    const verificationPath = resolveReportArtifact(
+      variant.verificationPath,
+      selectionReportPath
+    );
+    const [trace, verification] = await Promise.all([
+      readJson(tracePath),
+      readJson(verificationPath)
+    ]);
+    const result = verification.results?.find(
+      (item) =>
+        item.traceName === variant.traceName ||
+        item.index === Number(variant.originalTraceNumber) - 1
+    );
+    if (!result) {
+      throw new Error(
+        "verification result missing for wave variant " +
+        JSON.stringify(variant.variantId) +
+        " at " +
+        verificationPath
+      );
+    }
+    const passedProbeIds = unique(result.passedProbeIds || [])
+      .filter((probeId) => knownProbeIds.has(probeId));
+    const candidateId = "variant-" + variant.variantId;
+    if (passedProbeIds.length === 0) {
+      discarded.push({
+        candidateId,
+        originalTraceNumber: variant.originalTraceNumber,
+        traceName: variant.traceName,
+        variant: variant.phase || "wave",
+        verificationPath,
+        reason: "execution passed no eligible probe"
+      });
+      continue;
+    }
+    const replayDurationMs = Number.isFinite(Number(variant.replayDurationMs))
+      ? Number(variant.replayDurationMs)
+      : analyzeTraceDifficulty(
+          trace,
+          Number(variant.originalTraceNumber) - 1
+        ).replayDurationMs;
+    candidates.push({
+      candidateId,
+      originalTraceNumber: Number(variant.originalTraceNumber),
+      traceName: trace.name,
+      variant: variant.phase || "wave",
+      repaired: String(variant.phase || "").startsWith("repair"),
+      verificationPath,
+      replayDurationMs,
+      passedProbeIds,
+      trace: structuredClone(trace)
+    });
   }
   return { candidates, discarded, totalExecutions };
 }

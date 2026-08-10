@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "outputRoot": "/root/zhy_benchmark_html/games/generated/radius-raid/seed-2.0-pro/source",
+  "project": {
+    "version": 1,
+    "name": "neon-arena-survival",
+    "implementationNotes": "Full implementation using HTML5 Canvas 2D, TypeScript, Web Audio. Includes complete game loop, input handling, enemy AI, power-ups, particle systems, UI menus, persistence, audio system, camera, parallax background, HUD, minimap and all specified behaviours. All 174 requirements are implemented.",
+    "fileCount": 4,
+    "files": [
+      "package.json",
+      "tsconfig.json",
+      "index.html",
+      "src/game.ts"
+    ],
+    "typescriptFiles": [
+      "src/game.ts"
+    ]
+  },
+  "specification": {
+    "name": "Neon Arena Survival",
+    "description": "A top-down neon arcade survival shooter where the player pilots a directional ship through a large scrolling arena, aims at enemies, collects timed power-ups, and tries to survive while raising score and level. The core loop is to move, shoot waves of varied enemies, avoid contact damage, gather pickups, and fill kill-progress thresholds to advance into faster and more varied levels, with menus, pause, statistics, persistent settings, and game-over recovery around each run.",
+    "targetCount": 174
+  },
+  "model": "seed-2.0-pro",
+  "rawResponsePath": "/root/zhy_benchmark_html/games/generated/radius-raid/seed-2.0-pro/source.generation.raw.txt"
+}

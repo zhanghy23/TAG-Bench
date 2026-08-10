@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "outputRoot": "/root/zhy_benchmark_html/games/generated/radius-raid/candidate-01/source",
+  "project": {
+    "version": 1,
+    "name": "neon-arena-survival",
+    "implementationNotes": "Canvas-based TypeScript arcade shooter with persistent settings/statistics, menu/stat/credits/game-over flows, Web Audio effects gated by user gesture, smooth camera, parallax arena, enemy waves, pickups, HUD, minimap, pause and confirmation overlays.",
+    "fileCount": 6,
+    "files": [
+      "package.json",
+      "tsconfig.json",
+      "vite.config.ts",
+      "index.html",
+      "src/style.css",
+      "src/main.ts"
+    ],
+    "typescriptFiles": [
+      "vite.config.ts",
+      "src/main.ts"
+    ]
+  },
+  "specification": {
+    "name": "Neon Arena Survival",
+    "description": "A top-down neon arcade survival shooter where the player pilots a directional ship through a large scrolling arena, aims at enemies, collects timed power-ups, and tries to survive while raising score and level. The core loop is to move, shoot waves of varied enemies, avoid contact damage, gather pickups, and fill kill-progress thresholds to advance into faster and more varied levels, with menus, pause, statistics, persistent settings, and game-over recovery around each run.",
+    "targetCount": 174
+  },
+  "model": "gpt-5.5",
+  "rawResponsePath": "/root/zhy_benchmark_html/games/generated/radius-raid/candidate-01/source.generation.raw.txt"
+}

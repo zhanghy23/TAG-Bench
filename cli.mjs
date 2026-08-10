@@ -18,6 +18,7 @@ import { rankTraceSuite } from "./src/trace-ranking.mjs";
 import {
   runAdaptiveTraceSelection
 } from "./src/adaptive-trace-selection.mjs";
+import { runWaveTraceSelection } from "./src/wave-trace-selection.mjs";
 import {
   optimizeFinalTraceSelection
 } from "./src/final-trace-optimizer.mjs";
@@ -37,12 +38,12 @@ function usage() {
 Commands:
   node cli.mjs targets --source-root ./game/source --out targets.json
   node cli.mjs generate-game --targets targets.json --out-root ./generated-game/source [--force]
-  node cli.mjs trace  --source-root ./game/source --out trace-suite.json [--targets targets.json | --requirements requirements.md] [--root ./game/source] [--llm-instrument-out-root ./instrumented]
+  node cli.mjs trace  --source-root ./game/source --out trace-suite.json [--targets targets.json | --requirements requirements.md] [--root ./game/source] [--llm-instrument-out-root ./instrumented] [--resume]
   node cli.mjs instrument-llm --trace trace-suite.json --source-root ./game/source --out-root ./instrumented [--conversation-prefix trace-suite.json]
   node cli.mjs instrument --trace trace-suite.json --source-root ./game/source --out-root ./instrumented
   node cli.mjs resolve-triggers --targets targets.json --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./resolved
   node cli.mjs rank-traces --trace trace-suite.json --out trace-ranking.json
-  node cli.mjs select-traces --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./selection --out selected-suite.json
+  node cli.mjs select-traces --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./selection --out selected-suite.json [--retry-report ./previous/selection-report.json]
   node cli.mjs optimize-traces --trace trace-suite.json --selection-report selection-report.json --instrumentation-report report.json --out final-suite.json --report final-selection.json --instrumentation-out final-instrumentation.json
   node cli.mjs verify-triggers --trace trace-suite.json --instrumentation-report report.json --out verification.json
   node cli.mjs repair-traces --trace trace-suite.json --verification verification.json --instrumentation-report report.json --source-root ./game/source --run-dir ./repairs --out repaired-suite.json
@@ -73,9 +74,15 @@ Common options:
                           Optimized instrumentation report aligned to the final Trace Suite.
   --verification <file>   Existing report produced by verify-triggers.
   --trace-numbers <list>  One-based trace numbers, comma separated. Verify default: all; repair default: all failed.
-  --max-rounds <n>        Maximum repair rounds. Trigger default: 2; Trace default: 3, hard cap: 5.
+  --max-rounds <n>        Maximum repair replay ceiling. Trigger default: 2; Trace default: 8, hard cap: 18.
+  --repair-waves <n>      Repair waves after discovery. select-traces default: 2.
+  --repair-rounds-per-wave <n>
+                          Maximum cumulative replays per target in each repair wave. Default: 3.
+  --donor-limit <n>       Maximum verified donor variants shown to the repair planner. Default: 5.
+  --legacy-selection      Use the original immediate-repair selection scheduler.
   --run-dir <dir>         Directory for resolution, selection, repair, and audit artifacts.
-  --resume                Resume an interrupted select-traces run from --run-dir.
+  --resume                Resume trace generation from saved batch artifacts, or resume a selection/judging run.
+  --retry-report <file>   Start a new wave run containing only unresolved, still-uncovered traces from a prior report.
   --force                 Replace an existing generated or instrumented output root.
   --root <dir>            Runtime root to build/probe; targets/trace default to --source-root.
   --url <url>             Runtime URL to probe instead of serving a local root.
@@ -167,6 +174,9 @@ async function main() {
     if (targetPlan && options.requirements) {
       console.warn("[trace] --requirements is ignored when --targets is supplied");
     }
+    if (options.resume && options.force) {
+      throw new Error("trace generation cannot use --resume and --force together");
+    }
     const output = await generateTrace({
       profile: config.traceAgent,
       sourceRoot,
@@ -180,6 +190,8 @@ async function main() {
       determinismArtifactDir: `${requestedOut}.determinism`,
       instrumentationOutputRoot: options.llmInstrumentOutRoot,
       instrumentationForce: Boolean(options.force),
+      resume: Boolean(options.resume),
+      resumePrefix: requestedOut,
       onCall: async (call) => {
         const artifacts = await writeTraceCallArtifacts(requestedOut, call);
         console.log(`[trace] ${call.stage} raw response: ${artifacts.raw}`);
@@ -351,7 +363,16 @@ async function main() {
 
   if (command === "select-traces") {
     const config = await loadConfig(options.config || DEFAULT_CONFIG);
-    const output = await runAdaptiveTraceSelection({
+    const useLegacySelection = Boolean(options.legacySelection || options.resume);
+    if (options.resume && !options.legacySelection) {
+      console.warn(
+        "[select-traces] --resume uses the legacy scheduler; wave runs require a new --run-dir"
+      );
+    }
+    const selectionRunner = useLegacySelection
+      ? runAdaptiveTraceSelection
+      : runWaveTraceSelection;
+    const output = await selectionRunner({
       profile: config.traceAgent,
       sourceRoot: requireOption(options, "sourceRoot"),
       suite: await readJson(requireOption(options, "trace")),
@@ -366,6 +387,11 @@ async function main() {
       headed: Boolean(options.headed),
       outputDir: requireOption(options, "runDir"),
       maxRounds: options.maxRounds,
+      repairWaves: options.repairWaves,
+      repairRoundsPerWave: options.repairRoundsPerWave,
+      donorLimit: options.donorLimit,
+      retryReportPath: options.retryReport,
+      traceNumbers: parseTraceNumbers(options.traceNumbers),
       resume: Boolean(options.resume)
     });
     const out = await writeJson(

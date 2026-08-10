@@ -94,9 +94,17 @@ test("repairs a failed trace cumulatively with self-contained review requests", 
         tracePath: null,
         videoPath: join(roundDir, "audit-only.webm"),
         imagePaths: [imagePath],
-        finalProbe: roundNumber < 3
-          ? { status: "failed", reason: "probe was not reached" }
-          : { status: "passed", reason: "probe assertion passed" }
+        finalProbe: {
+          status: roundNumber < 3 ? "failed" : "passed",
+          reason: roundNumber < 3
+            ? "probe was not reached"
+            : "probe assertion passed",
+          passedProbeIds: ["unrelated-probe-not-for-review"],
+          probeResults: [{ probeId: "unrelated-probe-not-for-review" }],
+          probeRecords: {
+            "unrelated-probe-not-for-review": { observations: [1, 2, 3] }
+          }
+        }
       };
     };
 
@@ -115,6 +123,18 @@ test("repairs a failed trace cumulatively with self-contained review requests", 
     assert.deepEqual(
       completionInputs.map((messages) => messages.length),
       [2, 2, 2, 2]
+    );
+    assert.match(
+      completionInputs[0][1].content,
+      /HARD REPAIR REPLAY CEILING: 18/
+    );
+    assert.match(
+      completionInputs[1][1].content[0].text,
+      /REPAIR ROUND: 1 OF 5/
+    );
+    assert.match(
+      completionInputs[1][1].content[0].text,
+      /REPAIRED TRACE EXECUTIONS AVAILABLE AFTER THIS REVIEW: 4/
     );
     for (const messages of completionInputs.slice(1)) {
       assert.equal(messages[0].role, "system");
@@ -136,6 +156,10 @@ test("repairs a failed trace cumulatively with self-contained review requests", 
     for (const messages of completionInputs.slice(1)) {
       assert.doesNotMatch(messages[1].content[0].text, /FAILED TRACE:/);
       assert.doesNotMatch(messages[1].content[0].text, /<button id=/);
+      assert.doesNotMatch(
+        messages[1].content[0].text,
+        /unrelated-probe-not-for-review/
+      );
     }
     assert.match(
       completionInputs[2][1].content[0].text,
@@ -160,7 +184,8 @@ test("repairs a failed trace cumulatively with self-contained review requests", 
       true
     );
     assert.equal(result.report.results[0].status, "completed");
-    assert.equal(result.report.maxRounds, 5);
+    assert.equal(result.report.maxRounds, 18);
+    assert.equal(result.report.results[0].plannedMaxRounds, 5);
     assert.equal(result.traceSuite.traces[0].name, originalTrace.name);
     assert.equal(result.traceSuite.traces[0].purpose, originalTrace.purpose);
     assert.equal(result.traceSuite.traces[0].target.randomSeed, "fixed-seed");
@@ -174,6 +199,340 @@ test("repairs a failed trace cumulatively with self-contained review requests", 
       )
     );
     assert.equal(savedConversation.length, 9);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("retries invalid model output without replay and switches random seed deterministically", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trace-repair-seed-"));
+  try {
+    const sourceRoot = join(root, "source");
+    await mkdir(sourceRoot, { recursive: true });
+    await writeFile(join(sourceRoot, "index.html"), "<button>Skill</button>\n");
+    const originalTrace = fixtureTrace();
+    const suite = {
+      version: 3,
+      name: "fixture",
+      traces: [originalTrace],
+      triggerSpecs: [{
+        traceName: originalTrace.name,
+        probeAssertion: { type: "reached", minimumCount: 1 }
+      }]
+    };
+    const verification = {
+      results: [{
+        traceName: originalTrace.name,
+        status: "failed",
+        reason: "desired random skill was not offered"
+      }]
+    };
+    const instrumentation = {
+      instrumentedRoot: join(root, "instrumented"),
+      entries: [{
+        traceName: originalTrace.name,
+        status: "instrumented",
+        probeId: "probe-1"
+      }]
+    };
+    const randomPlan = {
+      ...planResponse(originalTrace.name),
+      failureClass: "random_dependency",
+      executionBudget: {
+        min: 2,
+        recommended: 2,
+        maximum: 2,
+        maxPerSeed: 1
+      },
+      seedPolicy: {
+        mode: "switch_if_exhausted",
+        maxAttempts: 1,
+        reason: "the required skill is a random offer"
+      }
+    };
+    const invalidRepair = repairResponse(
+      originalTrace,
+      "The current deterministic offer sequence is exhausted",
+      [{ t: 1200, type: "resize", width: 640, height: 480 }]
+    );
+    invalidRepair.seedDecision = {
+      action: "switch",
+      reason: "the named skill did not occur in the observed offer horizon"
+    };
+    const validRepair = structuredClone(invalidRepair);
+    validRepair.repairedTrace.events = [
+      { t: 1200, type: "pointer.click", x: 100, y: 100 }
+    ];
+    const invalidMilestonesRepair = structuredClone(validRepair);
+    invalidMilestonesRepair.nextMilestones = [];
+    const responses = [
+      randomPlan,
+      invalidRepair,
+      invalidMilestonesRepair,
+      validRepair,
+      completeResponse(originalTrace.name)
+    ];
+    const completionLabels = [];
+    const createCompletion = async (_profile, _messages, label) => {
+      completionLabels.push(label);
+      const value = responses.shift();
+      return {
+        text: JSON.stringify(value),
+        payload: { choices: [{ message: { content: JSON.stringify(value) } }] }
+      };
+    };
+    const executedSeeds = [];
+    const executeRound = async ({ trace, roundNumber, outputDir }) => {
+      executedSeeds.push(trace.target.randomSeed);
+      await mkdir(outputDir, { recursive: true });
+      const imagePath = join(outputDir, "checkpoint.png");
+      await writeFile(imagePath, Buffer.from([0x89, 0x50, 0x4e, roundNumber]));
+      return {
+        imagePaths: [imagePath],
+        finalProbe: roundNumber === 2
+          ? { status: "passed", reason: "probe assertion passed" }
+          : { status: "failed", reason: "probe was not reached" }
+      };
+    };
+
+    const result = await repairFailedTraces({
+      profile: {},
+      sourceRoot,
+      suite,
+      verification,
+      instrumentation,
+      outputDir: join(root, "repair"),
+      maxRounds: 8,
+      createCompletion,
+      executeRound
+    });
+
+    assert.equal(executedSeeds.length, 2);
+    assert.deepEqual(executedSeeds, [
+      "fixed-seed",
+      "fixed-seed:repair-seed-2"
+    ]);
+    assert.equal(completionLabels.length, 5);
+    assert.match(completionLabels[2], /format retry 2/);
+    assert.match(completionLabels[3], /format retry 3/);
+    assert.equal(result.report.results[0].status, "completed");
+    assert.equal(result.report.results[0].seedAttemptsUsed, 2);
+    assert.equal(
+      result.traceSuite.traces[0].target.randomSeed,
+      "fixed-seed:repair-seed-2"
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("starts repair from an explicitly selected verified donor prefix", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trace-repair-donor-"));
+  try {
+    const sourceRoot = join(root, "source");
+    await mkdir(sourceRoot, { recursive: true });
+    await writeFile(join(sourceRoot, "index.html"), "<button>Continue</button>\n");
+    const originalTrace = fixtureTrace();
+    const donorTrace = {
+      ...fixtureTrace(),
+      name: "verified-donor",
+      purpose: "Reach a shared prerequisite",
+      target: { path: "/index.html", randomSeed: "donor-seed" },
+      events: [
+        { t: 200, type: "pointer.click", x: 99, y: 88 },
+        { t: 700, type: "pointer.click", x: 77, y: 66 }
+      ]
+    };
+    const suite = {
+      version: 3,
+      name: "fixture",
+      traces: [originalTrace],
+      triggerSpecs: [{
+        traceName: originalTrace.name,
+        probeAssertion: { type: "reached", minimumCount: 1 }
+      }]
+    };
+    const verification = {
+      results: [{
+        traceName: originalTrace.name,
+        status: "failed",
+        reason: "shared prerequisite was not reached"
+      }]
+    };
+    const instrumentation = {
+      instrumentedRoot: join(root, "instrumented"),
+      entries: [{
+        traceName: originalTrace.name,
+        status: "instrumented",
+        probeId: "probe-1"
+      }]
+    };
+    const donorPlan = {
+      ...planResponse(originalTrace.name),
+      reuseDecision: {
+        mode: "donor_prefix",
+        donorVariantId: "variant-donor",
+        stateNodeId: "probe:probe-shared",
+        cutoff: { eventIndex: 0 },
+        reason: "the first donor action reaches the verified shared prerequisite"
+      },
+      executionBudget: {
+        min: 1,
+        recommended: 1,
+        maximum: 1,
+        maxPerSeed: 1
+      }
+    };
+    const responses = [
+      donorPlan,
+      completeResponse(originalTrace.name)
+    ];
+    let executedTrace;
+    const result = await repairFailedTraces({
+      profile: {},
+      sourceRoot,
+      suite,
+      verification,
+      instrumentation,
+      outputDir: join(root, "repair"),
+      maxRounds: 3,
+      donorVariants: [{
+        variantId: "variant-donor",
+        originalTraceNumber: 2,
+        traceName: donorTrace.name,
+        passedProbeIds: ["probe-shared"],
+        ownProbePassed: true,
+        stateSummary: "shared prerequisite visibly reached",
+        matchedStateNodes: [{
+          stateNodeId: "probe:probe-shared",
+          probeId: "probe-shared",
+          kind: "progress_state",
+          title: "shared prerequisite"
+        }],
+        candidateCutoffs: [{
+          eventIndex: 0,
+          t: 200,
+          reason: "stable_gap_before_next_action"
+        }],
+        trace: donorTrace
+      }],
+      createCompletion: async () => {
+        const value = responses.shift();
+        return {
+          text: JSON.stringify(value),
+          payload: { choices: [{ message: { content: JSON.stringify(value) } }] }
+        };
+      },
+      executeRound: async ({ trace }) => {
+        executedTrace = structuredClone(trace);
+        return {
+          tracePath: null,
+          videoPath: null,
+          imagePaths: [],
+          finalProbe: { status: "passed", reason: "probe assertion passed" }
+        };
+      }
+    });
+
+    assert.equal(executedTrace.name, originalTrace.name);
+    assert.equal(executedTrace.purpose, originalTrace.purpose);
+    assert.equal(executedTrace.target.randomSeed, "donor-seed");
+    assert.equal(executedTrace.events.length, 1);
+    assert.equal(executedTrace.events[0].x, 99);
+    assert.equal(result.report.results[0].status, "completed");
+    assert.equal(result.report.results[0].reuseDecision.mode, "donor_prefix");
+    assert.equal(result.report.results[0].donorVariantId, "variant-donor");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("uses prior executed images to bootstrap the first repair replay", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trace-repair-bootstrap-"));
+  try {
+    const sourceRoot = join(root, "source");
+    await mkdir(sourceRoot, { recursive: true });
+    await writeFile(join(sourceRoot, "index.html"), "<button>Continue</button>\n");
+    const evidencePath = join(root, "prior-final.png");
+    await writeFile(evidencePath, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const originalTrace = fixtureTrace();
+    const plan = {
+      ...planResponse(originalTrace.name),
+      bootstrap: {
+        mode: "append",
+        basis: "the prior final frame proves the Continue button center",
+        truncateAfterEventIndex: 0,
+        events: [
+          { t: 1500, type: "pointer.click", button: "left", x: 90, y: 80 }
+        ]
+      },
+      executionBudget: {
+        min: 1,
+        recommended: 1,
+        maximum: 1,
+        maxPerSeed: 1
+      }
+    };
+    const responses = [plan, completeResponse(originalTrace.name)];
+    const completionInputs = [];
+    let executedTrace;
+    const result = await repairFailedTraces({
+      profile: {},
+      sourceRoot,
+      suite: {
+        version: 3,
+        name: "fixture",
+        traces: [originalTrace],
+        triggerSpecs: [{
+          traceName: originalTrace.name,
+          probeAssertion: { type: "reached", minimumCount: 1 }
+        }]
+      },
+      verification: {
+        results: [{
+          traceName: originalTrace.name,
+          status: "failed",
+          reason: "probe was not reached"
+        }]
+      },
+      instrumentation: {
+        instrumentedRoot: join(root, "instrumented"),
+        entries: [{
+          traceName: originalTrace.name,
+          status: "instrumented",
+          probeId: "probe-1"
+        }]
+      },
+      outputDir: join(root, "repair"),
+      maxRounds: 3,
+      initialStateEvidence: {
+        source: "executed_repair_round",
+        roundNumber: 3,
+        stateSummary: "Continue is visible",
+        imagePaths: [evidencePath]
+      },
+      createCompletion: async (_profile, messages) => {
+        completionInputs.push(structuredClone(messages));
+        const value = responses.shift();
+        return {
+          text: JSON.stringify(value),
+          payload: { choices: [{ message: { content: JSON.stringify(value) } }] }
+        };
+      },
+      executeRound: async ({ trace }) => {
+        executedTrace = structuredClone(trace);
+        return {
+          imagePaths: [],
+          finalProbe: { status: "passed", reason: "probe assertion passed" }
+        };
+      }
+    });
+
+    assert.ok(Array.isArray(completionInputs[0][1].content));
+    assert.match(completionInputs[0][1].content[0].text, /PRIOR EXECUTED STATE EVIDENCE/);
+    assert.equal(executedTrace.events.length, 2);
+    assert.equal(executedTrace.events[1].x, 90);
+    assert.equal(result.report.results[0].status, "completed");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -201,6 +560,24 @@ function planResponse(traceName) {
     stage: "plan",
     traceName,
     strategy: "Click the visible target",
+    reuseDecision: {
+      mode: "current",
+      donorVariantId: null,
+      cutoff: null,
+      reason: "the current Trace is the shortest compatible starting point"
+    },
+    failureClass: "coordinate_or_timing",
+    executionBudget: {
+      min: 2,
+      recommended: 3,
+      maximum: 5,
+      maxPerSeed: 5
+    },
+    seedPolicy: {
+      mode: "keep",
+      maxAttempts: 1,
+      reason: "the target interaction is deterministic"
+    },
     milestones: [
       milestone("ready", 500),
       milestone("clicked", 1500)
@@ -219,6 +596,16 @@ function repairResponse(originalTrace, diagnosis, events, nextMilestones = null)
     ],
     firstFailedMilestoneId: "clicked",
     diagnosis,
+    progress: {
+      completedMilestoneIds: ["ready"],
+      completedGameRounds: null,
+      stateSummary: diagnosis,
+      advancedSincePrevious: true
+    },
+    seedDecision: {
+      action: "keep",
+      reason: "the deterministic interaction can continue on this seed"
+    },
     outcome: "repair",
     repairedTrace: {
       ...originalTrace,
@@ -246,6 +633,16 @@ function completeResponse(
     })),
     firstFailedMilestoneId: null,
     diagnosis: "The corrected click reaches the target",
+    progress: {
+      completedMilestoneIds: milestones.map(({ id }) => id),
+      completedGameRounds: null,
+      stateSummary: "all planned visible states are complete",
+      advancedSincePrevious: true
+    },
+    seedDecision: {
+      action: "keep",
+      reason: "the trigger is complete"
+    },
     outcome: "complete",
     repairedTrace: null,
     nextMilestones: null

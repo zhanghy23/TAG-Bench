@@ -20,6 +20,14 @@ test("deterministic init script repeats the same Math.random stream for one seed
   assert.equal(first.snapshot.mathRandomCalls, 4);
 });
 
+test("Math.random call-site streams isolate gameplay entropy from cosmetic calls", () => {
+  const sparseCosmetics = runPartitionedRandomSequence("partitioned-seed", 1);
+  const noisyCosmetics = runPartitionedRandomSequence("partitioned-seed", 25);
+
+  assert.deepEqual(sparseCosmetics.gameplay, noisyCosmetics.gameplay);
+  assert.notDeepEqual(sparseCosmetics.cosmetic, noisyCosmetics.cosmetic);
+});
+
 test("virtual timeline advances browser time monotonically", async () => {
   const steps = [];
   const page = {
@@ -208,6 +216,25 @@ function runRandomSequence(seed) {
   return {
     values: Array.from(values),
     snapshot: { ...snapshot }
+  };
+}
+
+function runPartitionedRandomSequence(seed, cosmeticCallsPerStep) {
+  const context = vm.createContext({ cosmeticCallsPerStep });
+  vm.runInContext(buildDeterminismInitScript({ seed }), context);
+  vm.runInContext(`
+    globalThis.gameplay = () => Math.random();
+    globalThis.cosmetic = () => Math.random();
+    globalThis.gameplayValues = [];
+    globalThis.cosmeticValues = [];
+    for (let step = 0; step < 4; step++) {
+      gameplayValues.push(gameplay());
+      for (let i = 0; i < cosmeticCallsPerStep; i++) cosmeticValues.push(cosmetic());
+    }
+  `, context);
+  return {
+    gameplay: Array.from(context.gameplayValues),
+    cosmetic: Array.from(context.cosmeticValues)
   };
 }
 

@@ -1,5 +1,6 @@
 export const DEFAULT_DETERMINISM_SEED = "html-game-eval-default-seed";
 export const DEFAULT_FIXED_EPOCH_MS = Date.UTC(2024, 0, 1);
+export const DETERMINISTIC_RUNTIME_VERSION = "callsite-streams-v2";
 
 export function buildDeterminismInitScript({
   seed = DEFAULT_DETERMINISM_SEED,
@@ -23,6 +24,7 @@ export function buildDeterminismInitScript({
   let entropyHash = 2166136261;
   let mathRandomCalls = 0;
   let cryptoCalls = 0;
+  const mathStreams = new Map();
 
   function nextUint32() {
     let t = state += 0x6D2B79F5;
@@ -35,7 +37,21 @@ export function buildDeterminismInitScript({
 
   function deterministicRandom() {
     mathRandomCalls += 1;
-    return nextUint32() / 4294967296;
+    const stack = String(new Error().stack || "")
+      .split("\\n")
+      .slice(2, 4)
+      .join("|")
+      .replace(/https?:\\/\\/[^/\\s)]+/g, "<origin>");
+    let streamState = mathStreams.get(stack);
+    if (streamState == null) streamState = hashString(seed + "\\u0000" + stack);
+    let t = streamState + 0x6D2B79F5;
+    streamState = t;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    const value = (t ^ t >>> 14) >>> 0;
+    mathStreams.set(stack, streamState);
+    entropyHash = Math.imul(entropyHash ^ value, 16777619) >>> 0;
+    return value / 4294967296;
   }
 
   const harnessState = {
@@ -46,6 +62,7 @@ export function buildDeterminismInitScript({
         version: 1,
         seed,
         mathRandomCalls,
+        mathRandomStreams: mathStreams.size,
         cryptoCalls,
         entropyHash: entropyHash.toString(16).padStart(8, "0")
       };

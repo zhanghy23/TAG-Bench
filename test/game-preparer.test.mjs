@@ -41,6 +41,35 @@ test("runs an npm build and selects dist for a source-only root", async () => {
   }
 });
 
+test("runs a build when HTML references a missing local JavaScript bundle", async () => {
+  const root = await mkdtemp(join(tmpdir(), "game-preparer-missing-bundle-"));
+  const html = '<script type="module" src="./game.js"></script>';
+  try {
+    await mkdir(join(root, "node_modules"));
+    await writeFile(join(root, "index.html"), html);
+    await writeFile(
+      join(root, "package.json"),
+      JSON.stringify({ scripts: { build: "node build.mjs" } })
+    );
+    await writeFile(
+      join(root, "build.mjs"),
+      [
+        "import { mkdir, writeFile } from 'node:fs/promises';",
+        "await mkdir('dist', { recursive: true });",
+        `await writeFile('dist/index.html', ${JSON.stringify(html)});`,
+        "await writeFile('dist/game.js', 'globalThis.__built = true;');"
+      ].join("\n")
+    );
+
+    const result = await prepareGameRoot({ root, path: "/index.html" });
+    assert.equal(result.runtimeRoot, join(root, "dist"));
+    assert.equal(result.built, true);
+    assert.match(await readFile(join(result.runtimeRoot, "game.js"), "utf8"), /__built/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("reports a non-runnable root when automatic build is disabled", async () => {
   const root = await mkdtemp(join(tmpdir(), "game-preparer-no-build-"));
   try {

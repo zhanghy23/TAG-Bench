@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "outputRoot": "/root/zhy_benchmark_html/games/generated/mdn-breakout/candidate-01/source",
+  "project": {
+    "version": 1,
+    "name": "canvas-breakout",
+    "implementationNotes": "A Vite TypeScript browser game using a fixed 480x320 HTML canvas. Gameplay logic in src/main.ts implements the Breakout loop, strict brick and paddle collision behavior, keyboard and mouse paddle controls, score/lives UI, reset-on-miss, and reload-after-win/game-over states. Rendering clears and repaints the light gray canvas each animation frame with generated canvas shapes only.",
+    "fileCount": 6,
+    "files": [
+      "package.json",
+      "index.html",
+      "src/style.css",
+      "src/main.ts",
+      "tsconfig.json",
+      "vite.config.js"
+    ],
+    "typescriptFiles": [
+      "src/main.ts"
+    ]
+  },
+  "specification": {
+    "name": "Canvas Breakout",
+    "description": "A single-screen browser Breakout game on a small canvas where the player controls a bottom paddle with arrow keys or mouse movement to keep an automatically moving ball in play. The objective is to bounce the ball off walls and the paddle to clear a grid of bricks, earning score for each brick while managing a limited number of lives. Progression is a simple clear-all-bricks win condition or a game-over state after missed balls exhaust the available lives, both followed by a reload.",
+    "targetCount": 47
+  },
+  "model": "gpt-5.5",
+  "rawResponsePath": "/root/zhy_benchmark_html/games/generated/mdn-breakout/candidate-01/source.generation.raw.txt"
+}

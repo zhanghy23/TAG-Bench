@@ -17,7 +17,7 @@
     "baseUrl": "https://api.openai.com/v1",
     "apiKeyEnv": "GAME_GENERATOR_API_KEY",
     "model": "replace-with-game-generation-model",
-    "temperature": 0.2,
+    "temperature": 1,
     "maxTokens": 30000,
     "maxRetries": 30,
     "retryBaseDelayMs": 1500,

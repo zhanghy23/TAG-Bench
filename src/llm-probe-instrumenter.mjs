@@ -29,6 +29,7 @@ export async function createLlmProbeInstrumentationSession({
   sourceRoot,
   outputRoot,
   force = false,
+  resume = false,
   autoBuild = true,
   path = "/index.html",
   systemPrompt,
@@ -42,14 +43,126 @@ export async function createLlmProbeInstrumentationSession({
   const root = resolve(sourceRoot);
   const instrumentedRoot = resolve(outputRoot);
   assertSeparateRoots(root, instrumentedRoot);
-  await prepareOutputRoot({ root, instrumentedRoot, force });
+  await prepareOutputRoot({ root, instrumentedRoot, force, resume });
 
   const entries = [];
   const sites = new Map();
   const knownProbeFiles = new Map();
   const batches = [];
 
+  function createBatchEntries(batchIndex, plans, traces) {
+    if (!Array.isArray(plans) || !Array.isArray(traces) || plans.length !== traces.length) {
+      throw new Error("probe instrumentation batch requires aligned plans and traces");
+    }
+    if (batchIndex !== batches.length) {
+      throw new Error(
+        `probe instrumentation batches must be restored in order: expected batch ${batches.length + 1}, received ${batchIndex + 1}`
+      );
+    }
+    const entryStart = entries.length;
+    const batchEntries = plans.map((plan, index) => {
+      const trace = traces[index];
+      const globalIndex = entryStart + index;
+      const probeId = makeProbeId(globalIndex, trace?.name);
+      return {
+        index: globalIndex,
+        targetId: plan?.targetId || null,
+        traceName: trace?.name || plan?.traceName || null,
+        purpose: trace?.purpose || plan?.purpose || null,
+        probeId,
+        status: plan?.status === "source_grounded" ? "pending" : "skipped",
+        reason: plan?.status === "source_grounded"
+          ? null
+          : plan?.reason || "probe plan was not source grounded",
+        anchor: plan?.anchor || null,
+        probeTemplate: plan?.probeTemplate || null,
+        assertion: plan?.assertion || null,
+        siteKey: plan?.status === "source_grounded" ? siteKey(plan) : null,
+        identityKey: plan?.status === "source_grounded" ? identityKey(plan) : null
+      };
+    });
+    return {
+      entryStart,
+      batchEntries,
+      activeEntries: batchEntries.filter((entry) => entry.status === "pending")
+    };
+  }
+
+  function commitBatch(batchIndex, batchEntries, activeEntries) {
+    const touchedSiteKeys = new Set();
+    for (const entry of activeEntries) {
+      entry.status = "instrumented";
+      entry.reason = null;
+      entry.instrumentation = {
+        mode: "llm_exact_replacement",
+        probeTemplate: entry.probeTemplate,
+        siteKey: entry.siteKey
+      };
+      knownProbeFiles.set(entry.probeId, entry.anchor.sourceFile);
+      const existingSite = sites.get(entry.siteKey) || {
+        siteKey: entry.siteKey,
+        sourceFile: entry.anchor.sourceFile,
+        symbol: entry.anchor.symbol,
+        originalAnchor: entry.anchor.exactSource,
+        revision: 0,
+        logicalProbes: []
+      };
+      existingSite.logicalProbes.push({
+        probeId: entry.probeId,
+        identityKey: entry.identityKey,
+        probeTemplate: entry.probeTemplate,
+        assertion: entry.assertion
+      });
+      sites.set(entry.siteKey, existingSite);
+      touchedSiteKeys.add(entry.siteKey);
+    }
+    for (const key of touchedSiteKeys) {
+      const site = sites.get(key);
+      site.revision = Number(site.revision || 0) + 1;
+      site.currentProbeIds = site.logicalProbes.map((probe) => probe.probeId);
+    }
+    entries.push(...batchEntries);
+    batches.push({
+      batchIndex,
+      total: batchEntries.length,
+      instrumented: activeEntries.length,
+      skipped: batchEntries.length - activeEntries.length
+    });
+  }
+
   return {
+    async restoreBatch({ batchIndex, plans, traces }) {
+      const { batchEntries, activeEntries } = createBatchEntries(
+        batchIndex,
+        plans,
+        traces
+      );
+      const sourceCache = new Map();
+      const missingProbeIds = [];
+      for (const entry of activeEntries) {
+        let source = sourceCache.get(entry.anchor.sourceFile);
+        if (source == null) {
+          source = await readFile(
+            safeSourcePath(instrumentedRoot, entry.anchor.sourceFile),
+            "utf8"
+          );
+          sourceCache.set(entry.anchor.sourceFile, source);
+        }
+        const beginCount = countOccurrences(source, markerBegin(entry.probeId));
+        const endCount = countOccurrences(source, markerEnd(entry.probeId));
+        if (beginCount === 0 && endCount === 0) {
+          missingProbeIds.push(entry.probeId);
+          continue;
+        }
+        requireMarkerPair(source, entry.probeId);
+      }
+      if (missingProbeIds.length > 0) {
+        return { restored: false, missingProbeIds };
+      }
+      commitBatch(batchIndex, batchEntries, activeEntries);
+      return { restored: true, entries: batchEntries };
+    },
+
     async instrumentBatch({
       batchIndex,
       plans,
@@ -58,32 +171,11 @@ export async function createLlmProbeInstrumentationSession({
       probeMessages,
       acceptedProbeResponseText
     }) {
-      if (!Array.isArray(plans) || !Array.isArray(traces) || plans.length !== traces.length) {
-        throw new Error("probe instrumentation batch requires aligned plans and traces");
-      }
-      const entryStart = entries.length;
-      const batchEntries = plans.map((plan, index) => {
-        const trace = traces[index];
-        const globalIndex = entryStart + index;
-        const probeId = makeProbeId(globalIndex, trace?.name);
-        return {
-          index: globalIndex,
-          targetId: plan?.targetId || null,
-          traceName: trace?.name || plan?.traceName || null,
-          purpose: trace?.purpose || plan?.purpose || null,
-          probeId,
-          status: plan?.status === "source_grounded" ? "pending" : "skipped",
-          reason: plan?.status === "source_grounded"
-            ? null
-            : plan?.reason || "probe plan was not source grounded",
-          anchor: plan?.anchor || null,
-          probeTemplate: plan?.probeTemplate || null,
-          assertion: plan?.assertion || null,
-          siteKey: plan?.status === "source_grounded" ? siteKey(plan) : null,
-          identityKey: plan?.status === "source_grounded" ? identityKey(plan) : null
-        };
-      });
-      const activeEntries = batchEntries.filter((entry) => entry.status === "pending");
+      const { entryStart, batchEntries, activeEntries } = createBatchEntries(
+        batchIndex,
+        plans,
+        traces
+      );
 
       if (activeEntries.length > 0) {
         const requests = activeEntries.map((entry) => {
@@ -103,6 +195,7 @@ export async function createLlmProbeInstrumentationSession({
             .filter((candidate) =>
               candidate.probeId !== entry.probeId &&
               candidate.anchor.sourceFile === entry.anchor.sourceFile &&
+              candidate.anchor.exactSource !== entry.anchor.exactSource &&
               entry.anchor.exactSource.includes(candidate.anchor.exactSource)
             )
             .map((candidate) => ({
@@ -130,6 +223,7 @@ export async function createLlmProbeInstrumentationSession({
             siteKey: entry.siteKey,
             existingSiteProbeIds: (sites.get(entry.siteKey)?.logicalProbes || [])
               .map((candidate) => candidate.probeId),
+            siteRevision: Number(sites.get(entry.siteKey)?.revision || 0),
             anchorContextSites: mergeAnchorContextSites(anchorContextSites),
             replacementContextSites: mergeAnchorContextSites([
               ...anchorContextSites,
@@ -150,6 +244,8 @@ export async function createLlmProbeInstrumentationSession({
         const instrumentationPrompt = [
           "Instrument every source-grounded logical probe request in the current source.",
           "Use one edit for all requests sharing a siteKey. Preserve existing probes and never nest expression wrappers.",
+          "Do not reformat surrounding game code. Outside probe blocks, only add braces when required to preserve a one-line control-flow body's behavior.",
+          "When existingSiteProbeIds is non-empty, include every existing marker pair in currentExactSource and make the replacement differ only by the newly requested probe blocks.",
           "Return the version 1 exact-replacement JSON contract from the system instructions.",
           "",
           "INSTRUMENTATION REQUESTS:",
@@ -246,39 +342,8 @@ export async function createLlmProbeInstrumentationSession({
           );
         }
 
-        for (const entry of activeEntries) {
-          entry.status = "instrumented";
-          entry.reason = null;
-          entry.instrumentation = {
-            mode: "llm_exact_replacement",
-            probeTemplate: entry.probeTemplate,
-            siteKey: entry.siteKey
-          };
-          knownProbeFiles.set(entry.probeId, entry.anchor.sourceFile);
-          const existingSite = sites.get(entry.siteKey) || {
-            siteKey: entry.siteKey,
-            sourceFile: entry.anchor.sourceFile,
-            symbol: entry.anchor.symbol,
-            originalAnchor: entry.anchor.exactSource,
-            logicalProbes: []
-          };
-          existingSite.logicalProbes.push({
-            probeId: entry.probeId,
-            identityKey: entry.identityKey,
-            probeTemplate: entry.probeTemplate,
-            assertion: entry.assertion
-          });
-          sites.set(entry.siteKey, existingSite);
-        }
       }
-
-      entries.push(...batchEntries);
-      batches.push({
-        batchIndex,
-        total: batchEntries.length,
-        instrumented: batchEntries.filter((entry) => entry.status === "instrumented").length,
-        skipped: batchEntries.filter((entry) => entry.status === "skipped").length
-      });
+      commitBatch(batchIndex, batchEntries, activeEntries);
       return batchEntries;
     },
 
@@ -400,8 +465,17 @@ async function validatePatch({ value, requests, root, knownProbeFiles }) {
     const start = uniqueIndex(source, edit.currentExactSource, `edit ${editIndex + 1} currentExactSource`);
     const end = start + edit.currentExactSource.length;
     for (const request of editRequests) {
+      const existingSiteProbeIds = request.existingSiteProbeIds || [];
+      const currentSiteMatched = existingSiteProbeIds.length > 0 &&
+        containsEveryMarkerPair(edit.currentExactSource, existingSiteProbeIds);
+      if (existingSiteProbeIds.length > 0 && !currentSiteMatched) {
+        throw new Error(
+          `edit ${editIndex + 1} currentExactSource omits existing site markers for ${request.probeId}`
+        );
+      }
       if (
         !edit.currentExactSource.includes(request.anchor.exactSource) &&
+        !currentSiteMatched &&
         !matchesInstrumentedAnchor(
           edit.currentExactSource,
           request,
@@ -416,6 +490,7 @@ async function validatePatch({ value, requests, root, knownProbeFiles }) {
         request.probeTemplate !== "function_reached" &&
         request.probeTemplate !== "branch_reached" &&
         !edit.replacement.includes(request.anchor.exactSource) &&
+        !currentSiteMatched &&
         !matchesInstrumentedAnchor(
           edit.replacement,
           request,
@@ -427,6 +502,21 @@ async function validatePatch({ value, requests, root, knownProbeFiles }) {
         );
       }
       validateProbeCode(edit.replacement, request);
+    }
+    validateNonProbeCodePreserved(edit, editRequests);
+    if (editRequests.every((request) =>
+      Array.isArray(request.existingSiteProbeIds) &&
+      request.existingSiteProbeIds.length > 0
+    )) {
+      const withoutNewProbes = stripProbeBlocks(
+        edit.replacement,
+        edit.probeIds
+      );
+      if (withoutNewProbes !== edit.currentExactSource) {
+        throw new Error(
+          `edit ${editIndex + 1} changes an existing site beyond adding the requested probe blocks`
+        );
+      }
     }
     for (const marker of markersIn(edit.currentExactSource)) {
       if (!edit.replacement.includes(marker)) {
@@ -507,7 +597,24 @@ function requireSnippet(source, snippet, probeId) {
 
 function matchesInstrumentedAnchor(source, request, contextSites = []) {
   const anchor = request.anchor.exactSource;
+  const trustedProbeIds = [...new Set(
+    contextSites.flatMap((site) => site.probeIds || [])
+  )];
+  if (
+    trustedProbeIds.length > 0 &&
+    containsEveryMarkerPair(source, trustedProbeIds) &&
+    containsCodeTokenSequence(
+      stripProbeBlocks(source, trustedProbeIds),
+      anchor
+    )
+  ) {
+    return true;
+  }
+  const exactSites = contextSites.filter(
+    (site) => site.originalAnchor === anchor
+  );
   const positioned = contextSites
+    .filter((site) => site.originalAnchor !== anchor)
     .map((site) => {
       const start = anchor.indexOf(site.originalAnchor);
       return {
@@ -525,12 +632,22 @@ function matchesInstrumentedAnchor(source, request, contextSites = []) {
     selected.push(site);
     anchorCursor = site.end;
   }
-  if (selected.length === 0) return false;
+  if (selected.length === 0) {
+    return exactSites.some((site) =>
+      ["function_reached", "branch_reached"].includes(site.probeTemplate) &&
+      containsMarkerPair(source, site.probeIds)
+    );
+  }
 
   const prefix = anchor.slice(0, selected[0].start);
-  const prefixStart = prefix.length > 0 ? source.indexOf(prefix) : 0;
+  let matchedPrefix = prefix;
+  let prefixStart = prefix.length > 0 ? source.indexOf(prefix) : 0;
+  if (prefixStart < 0 && prefix.trimEnd() !== prefix) {
+    matchedPrefix = prefix.trimEnd();
+    prefixStart = source.indexOf(matchedPrefix);
+  }
   if (prefixStart < 0) return false;
-  let sourceCursor = prefixStart + prefix.length;
+  let sourceCursor = prefixStart + matchedPrefix.length;
 
   for (const [index, site] of selected.entries()) {
     const nextAnchorStart = selected[index + 1]?.start ?? anchor.length;
@@ -566,6 +683,189 @@ function containsMarkerPair(source, probeIds = []) {
     const end = source.indexOf(markerEnd(probeId), begin);
     return begin >= 0 && end >= begin;
   });
+}
+
+function containsEveryMarkerPair(source, probeIds = []) {
+  return probeIds.every((probeId) => {
+    const begin = markerBegin(probeId);
+    const end = markerEnd(probeId);
+    return countOccurrences(source, begin) === 1 &&
+      countOccurrences(source, end) === 1 &&
+      source.indexOf(begin) < source.indexOf(end);
+  });
+}
+
+function stripProbeBlocks(source, probeIds = []) {
+  let stripped = source;
+  for (const probeId of probeIds) {
+    const begin = markerBegin(probeId);
+    const end = markerEnd(probeId);
+    const beginIndex = stripped.indexOf(begin);
+    const endIndex = stripped.indexOf(end, beginIndex);
+    if (beginIndex < 0 || endIndex < beginIndex) continue;
+    const endTokenIndex = endIndex + end.length;
+    const lineStart = stripped.lastIndexOf("\n", beginIndex - 1) + 1;
+    const nextNewline = stripped.indexOf("\n", endTokenIndex);
+    const lineEnd = nextNewline < 0 ? stripped.length : nextNewline;
+    const prefixOnLine = stripped.slice(lineStart, beginIndex);
+    const suffixOnLine = stripped.slice(endTokenIndex, lineEnd);
+    let removeStart = beginIndex;
+    let removeEnd = endTokenIndex;
+    if (prefixOnLine.trim().length === 0 && suffixOnLine.trim().length === 0) {
+      removeStart = lineStart;
+      if (nextNewline >= 0) {
+        removeEnd = nextNewline + 1;
+      } else if (removeStart > 0 && stripped[removeStart - 1] === "\n") {
+        removeStart--;
+      }
+    } else if (
+      prefixOnLine.trim().length === 0 &&
+      suffixOnLine.trim().length > 0 &&
+      lineStart > 0 &&
+      stripped[lineStart - 1] === "\n"
+    ) {
+      removeStart = lineStart - 1;
+    }
+    stripped = stripped.slice(0, removeStart) + stripped.slice(removeEnd);
+  }
+  return stripped;
+}
+
+function validateNonProbeCodePreserved(edit, requests) {
+  if (requests.some((request) =>
+    request.probeTemplate === "expression_result" ||
+    request.probeTemplate === "statement_state_transition"
+  )) {
+    return;
+  }
+  const withoutNewProbes = stripProbeBlocks(edit.replacement, edit.probeIds);
+  const currentTokens = tokenizeCode(edit.currentExactSource, { includeComments: true });
+  const replacementTokens = tokenizeCode(withoutNewProbes, { includeComments: true });
+  if (
+    tokenArraysEqual(currentTokens, replacementTokens) ||
+    differsOnlyByBalancedAddedBraces(currentTokens, replacementTokens)
+  ) {
+    return;
+  }
+  throw new Error("edit changes game code outside probe instrumentation");
+}
+
+function containsCodeTokenSequence(source, snippet) {
+  const sourceTokens = tokenizeCode(source);
+  const snippetTokens = tokenizeCode(snippet);
+  if (snippetTokens.length === 0 || snippetTokens.length > sourceTokens.length) return false;
+  outer: for (let start = 0; start <= sourceTokens.length - snippetTokens.length; start++) {
+    for (let offset = 0; offset < snippetTokens.length; offset++) {
+      if (sourceTokens[start + offset] !== snippetTokens[offset]) continue outer;
+    }
+    return true;
+  }
+  return false;
+}
+
+function tokenArraysEqual(left, right) {
+  return left.length === right.length && left.every((token, index) => token === right[index]);
+}
+
+function differsOnlyByBalancedAddedBraces(currentTokens, replacementTokens) {
+  const memo = new Map();
+  function visit(currentIndex, replacementIndex, addedBraceDepth) {
+    const key = `${currentIndex}:${replacementIndex}:${addedBraceDepth}`;
+    if (memo.has(key)) return memo.get(key);
+    if (replacementIndex === replacementTokens.length) {
+      return currentIndex === currentTokens.length && addedBraceDepth === 0;
+    }
+    let matched = false;
+    if (
+      currentIndex < currentTokens.length &&
+      currentTokens[currentIndex] === replacementTokens[replacementIndex]
+    ) {
+      matched = visit(currentIndex + 1, replacementIndex + 1, addedBraceDepth);
+    }
+    if (!matched && replacementTokens[replacementIndex] === "{") {
+      matched = visit(currentIndex, replacementIndex + 1, addedBraceDepth + 1);
+    }
+    if (
+      !matched &&
+      replacementTokens[replacementIndex] === "}" &&
+      addedBraceDepth > 0
+    ) {
+      matched = visit(currentIndex, replacementIndex + 1, addedBraceDepth - 1);
+    }
+    memo.set(key, matched);
+    return matched;
+  }
+  return visit(0, 0, 0);
+}
+
+function tokenizeCode(source, { includeComments = false } = {}) {
+  const tokens = [];
+  const punctuators = [
+    ">>>=", "===", "!==", ">>>", "**=", "&&=", "||=", "??=", "=>",
+    "==", "!=", "<=", ">=", "++", "--", "&&", "||", "??", "?.",
+    "**", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>"
+  ];
+  let index = 0;
+  while (index < source.length) {
+    const character = source[index];
+    if (/\s/.test(character)) {
+      index++;
+      continue;
+    }
+    if (source.startsWith("//", index)) {
+      const end = source.indexOf("\n", index + 2);
+      const next = end < 0 ? source.length : end;
+      if (includeComments) tokens.push(source.slice(index, next));
+      index = next;
+      continue;
+    }
+    if (source.startsWith("/*", index)) {
+      const end = source.indexOf("*/", index + 2);
+      const next = end < 0 ? source.length : end + 2;
+      if (includeComments) tokens.push(source.slice(index, next));
+      index = next;
+      continue;
+    }
+    if (character === "'" || character === '"' || character === "`") {
+      const quote = character;
+      let next = index + 1;
+      while (next < source.length) {
+        if (source[next] === "\\") {
+          next += 2;
+          continue;
+        }
+        if (source[next] === quote) {
+          next++;
+          break;
+        }
+        next++;
+      }
+      tokens.push(source.slice(index, next));
+      index = next;
+      continue;
+    }
+    const identifier = source.slice(index).match(/^[A-Za-z_$][A-Za-z0-9_$]*/)?.[0];
+    if (identifier) {
+      tokens.push(identifier);
+      index += identifier.length;
+      continue;
+    }
+    const number = source.slice(index).match(/^(?:0[xX][0-9a-fA-F]+|0[bB][01]+|0[oO][0-7]+|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?n?)/)?.[0];
+    if (number) {
+      tokens.push(number);
+      index += number.length;
+      continue;
+    }
+    const punctuator = punctuators.find((candidate) => source.startsWith(candidate, index));
+    if (punctuator) {
+      tokens.push(punctuator);
+      index += punctuator.length;
+      continue;
+    }
+    tokens.push(character);
+    index++;
+  }
+  return tokens;
 }
 
 function mergeAnchorContextSites(sites) {
@@ -742,7 +1042,7 @@ function repairPrompt({ error, expectedProbeIds, expectedSiteKeys }) {
     "Return the complete corrected version 1 object against the same current source.",
     `Required probeIds: ${JSON.stringify(expectedProbeIds)}`,
     `Required siteKeys: ${JSON.stringify(expectedSiteKeys)}`,
-    "Preserve all game code and existing probe markers. Use one edit per colliding site and never nest expression wrappers.",
+    "Preserve all game code and existing probe markers. Do not reformat surrounding code; only add braces when a one-line control-flow body requires them. Use one edit per colliding site and never nest expression wrappers.",
     "Return JSON only."
   ].join("\n");
 }
@@ -813,7 +1113,19 @@ function assertSeparateRoots(root, instrumentedRoot) {
   }
 }
 
-async function prepareOutputRoot({ root, instrumentedRoot, force }) {
+async function prepareOutputRoot({ root, instrumentedRoot, force, resume }) {
+  if (resume && force) {
+    throw new Error("probe instrumentation cannot use force and resume together");
+  }
+  if (resume) {
+    if (!(await exists(instrumentedRoot))) {
+      throw new Error(
+        `cannot resume probe instrumentation because output root does not exist: ${instrumentedRoot}`
+      );
+    }
+    await linkDependencies(root, instrumentedRoot);
+    return;
+  }
   if (await exists(instrumentedRoot)) {
     if (!force) {
       throw new Error(
