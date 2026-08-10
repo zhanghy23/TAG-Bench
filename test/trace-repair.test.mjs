@@ -538,6 +538,205 @@ test("uses prior executed images to bootstrap the first repair replay", async ()
   }
 });
 
+test("searches deterministic seeds from a protected predecessor checkpoint", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trace-repair-state-fixture-"));
+  try {
+    const sourceRoot = join(root, "source");
+    await mkdir(sourceRoot, { recursive: true });
+    await writeFile(join(sourceRoot, "index.html"), "<canvas></canvas>\n");
+    await writeFile(join(sourceRoot, "main.ts"), "new Game();\n");
+    const originalTrace = fixtureTrace();
+    const fixtureMilestones = [milestone("deep_state_visible", 500)];
+    const plan = {
+      ...planResponse(originalTrace.name),
+      strategy: "Start one normal update before the deep target trigger",
+      failureClass: "runtime_state_progress",
+      stateBootstrap: {
+        mode: "predecessor_checkpoint",
+        reason: "natural progression is longer than the repair replay budget",
+        fixtureId: "level-9-next-spawn",
+        sourceFile: "main.ts",
+        exactSource: "new Game();",
+        constructorExpression: "new Game()",
+        lifecycleMethod: "startRun",
+        writes: [
+          { path: "run.level", value: 9 },
+          { path: "spawnTimer", value: 0 }
+        ],
+        checks: [
+          { path: "run.level", operator: "===", value: 9 },
+          { path: "spawnTimer", operator: "===", value: 0 }
+        ],
+        initialEvents: [
+          { t: 100, type: "marker", label: "deep state execution begins" },
+          { t: 1000, type: "wait" }
+        ],
+        seedSearch: { maxAttempts: 3 },
+        forbiddenChanges: [
+          "do not change the maximum level",
+          "do not call the target spawn function"
+        ]
+      },
+      executionBudget: {
+        min: 1,
+        recommended: 1,
+        maximum: 1,
+        maxPerSeed: 1
+      },
+      milestones: fixtureMilestones
+    };
+    const responses = [
+      plan,
+      completeResponse(originalTrace.name, fixtureMilestones)
+    ];
+    let preparedInput;
+    const executedInputs = [];
+    const result = await repairFailedTraces({
+      profile: {},
+      sourceRoot,
+      suite: {
+        version: 3,
+        name: "fixture",
+        traces: [originalTrace],
+        triggerSpecs: [{
+          traceName: originalTrace.name,
+          probeAssertion: { type: "reached", minimumCount: 1 }
+        }]
+      },
+      verification: {
+        results: [{
+          traceName: originalTrace.name,
+          status: "failed",
+          reason: "deep level was not reached"
+        }]
+      },
+      instrumentation: {
+        instrumentedRoot: join(root, "instrumented"),
+        entries: [{
+          targetId: "target-083",
+          traceName: originalTrace.name,
+          status: "instrumented",
+          probeId: "083:deep-level"
+        }]
+      },
+      outputDir: join(root, "repair"),
+      maxRounds: 3,
+      createCompletion: async () => {
+        const value = responses.shift();
+        return {
+          text: JSON.stringify(value),
+          payload: { choices: [{ message: { content: JSON.stringify(value) } }] }
+        };
+      },
+      prepareStateBootstrap: async (input) => {
+        preparedInput = structuredClone(input);
+        return {
+          fixtureId: input.stateBootstrap.fixtureId,
+          sourceRoot: join(root, "fixture-source"),
+          runtimeRoot: join(root, "fixture-source", "dist"),
+          auditProbeId: input.stateBootstrap.auditProbeId
+        };
+      },
+      executeRound: async (input) => {
+        executedInputs.push(structuredClone(input));
+        const seed = input.trace.target.randomSeed;
+        return {
+          imagePaths: [],
+          finalProbe: seed === "fixed-seed"
+            ? { status: "failed", reason: "target type was not naturally selected" }
+            : { status: "passed", reason: "deep trigger passed" }
+        };
+      }
+    });
+
+    assert.equal(preparedInput.stateBootstrap.fixtureId, "level-9-next-spawn");
+    assert.equal(executedInputs.length, 3);
+    assert.equal(executedInputs[1].trace.target.randomSeed, "fixed-seed:predecessor-seed-2");
+    assert.equal(executedInputs[2].runtimeRoot, join(root, "fixture-source", "dist"));
+    assert.deepEqual(executedInputs[2].trace.events, plan.stateBootstrap.initialEvents);
+    assert.equal(result.report.results[0].status, "completed");
+    assert.equal(result.report.results[0].predecessorSeedSearch.attempts.length, 2);
+    assert.equal(
+      result.report.results[0].stateBootstrap.mode,
+      "predecessor_checkpoint"
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("rejects predecessor writes to target entity state", async () => {
+  const root = await mkdtemp(join(tmpdir(), "trace-repair-protected-state-"));
+  try {
+    const sourceRoot = join(root, "source");
+    await mkdir(sourceRoot, { recursive: true });
+    await writeFile(join(sourceRoot, "index.html"), "<canvas></canvas>\n");
+    await writeFile(join(sourceRoot, "main.ts"), "new Game();\n");
+    const originalTrace = fixtureTrace();
+    const invalidPlan = {
+      ...planResponse(originalTrace.name),
+      failureClass: "runtime_state_progress",
+      stateBootstrap: {
+        mode: "predecessor_checkpoint",
+        reason: "attempt to create the target entity directly",
+        fixtureId: "invalid-target-entity",
+        sourceFile: "main.ts",
+        exactSource: "new Game();",
+        constructorExpression: "new Game()",
+        lifecycleMethod: "startRun",
+        writes: [{ path: "enemies", value: null }],
+        checks: [{ path: "run.level", operator: "===", value: 9 }],
+        initialEvents: [{ t: 1000, type: "wait" }],
+        seedSearch: { maxAttempts: 1 },
+        forbiddenChanges: ["do not create the target entity"]
+      }
+    };
+    const result = await repairFailedTraces({
+        profile: {},
+        sourceRoot,
+        suite: {
+          version: 3,
+          name: "fixture",
+          traces: [originalTrace],
+          triggerSpecs: [{
+            traceName: originalTrace.name,
+            probeAssertion: { type: "reached", minimumCount: 1 }
+          }]
+        },
+        verification: {
+          results: [{
+            traceName: originalTrace.name,
+            status: "failed",
+            reason: "target entity was not reached"
+          }]
+        },
+        instrumentation: {
+          instrumentedRoot: join(root, "instrumented"),
+          entries: [{
+            traceName: originalTrace.name,
+            status: "instrumented",
+            probeId: "probe-1"
+          }]
+        },
+        outputDir: join(root, "repair"),
+        createCompletion: async () => ({
+          text: JSON.stringify(invalidPlan),
+          payload: { choices: [{ message: { content: JSON.stringify(invalidPlan) } }] }
+        }),
+        executeRound: async () => {
+          throw new Error("invalid predecessor state must not be replayed");
+        }
+      });
+    assert.equal(result.report.results[0].status, "error");
+    assert.match(
+      result.report.results[0].error,
+      /touches protected target\/outcome state "enemies"/
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 function fixtureTrace() {
   return {
     version: 1,

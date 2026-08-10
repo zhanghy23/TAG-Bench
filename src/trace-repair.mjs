@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { extname, join, resolve } from "node:path";
+import { cp, readFile, rm, writeFile } from "node:fs/promises";
+import { extname, join, relative, resolve, sep } from "node:path";
 import { createChatCompletion } from "./api-client.mjs";
 import { extractJsonObject } from "./contracts.mjs";
 import { writeJson, writeText } from "./files.mjs";
@@ -46,6 +46,64 @@ const ALLOWED_MILESTONE_STATUSES = new Set([
 const ALLOWED_OUTCOMES = new Set(["complete", "repair", "blocked"]);
 const ALLOWED_REUSE_MODES = new Set(["current", "donor_prefix", "donor_full"]);
 const ALLOWED_BOOTSTRAP_MODES = new Set(["none", "append"]);
+const ALLOWED_STATE_BOOTSTRAP_MODES = new Set(["none", "predecessor_checkpoint"]);
+const STATE_BOOTSTRAP_AUDIT_PREFIX = "__state_bootstrap__:";
+const MAX_STATE_BOOTSTRAP_ANCHOR_BYTES = 6000;
+const MAX_STATE_BOOTSTRAP_WRITES = 32;
+const MAX_STATE_BOOTSTRAP_SEED_ATTEMPTS = 64;
+const ALLOWED_STATE_CHECK_OPERATORS = new Set(["===", ">", ">=", "<", "<="]);
+const SAFE_LIFECYCLE_METHODS = new Set([
+  "begin",
+  "beginGame",
+  "beginRun",
+  "newGame",
+  "play",
+  "reset",
+  "resetGame",
+  "start",
+  "startGame",
+  "startRun"
+]);
+const PROTECTED_STATE_PATH_SEGMENTS = new Set([
+  "age",
+  "bullet",
+  "bullets",
+  "child",
+  "color",
+  "cooldown",
+  "damage",
+  "direction",
+  "enemies",
+  "enemy",
+  "entities",
+  "entity",
+  "height",
+  "health",
+  "hp",
+  "kind",
+  "life",
+  "maxhp",
+  "pickup",
+  "pickups",
+  "projectile",
+  "projectiles",
+  "r",
+  "radius",
+  "scale",
+  "size",
+  "spawncd",
+  "spawns",
+  "speed",
+  "split",
+  "target",
+  "type",
+  "velocity",
+  "vx",
+  "vy",
+  "width",
+  "x",
+  "y"
+]);
 
 export async function repairFailedTraces({
   profile,
@@ -63,7 +121,8 @@ export async function repairFailedTraces({
   donorVariants = [],
   initialStateEvidence = null,
   createCompletion = createChatCompletion,
-  executeRound
+  executeRound,
+  prepareStateBootstrap = prepareStateBootstrapRuntime
 }) {
   assertRepairInputs({ suite, verification, instrumentation });
   const roundsLimit = boundedInteger(
@@ -93,6 +152,7 @@ export async function repairFailedTraces({
   }
 
   let roundExecutor = executeRound;
+  const instrumentedSourceRoot = instrumentation.instrumentedRoot || runtimeRoot;
   let preparedRuntimeRoot = runtimeRoot || instrumentation.instrumentedRoot;
   if (!roundExecutor) {
     if (!preparedRuntimeRoot) {
@@ -106,7 +166,7 @@ export async function repairFailedTraces({
     preparedRuntimeRoot = prepared.runtimeRoot;
     roundExecutor = (options) => executeRepairRound({
       ...options,
-      runtimeRoot: preparedRuntimeRoot,
+      runtimeRoot: options.runtimeRoot || preparedRuntimeRoot,
       path,
       port
     });
@@ -145,6 +205,10 @@ export async function repairFailedTraces({
         maxRounds: roundsLimit,
         donorVariants,
         initialStateEvidence,
+        instrumentedSourceRoot,
+        path,
+        autoBuild,
+        prepareStateBootstrap,
         createCompletion,
         executeRound: roundExecutor
       });
@@ -189,6 +253,10 @@ async function repairOneTrace({
   maxRounds,
   donorVariants,
   initialStateEvidence,
+  instrumentedSourceRoot,
+  path,
+  autoBuild,
+  prepareStateBootstrap,
   createCompletion,
   executeRound
 }) {
@@ -230,6 +298,23 @@ async function repairOneTrace({
   const planResponse = planCall.response;
   const planOutput = planCall.output;
   const plan = planCall.validated;
+  let stateBootstrapRuntime = null;
+  if (plan.stateBootstrap.mode === "predecessor_checkpoint") {
+    console.log(
+      `[repair-traces] ${item.trace.name} preparing state bootstrap ` +
+      `${JSON.stringify(plan.stateBootstrap.fixtureId)}`
+    );
+    stateBootstrapRuntime = await prepareStateBootstrap({
+      instrumentedSourceRoot,
+      outputDir: traceRoot,
+      traceName: item.trace.name,
+      targetId: item.instrumentation.entry.targetId,
+      probeId: item.instrumentation.entry.probeId,
+      stateBootstrap: plan.stateBootstrap,
+      path,
+      autoBuild
+    });
+  }
   let milestones = plan.milestones;
   const plannedMaxRounds = plan.executionBudget.maximum;
   const maxSeedAttempts = plan.seedPolicy.mode === "switch_if_exhausted"
@@ -241,7 +326,24 @@ async function repairOneTrace({
   ];
 
   let currentTrace = structuredClone(plan.initialTrace);
-  const invariantTrace = structuredClone(plan.initialTrace);
+  let predecessorSeedSearch = null;
+  if (plan.stateBootstrap.mode === "predecessor_checkpoint" &&
+      plan.stateBootstrap.seedSearch.maxAttempts > 1) {
+    predecessorSeedSearch = await searchPredecessorSeed({
+      suite,
+      trace: currentTrace,
+      traceNumber: item.traceNumber,
+      triggerSpec: item.triggerSpec,
+      instrumentation: item.instrumentation,
+      outputDir: join(traceRoot, "predecessor-seed-search"),
+      runtimeRoot: stateBootstrapRuntime.runtimeRoot,
+      stateBootstrap: plan.stateBootstrap,
+      maxAttempts: plan.stateBootstrap.seedSearch.maxAttempts,
+      executeRound
+    });
+    currentTrace = predecessorSeedSearch.trace;
+  }
+  const invariantTrace = structuredClone(currentTrace);
   const baseSeed = traceSeed(currentTrace, suite);
   let currentSeed = baseSeed;
   let seedAttempt = 1;
@@ -269,7 +371,9 @@ async function repairOneTrace({
       instrumentation: item.instrumentation,
       milestones,
       outputDir: roundDir,
-      roundNumber
+      roundNumber,
+      runtimeRoot: stateBootstrapRuntime?.runtimeRoot || null,
+      stateBootstrap: plan.stateBootstrap
     });
     const reviewText = reviewPrompt({
       roundNumber,
@@ -396,9 +500,79 @@ async function repairOneTrace({
     donorVariantId: plan.reuseDecision.donorVariantId,
     plannedMaxRounds,
     seedAttemptsUsed: seedAttempt,
+    stateBootstrap: plan.stateBootstrap,
+    stateBootstrapRuntime,
+    predecessorSeedSearch: predecessorSeedSearch?.report || null,
     rounds,
     trace: currentTrace
   };
+}
+
+async function searchPredecessorSeed({
+  suite,
+  trace,
+  traceNumber,
+  triggerSpec,
+  instrumentation,
+  outputDir,
+  runtimeRoot,
+  stateBootstrap,
+  maxAttempts,
+  executeRound
+}) {
+  const baseSeed = traceSeed(trace, suite);
+  const attempts = [];
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const randomSeed = attempt === 1
+      ? baseSeed
+      : `${String(baseSeed ?? trace.name)}:predecessor-seed-${attempt}`;
+    const candidate = normalizeRepairedTrace(trace, trace, { randomSeed });
+    console.log(
+      `[repair-traces] ${trace.name} predecessor seed ${attempt}/${maxAttempts} ` +
+      `${JSON.stringify(randomSeed)}`
+    );
+    const execution = await executeRound({
+      suite,
+      trace: candidate,
+      traceNumber,
+      triggerSpec,
+      instrumentation,
+      milestones: [],
+      outputDir: join(outputDir, `attempt-${String(attempt).padStart(2, "0")}`),
+      roundNumber: 0,
+      runtimeRoot,
+      stateBootstrap
+    });
+    const passed = execution.finalProbe?.status === "passed";
+    attempts.push({
+      attempt,
+      randomSeed,
+      passed,
+      reason: execution.finalProbe?.reason || null,
+      tracePath: execution.tracePath || null,
+      videoPath: execution.videoPath || null
+    });
+    if (passed) {
+      const report = {
+        version: 1,
+        status: "completed",
+        selectedSeed: randomSeed,
+        attempts
+      };
+      await writeJson(join(outputDir, "seed-search.json"), report);
+      return { trace: candidate, report };
+    }
+  }
+  const report = {
+    version: 1,
+    status: "exhausted",
+    selectedSeed: null,
+    attempts
+  };
+  await writeJson(join(outputDir, "seed-search.json"), report);
+  throw new Error(
+    `predecessor checkpoint did not naturally reach the target probe in ${maxAttempts} seed(s)`
+  );
 }
 
 async function executeRepairRound({
@@ -411,7 +585,8 @@ async function executeRepairRound({
   outputDir,
   runtimeRoot,
   path,
-  port
+  port,
+  stateBootstrap
 }) {
   const runTrace = suite.determinism && !trace.determinism
     ? { ...trace, determinism: suite.determinism }
@@ -462,6 +637,25 @@ async function executeRepairRound({
     traceNumbers: [traceNumber]
   });
   const finalProbe = verification.results[0];
+  if (stateBootstrap?.mode === "predecessor_checkpoint") {
+    const record = finalProbe?.probeRecords?.[stateBootstrap.auditProbeId];
+    const readyObservation = record?.observations?.find(
+      (observation) => observation?.value === true
+    );
+    finalProbe.stateBootstrap = {
+      fixtureId: stateBootstrap.fixtureId,
+      auditProbeId: stateBootstrap.auditProbeId,
+      status: readyObservation ? "ready" : "invalid",
+      reason: readyObservation
+        ? "the injected prerequisite state satisfied readyExpression"
+        : "the state bootstrap audit probe did not observe readyExpression === true"
+    };
+    if (!readyObservation) {
+      throw new Error(
+        `state bootstrap ${JSON.stringify(stateBootstrap.fixtureId)} failed its readiness audit`
+      );
+    }
+  }
   await writeJson(join(outputDir, "trigger-verification.json"), verification);
   return {
     tracePath,
@@ -469,6 +663,116 @@ async function executeRepairRound({
     imagePaths: [...imagePaths, finalImagePath],
     finalProbe
   };
+}
+
+async function prepareStateBootstrapRuntime({
+  instrumentedSourceRoot,
+  outputDir,
+  traceName,
+  targetId,
+  probeId,
+  stateBootstrap,
+  path,
+  autoBuild
+}) {
+  if (!instrumentedSourceRoot) {
+    throw new Error("state bootstrap requires the instrumented source root");
+  }
+  const sourceRoot = resolve(instrumentedSourceRoot);
+  const bootstrapRoot = resolve(outputDir, "state-bootstrap-source");
+  if (bootstrapRoot === sourceRoot || !bootstrapRoot.startsWith(`${resolve(outputDir)}${sep}`)) {
+    throw new Error("state bootstrap output root is unsafe");
+  }
+  await rm(bootstrapRoot, { recursive: true, force: true });
+  await cp(sourceRoot, bootstrapRoot, {
+    recursive: true,
+    force: true,
+    filter(source) {
+      const rel = relative(sourceRoot, source);
+      return rel !== "dist" && !rel.startsWith(`dist${sep}`) && rel !== ".git";
+    }
+  });
+
+  const sourcePath = resolve(bootstrapRoot, stateBootstrap.sourceFile);
+  if (!sourcePath.startsWith(`${bootstrapRoot}${sep}`)) {
+    throw new Error("state bootstrap source path escapes the isolated source root");
+  }
+  const original = await readFile(sourcePath, "utf8");
+  const occurrences = original.split(stateBootstrap.exactSource).length - 1;
+  if (occurrences !== 1) {
+    throw new Error(
+      `state bootstrap exactSource must match once in ${stateBootstrap.sourceFile}; ` +
+      `found ${occurrences}`
+    );
+  }
+  const generatedSetup = renderPredecessorSetup(stateBootstrap);
+  if (probeId && generatedSetup.includes(probeId)) {
+    throw new Error("state bootstrap setup must not invoke or mention the target probe");
+  }
+  const originalProbeCount = (original.match(/TRACE_PROBE_BEGIN/g) || []).length;
+  const auditStatement = [
+    "",
+    `/* STATE_BOOTSTRAP_AUDIT ${stateBootstrap.fixtureId} */`,
+    "Reflect.get(globalThis, \"__HTML_GAME_EVAL_TRIGGER_PROBE__\")?.(",
+    "  \"state\",",
+    `  ${JSON.stringify(stateBootstrap.auditProbeId)},`,
+    `  (${stateBootstrap.readyExpression}),`,
+    "  \"value\"",
+    ");"
+  ].join("\n");
+  const replacement = `${generatedSetup}${auditStatement}`;
+  const updated = original.replace(stateBootstrap.exactSource, replacement);
+  const updatedProbeCount = (updated.match(/TRACE_PROBE_BEGIN/g) || []).length;
+  if (updatedProbeCount !== originalProbeCount) {
+    throw new Error("state bootstrap replacement changed existing trigger probe markers");
+  }
+  await writeFile(sourcePath, updated, "utf8");
+  const artifact = {
+    version: 1,
+    mode: stateBootstrap.mode,
+    traceName,
+    targetId: targetId || null,
+    probeId: probeId || null,
+    fixtureId: stateBootstrap.fixtureId,
+    sourceRoot,
+    bootstrapSourceRoot: bootstrapRoot,
+    sourceFile: stateBootstrap.sourceFile,
+    exactSource: stateBootstrap.exactSource,
+    constructorExpression: stateBootstrap.constructorExpression,
+    lifecycleMethod: stateBootstrap.lifecycleMethod,
+    writes: stateBootstrap.writes,
+    checks: stateBootstrap.checks,
+    generatedSetup,
+    readyExpression: stateBootstrap.readyExpression,
+    seedSearch: stateBootstrap.seedSearch,
+    auditProbeId: stateBootstrap.auditProbeId,
+    forbiddenChanges: stateBootstrap.forbiddenChanges
+  };
+  await writeJson(join(outputDir, "state-bootstrap.json"), artifact);
+  const prepared = await prepareGameRoot({
+    root: bootstrapRoot,
+    path,
+    autoBuild
+  });
+  return {
+    fixtureId: stateBootstrap.fixtureId,
+    sourceRoot: bootstrapRoot,
+    runtimeRoot: prepared.runtimeRoot,
+    sourceFile: sourcePath,
+    auditProbeId: stateBootstrap.auditProbeId,
+    artifactPath: join(outputDir, "state-bootstrap.json")
+  };
+}
+
+function renderPredecessorSetup(stateBootstrap) {
+  const instance = "__benchmarkGame";
+  return [
+    `const ${instance} = ${stateBootstrap.constructorExpression};`,
+    `${instance}.${stateBootstrap.lifecycleMethod}();`,
+    ...stateBootstrap.writes.map(
+      (write) => `${instance}.${write.path} = ${JSON.stringify(write.value)};`
+    )
+  ].join("\n");
 }
 
 function planningPrompt({
@@ -509,6 +813,14 @@ function planningPrompt({
       : "No prior replay images are available for a bootstrap action; use bootstrap.mode none.",
     "Classify whether the failure is deterministic, runtime-state, random-dependent, " +
       "coordinate/timing, or a likely probe problem.",
+    "For a runtime_state_progress failure whose legal prerequisite requires impractically long " +
+      "play, stateBootstrap may declare a predecessor_checkpoint. It may call one ordinary game " +
+      "lifecycle entry method and write only upstream progression fields. It must leave target " +
+      "entities, types, positions, velocity, size, health, cooldowns, target timers, rendering, " +
+      "and behavior code untouched. Never create the target entity or call a target factory. " +
+      "The unchanged game must cross at least one natural transition after the checkpoint before " +
+      "the target probe passes. Use seedSearch when the original spawn/type choice is random.",
+    "Use stateBootstrap.mode none for ordinary interaction, timing, random, and probe failures.",
     "Plan the shortest reliable path from page load to the unchanged final trigger.",
     "Return only the PLAN JSON object defined by the skill.",
     "",
@@ -675,6 +987,13 @@ function validatePlan(
   const traceBootstrapped = applyTracePatch(reusedTrace, bootstrap, {
     label: "repair plan bootstrap"
   });
+  const stateBootstrap = validateStateBootstrap(output.stateBootstrap, {
+    trace: traceBootstrapped,
+    failureClass: output.failureClass,
+    reuseDecision,
+    traceBootstrap: bootstrap
+  });
+  const initialTrace = applyStateBootstrapTrace(traceBootstrapped, stateBootstrap);
   const budget = output.executionBudget;
   if (!budget || typeof budget !== "object") {
     throw new Error("repair plan executionBudget is required");
@@ -722,13 +1041,14 @@ function validatePlan(
     );
   }
   return {
-    milestones: validateMilestones(output.milestones, traceBootstrapped),
+    milestones: validateMilestones(output.milestones, initialTrace),
     failureClass: output.failureClass,
     executionBudget: structuredClone(budget),
     seedPolicy: structuredClone(seedPolicy),
     reuseDecision,
     bootstrap,
-    initialTrace: traceBootstrapped
+    stateBootstrap,
+    initialTrace
   };
 }
 
@@ -764,6 +1084,207 @@ function validateBootstrap(value, trace, reuseDecision, hasInitialStateEvidence)
     throw new Error("bootstrap append cannot combine current-state evidence with a donor");
   }
   return validateTracePatch(bootstrap, trace, "repair plan bootstrap");
+}
+
+function validateStateBootstrap(value, {
+  trace,
+  failureClass,
+  reuseDecision,
+  traceBootstrap
+}) {
+  const bootstrap = value ?? {
+    mode: "none",
+    reason: "the Trace can be repaired through normal replay actions"
+  };
+  if (!bootstrap || !ALLOWED_STATE_BOOTSTRAP_MODES.has(bootstrap.mode)) {
+    throw new Error("repair plan stateBootstrap.mode is invalid");
+  }
+  if (typeof bootstrap.reason !== "string" || !bootstrap.reason.trim()) {
+    throw new Error("repair plan stateBootstrap.reason is required");
+  }
+  if (bootstrap.mode === "none") {
+    return {
+      mode: "none",
+      reason: bootstrap.reason,
+      fixtureId: null,
+      sourceFile: null,
+      exactSource: null,
+      constructorExpression: null,
+      lifecycleMethod: null,
+      writes: [],
+      checks: [],
+      readyExpression: null,
+      initialEvents: null,
+      forbiddenChanges: [],
+      seedSearch: { maxAttempts: 1 }
+    };
+  }
+  if (failureClass !== "runtime_state_progress") {
+    throw new Error(
+      "predecessor_checkpoint is allowed only for runtime_state_progress"
+    );
+  }
+  if (reuseDecision.mode !== "current" || traceBootstrap.mode !== "none") {
+    throw new Error(
+      "predecessor_checkpoint cannot be combined with donor reuse or an action bootstrap"
+    );
+  }
+  if (!/^[a-z0-9][a-z0-9_-]{2,80}$/i.test(bootstrap.fixtureId || "")) {
+    throw new Error("stateBootstrap.fixtureId is invalid");
+  }
+  validateStateBootstrapSourceFile(bootstrap.sourceFile);
+  if (typeof bootstrap.exactSource !== "string" || !bootstrap.exactSource.trim()) {
+    throw new Error("stateBootstrap.exactSource is required");
+  }
+  if (Buffer.byteLength(bootstrap.exactSource, "utf8") >
+      MAX_STATE_BOOTSTRAP_ANCHOR_BYTES) {
+    throw new Error("stateBootstrap.exactSource is too large");
+  }
+  if (typeof bootstrap.constructorExpression !== "string" ||
+      !/^new\s+[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\(\s*\)$/.test(
+        bootstrap.constructorExpression.trim()
+      )) {
+    throw new Error("stateBootstrap.constructorExpression must be a no-argument new expression");
+  }
+  const constructorExpression = bootstrap.constructorExpression.trim();
+  if (bootstrap.exactSource.trim() !== `${constructorExpression};`) {
+    throw new Error(
+      "stateBootstrap.exactSource must be exactly constructorExpression followed by a semicolon"
+    );
+  }
+  if (typeof bootstrap.lifecycleMethod !== "string" ||
+      !SAFE_LIFECYCLE_METHODS.has(bootstrap.lifecycleMethod)) {
+    throw new Error("stateBootstrap.lifecycleMethod is not an allowed game-entry method");
+  }
+  if (!Array.isArray(bootstrap.writes) || bootstrap.writes.length === 0 ||
+      bootstrap.writes.length > MAX_STATE_BOOTSTRAP_WRITES) {
+    throw new Error(
+      `stateBootstrap.writes must contain 1..${MAX_STATE_BOOTSTRAP_WRITES} progression writes`
+    );
+  }
+  const writes = bootstrap.writes.map((write, index) => {
+    if (!write || typeof write !== "object") {
+      throw new Error(`stateBootstrap.writes[${index}] must be an object`);
+    }
+    const path = validatePredecessorStatePath(
+      write.path,
+      `stateBootstrap.writes[${index}].path`
+    );
+    validatePredecessorPrimitive(write.value, `stateBootstrap.writes[${index}].value`);
+    return { path, value: write.value };
+  });
+  if (!Array.isArray(bootstrap.checks) || bootstrap.checks.length === 0) {
+    throw new Error("stateBootstrap.checks must prove the upstream checkpoint");
+  }
+  const checks = bootstrap.checks.map((check, index) => {
+    if (!check || typeof check !== "object") {
+      throw new Error(`stateBootstrap.checks[${index}] must be an object`);
+    }
+    const path = validatePredecessorStatePath(
+      check.path,
+      `stateBootstrap.checks[${index}].path`
+    );
+    if (!ALLOWED_STATE_CHECK_OPERATORS.has(check.operator)) {
+      throw new Error(`stateBootstrap.checks[${index}].operator is invalid`);
+    }
+    validatePredecessorPrimitive(check.value, `stateBootstrap.checks[${index}].value`);
+    return { path, operator: check.operator, value: check.value };
+  });
+  if (!Array.isArray(bootstrap.initialEvents) || bootstrap.initialEvents.length === 0) {
+    throw new Error("stateBootstrap.initialEvents must contain the post-fixture Trace events");
+  }
+  if (!Array.isArray(bootstrap.forbiddenChanges) ||
+      bootstrap.forbiddenChanges.length === 0 ||
+      bootstrap.forbiddenChanges.some(
+        (item) => typeof item !== "string" || !item.trim()
+      )) {
+    throw new Error("stateBootstrap.forbiddenChanges must document protected outcome logic");
+  }
+  const seedSearch = bootstrap.seedSearch ?? { maxAttempts: 1 };
+  if (!Number.isInteger(seedSearch.maxAttempts) || seedSearch.maxAttempts < 1 ||
+      seedSearch.maxAttempts > MAX_STATE_BOOTSTRAP_SEED_ATTEMPTS) {
+    throw new Error(
+      `stateBootstrap.seedSearch.maxAttempts must be in 1..${MAX_STATE_BOOTSTRAP_SEED_ATTEMPTS}`
+    );
+  }
+  const readyExpression = checks.map(
+    (check) =>
+      `(__benchmarkGame.${check.path} ${check.operator} ${JSON.stringify(check.value)})`
+  ).join(" && ");
+  const auditProbeId = `${STATE_BOOTSTRAP_AUDIT_PREFIX}${bootstrap.fixtureId}`;
+  return {
+    mode: "predecessor_checkpoint",
+    reason: bootstrap.reason,
+    fixtureId: bootstrap.fixtureId,
+    sourceFile: bootstrap.sourceFile,
+    exactSource: bootstrap.exactSource,
+    constructorExpression,
+    lifecycleMethod: bootstrap.lifecycleMethod,
+    writes,
+    checks,
+    readyExpression,
+    initialEvents: structuredClone(bootstrap.initialEvents),
+    forbiddenChanges: structuredClone(bootstrap.forbiddenChanges),
+    seedSearch: { maxAttempts: seedSearch.maxAttempts },
+    auditProbeId
+  };
+}
+
+function validatePredecessorStatePath(value, label) {
+  if (typeof value !== "string" ||
+      !/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(value)) {
+    throw new Error(`${label} must be a dotted property path`);
+  }
+  const protectedSegment = value.split(".").find(
+    (segment) => PROTECTED_STATE_PATH_SEGMENTS.has(segment.toLowerCase())
+  );
+  if (protectedSegment) {
+    throw new Error(
+      `${label} touches protected target/outcome state ${JSON.stringify(protectedSegment)}`
+    );
+  }
+  return value;
+}
+
+function validatePredecessorPrimitive(value, label) {
+  if (value !== null && typeof value !== "string" && typeof value !== "boolean" &&
+      !(typeof value === "number" && Number.isFinite(value))) {
+    throw new Error(`${label} must be a finite JSON primitive`);
+  }
+}
+
+function validateStateBootstrapSourceFile(value) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error("stateBootstrap.sourceFile is required");
+  }
+  const normalized = value.replaceAll("\\", "/");
+  if (normalized.startsWith("/") ||
+      normalized.split("/").some((part) => part === ".." || part === "")) {
+    throw new Error("stateBootstrap.sourceFile must be a safe relative path");
+  }
+  if (!new Set([".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"]).has(extname(normalized))) {
+    throw new Error("stateBootstrap.sourceFile must be a JavaScript or TypeScript source file");
+  }
+}
+
+function applyStateBootstrapTrace(trace, stateBootstrap) {
+  if (stateBootstrap.mode === "none") return structuredClone(trace);
+  const events = structuredClone(stateBootstrap.initialEvents);
+  const latestTime = Math.max(0, ...events.map((event) => Number(event.t || 0)));
+  const candidate = {
+    ...structuredClone(trace),
+    timing: {
+      ...structuredClone(trace.timing || {}),
+      maxDurationMs: Math.min(
+        MAX_TRACE_DURATION_MS,
+        Math.max(Number(trace.timing?.maxDurationMs || 0), latestTime + 500)
+      )
+    },
+    events
+  };
+  return normalizeRepairedTrace(candidate, trace, {
+    randomSeed: traceSeed(trace)
+  });
 }
 
 function validateReuseDecision(value, donorVariants) {

@@ -13,8 +13,12 @@ Treat the source trigger probe as the final authority and visual milestones as r
 ## Invariants
 
 - Never modify the submitted game source, trigger specification, probe assertion, purpose,
-  coverage, Trace name, viewport, or coordinate system. Never invent a replacement random-seed
-  string; request a deterministic seed switch and let the harness assign it.
+  coverage, Trace name, viewport, or coordinate system. A PLAN-stage
+  `stateBootstrap.mode = "predecessor_checkpoint"` may only call one normal lifecycle entry and
+  declaratively write upstream progression fields in an isolated instrumented-source copy. It
+  must not construct target entities, write entity collections, or change type, position,
+  velocity, size, health, cooldown, target timers, rules, limits, rendering, probes, or outcome
+  logic. Never invent a replacement random-seed string; let the harness search and record seeds.
 - Plan the shortest reliable path, not merely the path with the fewest clicks.
 - Prefer deterministic actions that tolerate animation and avoid unnecessary random outcomes.
 - Use only actions supported by the existing Trace format.
@@ -93,6 +97,40 @@ ordinary progression can continue.
 Do not assume a specific future objective, layout, randomized option, or hidden state unless
 visible runtime evidence proves it.
 
+### Test-only predecessor checkpoint
+
+Use `stateBootstrap.mode = "predecessor_checkpoint"` only when the primary failure is
+`runtime_state_progress` and normal replay would require impractically long legal progression.
+It may skip the long prefix, but it must not set the trigger state itself. Decompose the target as
+upstream prerequisite P, natural game transition E, and expected outcome O. The checkpoint may
+set P only. The unchanged game must execute E after initialization, and the VLM evaluates O.
+
+Choose the unique no-argument construction statement, such as `new Game();`, and return the same
+expression as `constructorExpression`. Select one ordinary lifecycle method such as `startRun`.
+Return only primitive-valued `writes` to upstream progression fields and `checks` that prove that
+checkpoint. The harness generates the source insertion; you must not return JavaScript code.
+
+Keep P internally coherent. If the lifecycle entry initializes cached or presentation-only fields
+that describe an earlier progression value, either synchronize those fields to P or expire the
+stale transient presentation. For example, after setting `run.level` to 9, also set a purely
+descriptive `levelPopup.level` to 9 or set `levelPopup.time` to 0 so the replay never displays a
+contradictory LEVEL 01 popup. Such consistency writes must only describe P; they must not create,
+select, move, resize, or otherwise influence the target entity, transition E, or outcome O.
+
+`initialEvents` completely replace the old menu/progression action list. Include a marker and a
+short wait long enough for the original transition. When the original transition contains a
+random spawn/type/offer, set `seedSearch.maxAttempts` above 1. The harness replays candidate seeds
+and accepts only a seed for which the unchanged target probe naturally passes.
+
+Never write `enemies`, `entities`, `bullets`, `pickups`, target type/kind, x/y, vx/vy, radius/size,
+speed, hp/life/health, damage, color, child/split/spawn flags, entity cooldowns, or target fields.
+Never call `makeEnemy`, `spawn`, collision/update/draw functions, or the target anchor. For a Grow
+enemy target, setting a high level and the top-level next-spawn timer is allowed; creating a Grow
+enemy or changing its velocity/radius is forbidden.
+
+Use `stateBootstrap.mode = "none"` for coordinate/timing, deterministic interaction, random,
+probe-suspect, and naturally short progression failures.
+
 Each checkpoint time must be a deterministic millisecond timestamp within
 `trace.timing.maxDurationMs`. Place it after the relevant action and animation delay. Source-only
 planning may not know runtime tile values; express such milestones as visible states that the next
@@ -118,6 +156,38 @@ Return exactly one JSON object:
     "basis": "no prior executed image proves a safe next action",
     "truncateAfterEventIndex": null,
     "events": []
+  },
+  "stateBootstrap": {
+    "mode": "predecessor_checkpoint",
+    "reason": "legal level-nine spawning would require impractically long play from the menu",
+    "fixtureId": "level-9-next-spawn",
+    "sourceFile": "src/main.ts",
+    "exactSource": "new Game();",
+    "constructorExpression": "new Game()",
+    "lifecycleMethod": "startRun",
+    "writes": [
+      { "path": "run.level", "value": 9 },
+      { "path": "run.levelKills", "value": 0 },
+      { "path": "run.threshold", "value": 53 },
+      { "path": "levelPopup.time", "value": 0 },
+      { "path": "spawnTimer", "value": 0 }
+    ],
+    "checks": [
+      { "path": "screen", "operator": "===", "value": "playing" },
+      { "path": "run.level", "operator": "===", "value": 9 },
+      { "path": "spawnTimer", "operator": "===", "value": 0 }
+    ],
+    "initialEvents": [
+      { "t": 100, "type": "marker", "label": "predecessor checkpoint; normal spawn begins" },
+      { "t": 4000, "type": "wait" }
+    ],
+    "seedSearch": { "maxAttempts": 48 },
+    "forbiddenChanges": [
+      "do not change level limits or spawn formulas",
+      "do not call spawn or makeEnemy directly",
+      "do not create or modify the target entity",
+      "do not invoke the target probe or expected visual result"
+    ]
   },
   "failureClass": "runtime_state_progress",
   "executionBudget": {
@@ -146,7 +216,8 @@ Return exactly one JSON object:
 ```
 
 Do not return a full repaired Trace during PLAN. A bootstrap contains only a compact event patch
-grounded in the attached prior-state images.
+grounded in the attached prior-state images. A stateBootstrap contains only a declarative audited
+predecessor checkpoint and its complete post-checkpoint event list.
 
 For donor reuse, the only valid shapes are:
 
