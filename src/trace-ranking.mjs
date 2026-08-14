@@ -1,3 +1,5 @@
+import { traceReplayDurationMs } from "./trace-observation.mjs";
+
 const PASSIVE_EVENT_TYPES = new Set(["wait", "marker", "screenshot"]);
 
 export const TRACE_EVENT_DIFFICULTY_WEIGHTS = Object.freeze({
@@ -72,7 +74,7 @@ export function analyzeTraceDifficulty(trace, originalIndex = 0) {
         TRACE_RANKING_WEIGHTS.unknownInteraction),
     0
   );
-  const replayDurationMs = calculateReplayDurationMs(trace, events);
+  const replayDurationMs = traceReplayDurationMs(trace);
   const difficultyScore =
     actionComplexity +
     stateDepth * TRACE_RANKING_WEIGHTS.stateDepth +
@@ -94,6 +96,10 @@ export function analyzeTraceDifficulty(trace, originalIndex = 0) {
       distinctInteractionTypes: interactionTypes.size,
       interactionTypes: [...interactionTypes].sort(),
       startDelayMs: nonNegativeNumber(trace.target?.startDelayMs, 0),
+      postTriggerObservationMs: nonNegativeNumber(
+        trace.timing?.postTriggerObservationMs,
+        0
+      ),
       declaredMaxDurationMs: nonNegativeNumber(trace.timing?.maxDurationMs, 0)
     }
   };
@@ -105,25 +111,6 @@ function compareRankedTraces(left, right) {
     right.replayDurationMs - left.replayDurationMs ||
     left.originalIndex - right.originalIndex
   );
-}
-
-function calculateReplayDurationMs(trace, events) {
-  let elapsedMs = 0;
-  for (const event of events) {
-    elapsedMs = Math.max(elapsedMs, event.t);
-    elapsedMs += eventDispatchDurationMs(event);
-  }
-  return nonNegativeNumber(trace.target?.startDelayMs, 0) + elapsedMs;
-}
-
-function eventDispatchDurationMs(event) {
-  if (event.type === "pointer.move") {
-    return nonNegativeNumber(event.durationMs, 0);
-  }
-  if (event.type === "pointer.click" || event.type === "key.press") {
-    return nonNegativeNumber(event.durationMs, 35);
-  }
-  return 0;
 }
 
 function normalizeEvent(event, originalEventIndex, fps) {

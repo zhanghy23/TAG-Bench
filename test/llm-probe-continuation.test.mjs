@@ -8,46 +8,46 @@ import {
 } from "../src/llm-probe-continuation.mjs";
 import { normalizeProbePlanBatch } from "../src/trace-agent.mjs";
 
-test("continues only the fourth round from accepted saved batch conversations", async () => {
+test("continues instrumentation from accepted two-stage probe conversations", async () => {
   const temp = await mkdtemp(join(tmpdir(), "probe-continuation-"));
   const prefix = join(temp, "trace-suite.json");
-  const scenarios = Array.from({ length: 6 }, (_, index) => scenario(index));
+  const scenarios = Array.from({ length: 12 }, (_, index) => scenario(index));
   const traces = scenarios.map((item, index) => trace(item, index));
   const rawPlans = scenarios.map((item, index) =>
     rawPlan(item, traces[index], "statement_after_reached")
   );
   const firstNormalized = normalizeProbePlanBatch(
-    { version: 4, probePlans: rawPlans.slice(0, 5) },
-    scenarios.slice(0, 5),
-    traces.slice(0, 5)
+    { version: 6, probePlans: rawPlans.slice(0, 10) },
+    scenarios.slice(0, 10),
+    traces.slice(0, 10)
   );
   const secondNormalized = normalizeProbePlanBatch(
-    { version: 4, probePlans: rawPlans.slice(5) },
-    scenarios.slice(5),
-    traces.slice(5)
+    { version: 6, probePlans: rawPlans.slice(10) },
+    scenarios.slice(10),
+    traces.slice(10)
   );
   assert.equal(firstNormalized.error, null);
   assert.equal(secondNormalized.error, null);
   const suite = {
     version: 2,
     name: "continuation fixture",
-    probePlanVersion: 4,
+    probePlanVersion: 6,
     scenarios,
     traces,
     probePlans: [...firstNormalized.plans, ...secondNormalized.plans]
   };
   const savedMessages = conversationMessages();
   const invalidSecond = {
-    version: 4,
+    version: 6,
     probePlans: [
-      rawPlan(scenarios[5], traces[5], "statement_around_reached")
+      rawPlan(scenarios[10], traces[10], "statement_around_reached")
     ]
   };
   await writeArtifacts({
     prefix,
     suffix: "probe-plan-batch-01",
     messages: savedMessages,
-    output: { version: 4, probePlans: rawPlans.slice(0, 5) },
+    output: { version: 6, probePlans: rawPlans.slice(0, 10) },
     rawText: "accepted batch one"
   });
   await writeArtifacts({
@@ -65,7 +65,7 @@ test("continues only the fourth round from accepted saved batch conversations", 
       { role: "assistant", content: "rejected batch two" },
       { role: "user", content: "repair it" }
     ],
-    output: { version: 4, probePlans: rawPlans.slice(5) },
+    output: { version: 6, probePlans: rawPlans.slice(10) },
     rawText: "accepted repaired batch two"
   });
 
@@ -89,7 +89,7 @@ test("continues only the fourth round from accepted saved batch conversations", 
               version: 2,
               sourceRoot: options.sourceRoot,
               instrumentedRoot: options.outputRoot,
-              summary: { total: 6, instrumented: 6 },
+              summary: { total: 12, instrumented: 12 },
               entries: traces.map((item, index) => ({
                 index,
                 traceName: item.name,
@@ -109,8 +109,8 @@ test("continues only the fourth round from accepted saved batch conversations", 
       instrumentedBatches[1].acceptedProbeResponseText,
       "accepted repaired batch two"
     );
-    assert.equal(instrumentedBatches[0].plans.length, 5);
-    assert.equal(instrumentedBatches[1].plans.length, 1);
+    assert.equal(instrumentedBatches[0].plans.length, 10);
+    assert.equal(instrumentedBatches[1].plans.length, 2);
     assert.deepEqual(
       output.instrumentation.continuation.resumedConversations.map(
         (item) => item.artifactSuffix
@@ -118,8 +118,8 @@ test("continues only the fourth round from accepted saved batch conversations", 
       ["probe-plan-batch-01", "probe-plan-batch-02-repair-01"]
     );
     assert.deepEqual(output.instrumentation.summary, {
-      total: 6,
-      instrumented: 6
+      total: 12,
+      instrumented: 12
     });
   } finally {
     await rm(temp, { recursive: true, force: true });
@@ -133,13 +133,13 @@ test("rejects saved probe plans that do not match the completed suite", async ()
   const traces = [trace(scenarios[0], 0)];
   const accepted = rawPlan(scenarios[0], traces[0], "statement_after_reached");
   const normalized = normalizeProbePlanBatch(
-    { version: 4, probePlans: [accepted] },
+    { version: 6, probePlans: [accepted] },
     scenarios,
     traces
   );
   const suite = {
     version: 2,
-    probePlanVersion: 4,
+    probePlanVersion: 6,
     scenarios,
     traces,
     probePlans: normalized.plans
@@ -149,7 +149,7 @@ test("rejects saved probe plans that do not match the completed suite", async ()
     suffix: "probe-plan-batch-01",
     messages: conversationMessages(),
     output: {
-      version: 4,
+      version: 6,
       probePlans: [rawPlan(scenarios[0], traces[0], "function_reached")]
     },
     rawText: "wrong accepted text"
@@ -204,7 +204,7 @@ function rawPlan(item, traceItem, probeTemplate) {
     targetId: item.targetId,
     traceName: traceItem.name,
     purpose: traceItem.purpose,
-    status: "source_grounded",
+    status: "single_probe",
     probeTemplate,
     triggerBoundary: {
       kind: "function_call",
@@ -225,11 +225,7 @@ function rawPlan(item, traceItem, probeTemplate) {
 function conversationMessages() {
   return [
     { role: "system", content: "probe planning skill" },
-    { role: "user", content: "scenario request" },
-    { role: "assistant", content: "scenario response" },
-    { role: "user", content: "trace request" },
-    { role: "assistant", content: "trace response" },
-    { role: "user", content: "probe plan request" }
+    { role: "user", content: "trace plus structured trigger condition probe request" }
   ];
 }
 

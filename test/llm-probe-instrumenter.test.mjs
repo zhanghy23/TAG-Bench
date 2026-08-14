@@ -7,6 +7,138 @@ import {
   createLlmProbeInstrumentationSession
 } from "../src/llm-probe-instrumenter.mjs";
 
+test("instruments single probes while preserving non-instrumented dispositions", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "llm-probe-dispositions-"));
+  const sourceRoot = join(temp, "game");
+  const outputRoot = join(temp, "instrumented");
+  await import("node:fs/promises").then(({ mkdir }) => mkdir(sourceRoot));
+  await writeFile(join(sourceRoot, "game.js"), "function activate() {\n  start();\n}\n", "utf8");
+  let requestCount = 0;
+  try {
+    const session = await createLlmProbeInstrumentationSession({
+      profile: { maxSourceFileBytes: 10000 },
+      sourceRoot,
+      outputRoot,
+      systemPrompt: "instrument probes",
+      validateBuild: async () => {},
+      createCompletion: async (_profile, messages) => {
+        const requests = parseRequests(messages.at(-1).content);
+        requestCount += requests.length;
+        const request = requests[0];
+        return completion({
+          version: 1,
+          edits: [{
+            sourceFile: "game.js",
+            siteKeys: [request.siteKey],
+            probeIds: [request.probeId],
+            currentExactSource: "start();",
+            replacement: [
+              "start();",
+              `/* TRACE_PROBE_BEGIN ${request.probeId} */`,
+              `Reflect.get(globalThis, "__HTML_GAME_EVAL_TRIGGER_PROBE__")?.("reached", ${JSON.stringify(request.probeId)});`,
+              `/* TRACE_PROBE_END ${request.probeId} */`
+            ].join("\n"),
+            reason: "source probe"
+          }]
+        });
+      }
+    });
+    const plans = [
+      { ...reachedPlan("target-001", "source"), status: "single_probe" },
+      {
+        targetId: "target-002",
+        traceName: "composite-required",
+        purpose: "requires multiple source observations",
+        status: "composite_required",
+        reason: "one source location cannot prove the complete condition",
+        implementationEvidence: []
+      },
+      {
+        targetId: "target-003",
+        traceName: "missing",
+        purpose: "missing feature",
+        status: "requirement_missing",
+        reason: "not implemented",
+        implementationEvidence: [],
+        finalDecision: { requirementSatisfied: false }
+      }
+    ];
+    const traces = plans.map((plan) => ({ name: plan.traceName, purpose: plan.purpose }));
+    await session.instrumentBatch({
+      batchIndex: 0,
+      plans,
+      traces,
+      scenarios: [],
+      probeMessages: [{ role: "system", content: "old" }, { role: "user", content: "plan" }],
+      acceptedProbeResponseText: "{}"
+    });
+
+    const report = session.report();
+    assert.equal(requestCount, 1);
+    assert.deepEqual(report.entries.map((entry) => entry.status), [
+      "instrumented",
+      "composite_required",
+      "requirement_missing"
+    ]);
+    assert.equal(report.entries[1].probeId, null);
+    assert.equal(report.entries[2].requirementSatisfied, false);
+    assert.deepEqual(report.summary, {
+      total: 3,
+      instrumented: 1,
+      composite_required: 1,
+      requirement_missing: 1
+    });
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+test("does not send a composite-required plan to instrumentation", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "llm-composite-required-"));
+  const sourceRoot = join(temp, "game");
+  const outputRoot = join(temp, "instrumented");
+  await import("node:fs/promises").then(({ mkdir }) => mkdir(sourceRoot));
+  await writeFile(join(sourceRoot, "game.js"), "function run() {}\n", "utf8");
+  try {
+    const session = await createLlmProbeInstrumentationSession({
+      profile: { maxSourceFileBytes: 10000 },
+      sourceRoot,
+      outputRoot,
+      systemPrompt: "instrument probes",
+      validateBuild: async () => {},
+      createCompletion: async () => assert.fail("no instrumentation call is expected")
+    });
+    const plan = {
+      targetId: "target-058",
+      traceName: "same-enemy",
+      purpose: "spawn and kill the same enemy",
+      status: "composite_required",
+      probeTemplate: null,
+      anchor: null,
+      assertion: null,
+      reason: "the complete condition needs multiple observations"
+    };
+    await session.instrumentBatch({
+      batchIndex: 0,
+      plans: [plan],
+      traces: [{ name: plan.traceName, purpose: plan.purpose }],
+      scenarios: [],
+      probeMessages: [{ role: "system", content: "old" }, { role: "user", content: "plan" }],
+      acceptedProbeResponseText: "{}"
+    });
+
+    const report = session.report();
+    assert.equal(report.entries.length, 1);
+    assert.equal(report.entries[0].status, "composite_required");
+    assert.equal(report.entries[0].probeId, null);
+    assert.equal(report.summary.composite_required, 1);
+    const source = await readFile(join(outputRoot, "game.js"), "utf8");
+    assert.doesNotMatch(source, /TRACE_PROBE_BEGIN/);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
 test("one source replacement keeps identical logical probes independently observable", async () => {
   const temp = await mkdtemp(join(tmpdir(), "llm-probe-identical-"));
   const sourceRoot = join(temp, "game");
@@ -62,7 +194,7 @@ test("one source replacement keeps identical logical probes independently observ
       traces,
       scenarios: [],
       probeMessages: [{ role: "system", content: "old" }, { role: "user", content: "plan" }],
-      acceptedProbeResponseText: JSON.stringify({ version: 4, probePlans: plans })
+      acceptedProbeResponseText: JSON.stringify({ version: 6, probePlans: plans })
     });
 
     const report = session.report();
@@ -160,78 +292,79 @@ test("a later colliding expression probe extends one wrapper instead of nesting 
   }
 });
 
-test("a rejected patch is repaired in the same instrumentation conversation", async () => {
+test("build-only mode accepts every applicable edit without marker validation", async () => {
   const temp = await mkdtemp(join(tmpdir(), "llm-probe-repair-"));
   const sourceRoot = join(temp, "game");
   const outputRoot = join(temp, "instrumented");
   await import("node:fs/promises").then(({ mkdir }) => mkdir(sourceRoot));
   await writeFile(
     join(sourceRoot, "game.js"),
-    "function activate() {\n  start();\n}\n",
+    "function activate() {\n  first();\n  second();\n}\n",
     "utf8"
   );
   const modelMessages = [];
   const calls = [];
+  const buildSources = [];
   try {
     const session = await createLlmProbeInstrumentationSession({
       profile: { maxSourceFileBytes: 10000 },
       sourceRoot,
       outputRoot,
       systemPrompt: "instrument probes",
-      validateBuild: async () => {},
+      validateBuild: async ({ root }) => {
+        buildSources.push(await readFile(join(root, "game.js"), "utf8"));
+      },
       onCall: (call) => calls.push(call),
       createCompletion: async (_profile, messages) => {
         modelMessages.push(messages);
-        const request = parseRequests(messages[3].content)[0];
-        const valid = modelMessages.length > 1;
+        const requests = parseRequests(messages.at(-1).content);
+        if (modelMessages.length === 1) {
+          assert.deepEqual(requests.map((request) => request.probeId), [
+            "001:first",
+            "002:second"
+          ]);
+          return completion({
+            version: 1,
+            edits: [
+              reachedStatementEdit(requests[0], "first();", true),
+              reachedStatementEdit(requests[1], "second();", false)
+            ]
+          });
+        }
+        assert.deepEqual(requests.map((request) => request.probeId), ["002:second"]);
+        assert.match(messages.at(-1).content, /TRACE_PROBE_BEGIN 001:first/);
+        assert.match(messages.at(-1).content, /authoritative and include every previously accepted edit/);
         return completion({
           version: 1,
-          edits: [{
-            sourceFile: "game.js",
-            siteKeys: [request.siteKey],
-            probeIds: [request.probeId],
-            currentExactSource: "start();",
-            replacement: valid
-              ? [
-                  "start();",
-                  `/* TRACE_PROBE_BEGIN ${request.probeId} */`,
-                  `Reflect.get(globalThis, "__HTML_GAME_EVAL_TRIGGER_PROBE__")?.("reached", ${JSON.stringify(request.probeId)});`,
-                  `/* TRACE_PROBE_END ${request.probeId} */`
-                ].join("\n")
-              : [
-                  "start();",
-                  `Reflect.get(globalThis, "__HTML_GAME_EVAL_TRIGGER_PROBE__")?.("reached", ${JSON.stringify(request.probeId)});`
-                ].join("\n"),
-            reason: "statement_after_reached"
-          }]
+          edits: [reachedStatementEdit(requests[0], "second();", true)]
         });
       }
     });
-    const plan = reachedPlan("target-001", "repair");
+    const plans = [
+      statementPlan({ targetId: "target-001", traceName: "first", exactSource: "first();" }),
+      statementPlan({ targetId: "target-002", traceName: "second", exactSource: "second();" })
+    ];
     await session.instrumentBatch({
       batchIndex: 0,
-      plans: [plan],
-      traces: [{ name: plan.traceName, purpose: plan.purpose }],
+      plans,
+      traces: plans.map((plan) => ({ name: plan.traceName, purpose: plan.purpose })),
       scenarios: [],
       probeMessages: [{ role: "system", content: "old" }, { role: "user", content: "plan" }],
       acceptedProbeResponseText: "{}"
     });
 
-    assert.equal(modelMessages.length, 2);
-    assert.deepEqual(modelMessages[1].map((message) => message.role), [
-      "system",
-      "user",
-      "assistant",
-      "user",
-      "assistant",
-      "user"
-    ]);
-    assert.match(modelMessages[1].at(-1).content, /must have exactly one marker pair/);
+    assert.equal(modelMessages.length, 1);
     assert.equal(calls[0].attemptIndex, 0);
-    assert.match(calls[0].validationError, /must have exactly one marker pair/);
-    assert.equal(calls[1].attemptIndex, 1);
-    assert.equal(calls[1].validationError, null);
-    assert.deepEqual(session.report().summary, { total: 1, instrumented: 1 });
+    assert.equal(calls[0].validationError, null);
+    assert.deepEqual(calls[0].acceptedProbeIds, ["001:first", "002:second"]);
+    assert.deepEqual(calls[0].remainingProbeIds, []);
+    assert.deepEqual(session.report().summary, { total: 2, instrumented: 2 });
+    assert.equal(buildSources.length, 1);
+    assert.match(buildSources[0], /TRACE_PROBE_BEGIN 001:first/);
+    assert.doesNotMatch(buildSources[0], /TRACE_PROBE_BEGIN 002:second/);
+    const source = await readFile(join(outputRoot, "game.js"), "utf8");
+    assert.match(source, /TRACE_PROBE_BEGIN 001:first/);
+    assert.doesNotMatch(source, /TRACE_PROBE_BEGIN 002:second/);
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -472,7 +605,7 @@ test("a later outer anchor accepts a trusted inner probe after formatting-only e
   }
 });
 
-test("an insertion-only patch cannot change game tokens outside probe blocks", async () => {
+test("build-only mode accepts game token changes when the build passes", async () => {
   const temp = await mkdtemp(join(tmpdir(), "llm-probe-preserve-game-code-"));
   const sourceRoot = join(temp, "game");
   const outputRoot = join(temp, "instrumented");
@@ -521,9 +654,164 @@ test("an insertion-only patch cannot change game tokens outside probe blocks", a
       acceptedProbeResponseText: "{}"
     });
     const source = await readFile(join(outputRoot, "game.js"), "utf8");
-    assert.equal(callIndex, 2);
-    assert.match(source, /let lives = 3;/);
-    assert.doesNotMatch(source, /let lives = 2;/);
+    assert.equal(callIndex, 1);
+    assert.match(source, /let lives = 2;/);
+    assert.doesNotMatch(source, /let lives = 3;/);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+test("build-only mode accepts a function edit that changes its expression", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "llm-probe-arrow-expansion-"));
+  const sourceRoot = join(temp, "game");
+  const outputRoot = join(temp, "instrumented");
+  await import("node:fs/promises").then(({ mkdir }) => mkdir(sourceRoot));
+  const original = "function bind(menu) {\n  if(menu) menu.onclick = () => this.showMenu();\n}\n";
+  await writeFile(join(sourceRoot, "game.js"), original, "utf8");
+  let callIndex = 0;
+  const calls = [];
+  try {
+    const session = await createLlmProbeInstrumentationSession({
+      profile: { maxSourceFileBytes: 10000 },
+      sourceRoot,
+      outputRoot,
+      systemPrompt: "instrument probes",
+      validateBuild: async () => {},
+      onCall: (call) => calls.push(call),
+      createCompletion: async (_profile, messages) => {
+        const requestMessage = messages.find((message) =>
+          message.role === "user" && message.content.includes("INSTRUMENTATION REQUESTS:\n")
+        );
+        const request = parseRequests(requestMessage.content)[0];
+        callIndex++;
+        const invokedMethod = callIndex === 1 ? "startRun" : "showMenu";
+        return completion({
+          version: 1,
+          edits: [{
+            sourceFile: "game.js",
+            siteKeys: [request.siteKey],
+            probeIds: [request.probeId],
+            currentExactSource: "if(menu) menu.onclick = () => this.showMenu();",
+            replacement: [
+              "if(menu) menu.onclick = () => {",
+              `  /* TRACE_PROBE_BEGIN ${request.probeId} */`,
+              `  Reflect.get(globalThis, "__HTML_GAME_EVAL_TRIGGER_PROBE__")?.("reached", ${JSON.stringify(request.probeId)});`,
+              `  /* TRACE_PROBE_END ${request.probeId} */`,
+              `  return this.${invokedMethod}();`,
+              "};"
+            ].join("\n"),
+            reason: "function_reached"
+          }]
+        });
+      }
+    });
+    const plan = {
+      targetId: "target-001",
+      traceName: "menu",
+      purpose: "accept the menu action",
+      status: "single_probe",
+      probeTemplate: "function_reached",
+      anchor: {
+        sourceFile: "game.js",
+        symbol: "bind",
+        exactSource: "() => this.showMenu()",
+        spanKind: "function"
+      },
+      capture: { mode: "function_entry" },
+      assertion: { type: "reached", minimumCount: 1 }
+    };
+    await session.instrumentBatch({
+      batchIndex: 0,
+      plans: [plan],
+      traces: [{ name: plan.traceName, purpose: plan.purpose }],
+      scenarios: [],
+      probeMessages: [{ role: "system", content: "old" }, { role: "user", content: "plan" }],
+      acceptedProbeResponseText: "{}"
+    });
+
+    assert.equal(callIndex, 1);
+    assert.equal(calls[0].validationError, null);
+    const source = await readFile(join(outputRoot, "game.js"), "utf8");
+    assert.match(source, /return this\.startRun\(\);/);
+    assert.doesNotMatch(source, /return this\.showMenu\(\);/);
+    assert.equal((source.match(/TRACE_PROBE_BEGIN/g) || []).length, 1);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+test("a unique enclosing registration instruments only its intended repeated callback", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "llm-probe-enclosing-callback-"));
+  const sourceRoot = join(temp, "game");
+  const outputRoot = join(temp, "instrumented");
+  await import("node:fs/promises").then(({ mkdir }) => mkdir(sourceRoot));
+  const play = "this.button('play', () => this.startGame());";
+  const again = "this.button('again', () => this.startGame());";
+  await writeFile(
+    join(sourceRoot, "game.js"),
+    `function bind() {\n  ${play}\n  ${again}\n}\n`,
+    "utf8"
+  );
+  try {
+    const session = await createLlmProbeInstrumentationSession({
+      profile: { maxSourceFileBytes: 10000 },
+      sourceRoot,
+      outputRoot,
+      systemPrompt: "instrument probes",
+      validateBuild: async () => {},
+      createCompletion: async (_profile, messages) => {
+        const request = parseRequests(messages.at(-1).content)[0];
+        return completion({
+          version: 1,
+          edits: [{
+            sourceFile: "game.js",
+            siteKeys: [request.siteKey],
+            probeIds: [request.probeId],
+            currentExactSource: play,
+            replacement: [
+              "this.button('play', () => {",
+              `  /* TRACE_PROBE_BEGIN ${request.probeId} */`,
+              `  Reflect.get(globalThis, "__HTML_GAME_EVAL_TRIGGER_PROBE__")?.("reached", ${JSON.stringify(request.probeId)});`,
+              `  /* TRACE_PROBE_END ${request.probeId} */`,
+              "  return this.startGame();",
+              "});"
+            ].join("\n"),
+            reason: "function_reached"
+          }]
+        });
+      }
+    });
+    const plan = {
+      targetId: "target-002",
+      traceName: "play-activate",
+      purpose: "activate the main-menu PLAY control",
+      status: "single_probe",
+      probeTemplate: "function_reached",
+      triggerBoundary: { kind: "input_accepted" },
+      anchor: {
+        sourceFile: "game.js",
+        symbol: "bind",
+        exactSource: play,
+        spanKind: "function"
+      },
+      capture: { mode: "function_entry" },
+      assertion: { type: "reached", minimumCount: 1 }
+    };
+    await session.instrumentBatch({
+      batchIndex: 0,
+      plans: [plan],
+      traces: [{ name: plan.traceName, purpose: plan.purpose }],
+      scenarios: [],
+      probeMessages: [{ role: "system", content: "old" }, { role: "user", content: "plan" }],
+      acceptedProbeResponseText: "{}"
+    });
+
+    const source = await readFile(join(outputRoot, "game.js"), "utf8");
+    assert.match(source, /this\.button\('play', \(\) => \{/);
+    assert.match(source, /TRACE_PROBE_BEGIN 001:play-activate/);
+    assert.equal((source.match(/TRACE_PROBE_BEGIN/g) || []).length, 1);
+    assert.match(source, /this\.button\('again', \(\) => this\.startGame\(\)\);/);
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -642,7 +930,7 @@ test("a later loop probe accepts a single-statement loop expanded by earlier pro
       targetId: `target-00${index + 2}`,
       traceName,
       purpose: `reach ${traceName}`,
-      status: "source_grounded",
+      status: "single_probe",
       probeTemplate: "statement_state_value",
       anchor: {
         sourceFile: "game.js",
@@ -874,7 +1162,7 @@ function reachedPlan(targetId, traceName) {
     targetId,
     traceName,
     purpose: "enter activation state",
-    status: "source_grounded",
+    status: "single_probe",
     probeTemplate: "statement_after_reached",
     anchor: {
       sourceFile: "game.js",
@@ -892,7 +1180,7 @@ function statementPlan({ targetId, traceName, exactSource }) {
     targetId,
     traceName,
     purpose: `reach ${traceName}`,
-    status: "source_grounded",
+    status: "single_probe",
     probeTemplate: "statement_after_reached",
     anchor: {
       sourceFile: "game.js",
@@ -905,12 +1193,32 @@ function statementPlan({ targetId, traceName, exactSource }) {
   };
 }
 
+function reachedStatementEdit(request, currentExactSource, valid) {
+  const runtimeCall =
+    `Reflect.get(globalThis, "__HTML_GAME_EVAL_TRIGGER_PROBE__")?.("reached", ${JSON.stringify(request.probeId)});`;
+  return {
+    sourceFile: "game.js",
+    siteKeys: [request.siteKey],
+    probeIds: [request.probeId],
+    currentExactSource,
+    replacement: valid
+      ? [
+          currentExactSource,
+          `/* TRACE_PROBE_BEGIN ${request.probeId} */`,
+          runtimeCall,
+          `/* TRACE_PROBE_END ${request.probeId} */`
+        ].join("\n")
+      : [currentExactSource, runtimeCall].join("\n"),
+    reason: "statement_after_reached"
+  };
+}
+
 function expressionPlan(targetId, traceName, expected) {
   return {
     targetId,
     traceName,
     purpose: "evaluate active state",
-    status: "source_grounded",
+    status: "single_probe",
     probeTemplate: "expression_result",
     anchor: {
       sourceFile: "game.js",

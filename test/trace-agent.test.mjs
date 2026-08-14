@@ -3,13 +3,255 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chunk, generateTargets, generateTrace } from "../src/trace-agent.mjs";
+import {
+  chunk,
+  generateTargets,
+  generateTrace,
+  normalizeProbePlanBatch,
+  replanTraceProbes,
+  validateProbePlanAnchors
+} from "../src/trace-agent.mjs";
+import { formatTargetText } from "../src/target-contract.mjs";
 
-test("splits validation targets into sequential batches of five", () => {
+test("rejects legacy probe dispositions", () => {
+  const scenarios = [{ targetId: "target-1" }];
+  const traces = [{ name: "trace-1", purpose: "purpose-1" }];
+  const output = normalizeProbePlanBatch({
+    version: 6,
+    probePlans: [{
+      targetId: "target-1",
+      traceName: "trace-1",
+      purpose: "purpose-1",
+      status: "skip",
+      probeTemplate: null,
+      triggerBoundary: null,
+      anchor: null,
+      assertionParameters: null,
+      reason: "legacy status"
+    }]
+  }, scenarios, traces);
+
+  assert.match(output.error, /status must be single_probe, requirement_missing, or composite_required/);
+});
+
+test("accepts a unique enclosing callback registration anchor when the inner callback repeats", async () => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "probe-enclosing-anchor-"));
+  await writeFile(
+    join(sourceRoot, "game.ts"),
+    [
+      "class Game {",
+      "  bind() {",
+      "    this.button('play', () => this.startGame());",
+      "    this.button('again', () => this.startGame());",
+      "  }",
+      "}"
+    ].join("\n"),
+    "utf8"
+  );
+  try {
+    const plan = {
+      status: "single_probe",
+      anchor: {
+        sourceFile: "game.ts",
+        symbol: "Game.bind",
+        exactSource: "this.button('play', () => this.startGame());"
+      }
+    };
+    assert.equal(await validateProbePlanAnchors([plan], sourceRoot), null);
+
+    const duplicateInner = structuredClone(plan);
+    duplicateInner.anchor.exactSource = "() => this.startGame()";
+    assert.match(
+      await validateProbePlanAnchors([duplicateInner], sourceRoot),
+      /smallest unique enclosing registration/
+    );
+  } finally {
+    await rm(sourceRoot, { recursive: true, force: true });
+  }
+});
+
+test("normalizes exactly the three version 6 probe dispositions", () => {
+  const statuses = [
+    "single_probe",
+    "requirement_missing",
+    "composite_required"
+  ];
+  const scenarios = statuses.map((status, index) => ({
+    targetId: `target-v5-${index + 1}`
+  }));
+  const traces = statuses.map((status, index) => ({
+    name: `trace-v5-${index + 1}`,
+    purpose: `purpose-v5-${index + 1}`
+  }));
+  const aligned = (index, value) => ({
+    targetId: scenarios[index].targetId,
+    traceName: traces[index].name,
+    purpose: traces[index].purpose,
+    ...value
+  });
+  const output = normalizeProbePlanBatch({
+    version: 6,
+    probePlans: [
+      aligned(0, {
+        status: "single_probe",
+        probeTemplate: "statement_after_reached",
+        triggerBoundary: { kind: "function_call" },
+        anchor: {
+          sourceFile: "src/game.ts",
+          symbol: "Game.step",
+          exactSource: "activate();"
+        },
+        assertionParameters: null,
+        sourceEvidence: []
+      }),
+      aligned(1, {
+        status: "requirement_missing",
+        probeTemplate: null,
+        triggerBoundary: null,
+        anchor: null,
+        assertionParameters: null,
+        sourceEvidence: [],
+        implementationEvidence: [evidence("Game")],
+        reason: "mechanic is omitted",
+        finalDecision: { requirementSatisfied: false }
+      }),
+      aligned(2, {
+        status: "composite_required",
+        probeTemplate: null,
+        triggerBoundary: null,
+        anchor: null,
+        assertionParameters: null,
+        sourceEvidence: [],
+        implementationEvidence: [evidence("Game.draw")],
+        attemptedSingleProbeStrategies: [
+          "the creation site cannot prove the later action",
+          "the later action site lacks the required origin state"
+        ],
+        reason: "the complete condition requires observations from multiple source locations"
+      })
+    ]
+  }, scenarios, traces);
+
+  assert.equal(output.error, null);
+  assert.deepEqual(output.plans.map((plan) => plan.status), statuses);
+  assert.equal(output.plans[2].anchor, null);
+  assert.equal(output.plans[2].assertion, null);
+});
+
+test("rejects a normalized probe plan whose exact anchor is not verbatim source", async () => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "probe-anchor-source-"));
+  await writeFile(
+    join(sourceRoot, "game.ts"),
+    "function start() { hero = { maxLife: 100, cool: 0 }; }",
+    "utf8"
+  );
+  try {
+    const error = await validateProbePlanAnchors([{
+      status: "single_probe",
+      anchor: {
+        sourceFile: "game.ts",
+        symbol: "start",
+        exactSource: "hero = { maxLife: 100 };"
+      }
+    }], sourceRoot);
+    assert.match(error, /occurs 0 time\(s\)/);
+  } finally {
+    await rm(sourceRoot, { recursive: true, force: true });
+  }
+});
+
+test("replans and instruments probes without regenerating scenarios or traces", async () => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "probe-replan-source-"));
+  const outputRoot = join(sourceRoot, "..", `probe-replan-output-${Date.now()}`);
+  const scenario = {
+    targetId: "target-1",
+    triggerState: { description: "the start handler is accepted" },
+    expectedOutcome: { description: "the game becomes visible" }
+  };
+  const trace = {
+    name: "start-trace",
+    purpose: "accept start input",
+    coverage: ["target-1"],
+    steps: []
+  };
+  const response = {
+    version: 6,
+    probePlans: [{
+      targetId: "target-1",
+      traceName: "start-trace",
+      purpose: "accept start input",
+      status: "single_probe",
+      probeTemplate: "function_reached",
+      triggerBoundary: { kind: "function_entry" },
+      anchor: {
+        sourceFile: "index.html",
+        symbol: "startGame",
+        exactSource: "function startGame() {}"
+      },
+      assertionParameters: null,
+      sourceEvidence: []
+    }]
+  };
+  let instrumentedPlans = null;
+  await writeFile(
+    join(sourceRoot, "index.html"),
+    "<script>function startGame() {}</script>",
+    "utf8"
+  );
+
+  try {
+    const output = await replanTraceProbes({
+      profile: traceTestProfile(),
+      sourceRoot,
+      suite: {
+        version: 2,
+        name: "existing suite",
+        scenarios: [scenario],
+        traces: [trace],
+        probePlans: [{ status: "visual_fallback" }],
+        triggerSpecs: []
+      },
+      instrumentationOutputRoot: outputRoot,
+      createCompletion: async () => ({
+        text: JSON.stringify(response),
+        payload: { fixture: true }
+      }),
+      createInstrumentationSession: async () => ({
+        async instrumentBatch({ plans }) {
+          instrumentedPlans = plans;
+        },
+        report() {
+          return {
+            summary: { instrumented: 1 },
+            instrumentedRoot: outputRoot,
+            entries: [{ status: "instrumented" }]
+          };
+        }
+      })
+    });
+
+    assert.equal(output.traceSuite.probePlanVersion, 6);
+    assert.equal(output.traceSuite.probePlans[0].status, "single_probe");
+    assert.deepEqual(output.traceSuite.traces[0], trace);
+    assert.equal(instrumentedPlans[0].status, "single_probe");
+  } finally {
+    await rm(sourceRoot, { recursive: true, force: true });
+    await rm(outputRoot, { recursive: true, force: true });
+  }
+});
+
+function evidence(symbol) {
+  return {
+    sourceFile: "src/game.ts",
+    symbol,
+    evidence: "inspected implementation evidence"
+  };
+}
+
+test("splits validation targets into sequential batches of ten", () => {
   const targets = Array.from({ length: 12 }, (_, index) => `target-${index + 1}`);
   assert.deepEqual(chunk(targets), [
-    targets.slice(0, 5),
-    targets.slice(5, 10),
+    targets.slice(0, 10),
     targets.slice(10, 12)
   ]);
 });
@@ -103,6 +345,10 @@ test("trace resume reuses a completed saved batch without model calls", async ()
       whyThisIsTheTrigger: "the handler is the activation boundary"
     },
     expectedOutcome: { description: targetText, judge: "vlm" },
+    observationPlan: {
+      recommendedDurationMs: 1200,
+      basis: "fixture outcome settles within 1200ms"
+    },
     traceGoal: "enter fixtureHandler",
     mustNotValidateInTrace: [targetText],
     sourceEvidence: []
@@ -112,13 +358,16 @@ test("trace resume reuses a completed saved batch without model calls", async ()
     name: "fixture-trace",
     purpose: scenario.traceGoal,
     coverage: [scenario.targetId],
-    events: []
+    timing: { fps: 60, maxDurationMs: 2000, postTriggerObservationMs: 1200 },
+    events: [
+      { t: 0, type: "marker", label: "trigger state observation window" }
+    ]
   };
   const probePlan = {
     targetId: scenario.targetId,
     traceName: trace.name,
     purpose: trace.purpose,
-    status: "source_grounded",
+    status: "single_probe",
     probeTemplate: "function_reached",
     triggerBoundary: {
       kind: "lifecycle_entry",
@@ -134,7 +383,7 @@ test("trace resume reuses a completed saved batch without model calls", async ()
     assertionParameters: null,
     sourceEvidence: []
   };
-  const probeResponse = JSON.stringify({ version: 4, probePlans: [probePlan] });
+  const probeResponse = JSON.stringify({ version: 6, probePlans: [probePlan] });
   await Promise.all([
     writeFile(
       `${prefix}.scenario-batch-01.output.json`,
@@ -215,15 +464,18 @@ test("trace resume reuses a completed saved batch without model calls", async ()
   }
 });
 
-test("generates traces from a supplied target plan in sequential batches of five", async () => {
+test("generates all traces before probe planning in sequential batches of ten", async () => {
   const sourceRoot = await mkdtemp(join(tmpdir(), "trace-agent-source-"));
   const originalFetch = globalThis.fetch;
-  const targets = Array.from({ length: 12 }, (_, index) => `validate target ${index + 1}`);
+  const targets = Array.from({ length: 12 }, (_, index) => ({
+    targetId: `target-${String(index + 1).padStart(3, "0")}`,
+    condition: `fixture condition ${index + 1}`,
+    expectedOutcome: `validate target ${index + 1}`
+  }));
+  const targetTexts = targets.map(formatTargetText);
   const requests = [];
   const calls = [];
-  const generatedScenarioBatches = [];
   const generatedTraceBatches = [];
-  let scenarioBatchIndex = 0;
   let traceBatchIndex = 0;
   let probeBatchIndex = 0;
   await writeFile(
@@ -236,43 +488,22 @@ test("generates traces from a supplied target plan in sequential batches of five
     requests.push(request);
     const userPrompt = request.messages.at(-1).content;
     let content;
-    if (userPrompt.includes("Decompose every validation target")) {
+    if (userPrompt.includes("Generate exactly one independent replay trace")) {
       const targetBatches = chunk(targets);
       const batchStart = targetBatches
-        .slice(0, scenarioBatchIndex)
+        .slice(0, traceBatchIndex)
         .reduce((sum, batch) => sum + batch.length, 0);
-      const scenarios = targetBatches[scenarioBatchIndex++].map(
-        (originalTarget, index) => {
-          const targetId = `target-${String(batchStart + index + 1).padStart(3, "0")}`;
-          return {
-            targetId,
-            originalTarget,
-            activation: "load the fixture",
-            triggerState: {
-              description: `fixture state for ${targetId}`,
-              whyThisIsTheTrigger: "the fixture handler can now run"
-            },
-            expectedOutcome: {
-              description: originalTarget,
-              judge: "vlm"
-            },
-            traceGoal: `enter fixture state for ${targetId}`,
-            mustNotValidateInTrace: [originalTarget],
-            sourceEvidence: []
-          };
-        }
-      );
-      generatedScenarioBatches.push(scenarios);
-      content = JSON.stringify({ version: 1, scenarios });
-    } else if (userPrompt.includes("generate exactly one independent replay trace")) {
-      const scenarios = generatedScenarioBatches[traceBatchIndex];
+      const targetBatch = targetBatches[traceBatchIndex];
       const batchNumber = traceBatchIndex + 1;
-      const traces = scenarios.map((scenario, index) => ({
+      const traces = targetBatch.map((target, index) => ({
         version: 1,
         name: `batch-${batchNumber}-trace-${index + 1}`,
-        purpose: scenario.traceGoal,
-        coverage: [scenario.targetId],
-        events: []
+        purpose: target.condition,
+        coverage: [`target-${String(batchStart + index + 1).padStart(3, "0")}`],
+        timing: { fps: 60, maxDurationMs: 2000, postTriggerObservationMs: 1200 },
+        events: [
+          { t: 0, type: "marker", label: "trigger state observation window" }
+        ]
       }));
       traceBatchIndex++;
       generatedTraceBatches.push(traces);
@@ -280,22 +511,22 @@ test("generates traces from a supplied target plan in sequential batches of five
         version: 2,
         traces
       });
-    } else if (userPrompt.includes("generate one version 4 source-grounded probe plan")) {
-      const scenarios = generatedScenarioBatches[probeBatchIndex];
+    } else if (userPrompt.includes("classify every trace with exactly one version 6 probe disposition")) {
+      const targetBatch = chunk(targets)[probeBatchIndex];
       const traces = generatedTraceBatches[probeBatchIndex++];
       content = JSON.stringify({
-        version: 4,
+        version: 6,
         probePlans: traces.map((trace, index) => ({
-          targetId: scenarios[index].targetId,
+          targetId: targetBatch[index].targetId,
           traceName: trace.name,
           purpose: trace.purpose,
-          status: "source_grounded",
+          status: "single_probe",
           probeTemplate: "function_reached",
           triggerBoundary: {
             kind: "lifecycle_entry",
             description: "fixtureHandler is called",
             whyThisProvesTrigger: "the handler enters the fixture trigger state",
-            excludedOutcomes: [scenarios[index].expectedOutcome.description]
+            excludedOutcomes: [targetBatch[index].expectedOutcome]
           },
           anchor: {
             sourceFile: "index.html",
@@ -350,29 +581,23 @@ test("generates traces from a supplied target plan in sequential batches of five
       onCall: (call) => calls.push(call)
     });
 
-    assert.equal(requests.length, 9);
-    assert.equal(calls.length, 9);
-    assert.deepEqual(
-      calls
-        .filter((call) => call.stage === "scenario-batch")
-        .map((call) => call.input.targets.length),
-      [5, 5, 2]
-    );
+    assert.equal(requests.length, 4);
+    assert.equal(calls.length, 4);
     assert.deepEqual(
       calls
         .filter((call) => call.stage === "trace-batch")
-        .map((call) => call.input.scenarios.length),
-      [5, 5, 2]
+        .map((call) => call.input.targets.length),
+      [10, 2]
     );
     assert.deepEqual(
       calls
         .filter((call) => call.stage === "probe-plan-batch")
         .map((call) => call.input.traces.length),
-      [5, 5, 2]
+      [10, 2]
     );
     assert.deepEqual(
       output.traceSuite.scenarios.map((scenario) => scenario.originalTarget),
-      targets
+      targetTexts
     );
     assert.deepEqual(
       output.traceSuite.traces.map((trace) => trace.coverage[0]),
@@ -387,7 +612,7 @@ test("generates traces from a supplied target plan in sequential batches of five
       output.traceSuite.traces.map((trace) => trace.purpose)
     );
     assert.equal(output.traceSuite.scenarioVersion, 1);
-    assert.equal(output.traceSuite.probePlanVersion, 4);
+    assert.equal(output.traceSuite.probePlanVersion, 6);
     assert.equal(output.traceSuite.triggerSpecVersion, 2);
     assert.equal(output.targetPlanning.mode, "provided-target-plan");
     assert.equal(output.targetPlanning.finalTargetCount, targets.length);
@@ -402,61 +627,43 @@ test("generates traces from a supplied target plan in sequential batches of five
           spec.capture.mode === "function_entry"
       )
     );
-    const scenarioRequests = requests.filter((request) =>
-      request.messages.at(-1).content.includes("Decompose every validation target")
-    );
     const traceRequests = requests.filter((request) =>
-      request.messages.at(-1).content.includes("generate exactly one independent replay trace")
+      request.messages.at(-1).content.includes("Generate exactly one independent replay trace")
     );
     const probeRequests = requests.filter((request) =>
-      request.messages.at(-1).content.includes("generate one version 4 source-grounded probe plan")
+      request.messages.at(-1).content.includes("classify every trace with exactly one version 6 probe disposition")
     );
-    assert.equal(scenarioRequests.length, 3);
-    assert.equal(traceRequests.length, 3);
-    assert.equal(probeRequests.length, 3);
-    for (const request of scenarioRequests) {
+    assert.equal(traceRequests.length, 2);
+    assert.equal(probeRequests.length, 2);
+    assert.deepEqual(
+      calls.map((call) => call.stage),
+      ["trace-batch", "trace-batch", "probe-plan-batch", "probe-plan-batch"]
+    );
+    for (const request of traceRequests) {
       assert.equal(request.messages.length, 2);
       assert.deepEqual(request.messages.map((message) => message.role), [
         "system",
         "user"
       ]);
-      assert.match(request.messages[0].content, /expected downstream outcome/);
-      assert.match(request.messages[1].content, /SOURCE FILE: index\.html/);
-    }
-    for (const request of traceRequests) {
-      assert.equal(request.messages.length, 4);
-      assert.deepEqual(request.messages.map((message) => message.role), [
-        "system",
-        "user",
-        "assistant",
-        "user"
-      ]);
       assert.match(request.messages[0].content, /Trace success means/);
       assert.match(request.messages[1].content, /SOURCE FILE: index\.html/);
-      assert.match(request.messages[2].content, /"scenarios"/);
-      assert.match(request.messages[3].content, /Do not require, test, or encode/);
+      assert.match(request.messages[1].content, /STRUCTURED VALIDATION REQUIREMENTS:/);
+      assert.match(request.messages[1].content, /DETERMINISTIC RUNTIME:/);
     }
     for (const request of probeRequests) {
-      assert.equal(request.messages.length, 6);
+      assert.equal(request.messages.length, 2);
       assert.deepEqual(request.messages.map((message) => message.role), [
         "system",
-        "user",
-        "assistant",
-        "user",
-        "assistant",
         "user"
       ]);
-      assert.match(request.messages[0].content, /Separate Trigger From Outcome/);
-      assert.match(request.messages[0].content, /Choose One Closed Template/);
+      assert.match(request.messages[0].content, /Trigger, Not Outcome/);
+      assert.match(request.messages[0].content, /Seven Closed Single-Probe Templates/);
       assert.match(request.messages[0].content, /probeTemplate/);
+      assert.match(request.messages[1].content, /STRUCTURED TRIGGER CONDITIONS:/);
+      assert.match(request.messages[1].content, /GENERATED TRACE BATCH:/);
       assert.match(request.messages[1].content, /SOURCE FILE: index\.html/);
-      assert.match(request.messages[2].content, /"scenarios"/);
-      assert.match(request.messages[4].content, /"traces"/);
-      assert.match(request.messages[5].content, /Never assert scenario\.expectedOutcome/);
-      assert.match(request.messages[5].content, /Do not return anchor\.spanKind/);
-    }
-    for (const request of requests) {
-      assert.match(request.messages[1].content, /DETERMINISTIC RUNTIME:/);
+      assert.match(request.messages[1].content, /Never assert requirement\.expectedOutcome/);
+      assert.match(request.messages[1].content, /anchor\.spanKind/);
     }
   } finally {
     globalThis.fetch = originalFetch;
@@ -481,29 +688,7 @@ test("repairs an invalid probe template in the same batch conversation", async (
     requests.push(request);
     const userPrompt = request.messages.at(-1).content;
     let content;
-    if (userPrompt.includes("Decompose every validation target")) {
-      content = {
-        version: 1,
-        scenarios: [
-          {
-            targetId: "target-001",
-            originalTarget: "the scheduled cat hop is initiated",
-            activation: "wait for the timer",
-            triggerState: {
-              description: "the scheduled hop call has completed",
-              whyThisIsTheTrigger: "the automatic behavior was initiated"
-            },
-            expectedOutcome: {
-              description: "the cat visibly hops",
-              judge: "vlm"
-            },
-            traceGoal: "wait until the scheduled hop call",
-            mustNotValidateInTrace: ["the cat visibly hops"],
-            sourceEvidence: []
-          }
-        ]
-      };
-    } else if (userPrompt.includes("generate exactly one independent replay trace")) {
+    if (userPrompt.includes("Generate exactly one independent replay trace")) {
       content = {
         version: 2,
         traces: [
@@ -512,23 +697,26 @@ test("repairs an invalid probe template in the same batch conversation", async (
             name: "scheduled-hop",
             purpose: "wait until the scheduled hop call",
             coverage: ["target-001"],
-            events: []
+            timing: { fps: 60, maxDurationMs: 2000, postTriggerObservationMs: 1200 },
+            events: [
+              { t: 0, type: "marker", label: "trigger state observation window" }
+            ]
           }
         ]
       };
     } else if (
-      userPrompt.includes("generate one version 4 source-grounded probe plan") ||
-      userPrompt.includes("previous version 4 probe-plan batch was rejected")
+      userPrompt.includes("classify every trace with exactly one version 6 probe disposition") ||
+      userPrompt.includes("previous version 6 probe-plan batch was rejected")
     ) {
       probeAttempt++;
       content = {
-        version: 4,
+        version: 6,
         probePlans: [
           {
             targetId: "target-001",
             traceName: "scheduled-hop",
             purpose: "wait until the scheduled hop call",
-            status: "source_grounded",
+            status: "single_probe",
             probeTemplate: probeAttempt === 1
               ? "statement_around_reached"
               : "statement_after_reached",
@@ -568,9 +756,9 @@ test("repairs an invalid probe template in the same batch conversation", async (
       onCall: (call) => calls.push(call)
     });
 
-    assert.equal(requests.length, 4);
+    assert.equal(requests.length, 3);
     assert.equal(probeAttempt, 2);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 3);
     assert.deepEqual(
       calls
         .filter((call) => call.stage === "probe-plan-batch")
@@ -578,17 +766,13 @@ test("repairs an invalid probe template in the same batch conversation", async (
       [0, 1]
     );
     assert.match(
-      calls[2].validationError,
+      calls[1].validationError,
       /unsupported probeTemplate "statement_around_reached"/
     );
-    assert.equal(calls[3].validationError, null);
-    const repairRequest = requests[3];
+    assert.equal(calls[2].validationError, null);
+    const repairRequest = requests[2];
     assert.deepEqual(repairRequest.messages.map((message) => message.role), [
       "system",
-      "user",
-      "assistant",
-      "user",
-      "assistant",
       "user",
       "assistant",
       "user"
@@ -597,14 +781,14 @@ test("repairs an invalid probe template in the same batch conversation", async (
       repairRequest.messages.at(-1).content,
       /unsupported probeTemplate "statement_around_reached"/
     );
-    assert.match(repairRequest.messages.at(-1).content, /complete corrected version 4/);
+    assert.match(repairRequest.messages.at(-1).content, /complete corrected version 6/);
     assert.equal(output.traceSuite.traces.length, 1);
     assert.equal(output.traceSuite.probePlans.length, 1);
     assert.deepEqual(output.traceSuite.probePlans[0], {
       targetId: "target-001",
       traceName: "scheduled-hop",
       purpose: "wait until the scheduled hop call",
-      status: "source_grounded",
+      status: "single_probe",
       probeTemplate: "statement_after_reached",
       triggerBoundary: {
         kind: "function_call",
@@ -651,28 +835,7 @@ test("optionally continues the batch conversation with LLM source instrumentatio
     const request = JSON.parse(options.body);
     requests.push(request);
     const userPrompt = request.messages.at(-1).content;
-    if (userPrompt.includes("Decompose every validation target")) {
-      return modelResponse({
-        version: 1,
-        scenarios: [{
-          targetId: "target-001",
-          originalTarget: "enter fixture state",
-          activation: "load",
-          triggerState: {
-            description: "fixtureHandler is entered",
-            whyThisIsTheTrigger: "the fixture state starts at function entry"
-          },
-          expectedOutcome: {
-            description: "the fixture is visible",
-            judge: "vlm"
-          },
-          traceGoal: "enter fixtureHandler",
-          mustNotValidateInTrace: ["the fixture is visible"],
-          sourceEvidence: []
-        }]
-      });
-    }
-    if (userPrompt.includes("generate exactly one independent replay trace")) {
+    if (userPrompt.includes("Generate exactly one independent replay trace")) {
       return modelResponse({
         version: 2,
         traces: [{
@@ -680,18 +843,21 @@ test("optionally continues the batch conversation with LLM source instrumentatio
           name: "fixture-trace",
           purpose: "enter fixtureHandler",
           coverage: ["target-001"],
-          events: []
+          timing: { fps: 60, maxDurationMs: 2000, postTriggerObservationMs: 1200 },
+          events: [
+            { t: 0, type: "marker", label: "trigger state observation window" }
+          ]
         }]
       });
     }
-    if (userPrompt.includes("generate one version 4 source-grounded probe plan")) {
+    if (userPrompt.includes("classify every trace with exactly one version 6 probe disposition")) {
       return modelResponse({
-        version: 4,
+        version: 6,
         probePlans: [{
           targetId: "target-001",
           traceName: "fixture-trace",
           purpose: "enter fixtureHandler",
-          status: "source_grounded",
+          status: "single_probe",
           probeTemplate: "function_reached",
           triggerBoundary: {
             kind: "lifecycle_entry",
@@ -709,7 +875,7 @@ test("optionally continues the batch conversation with LLM source instrumentatio
         }]
       });
     }
-    if (userPrompt.includes("Instrument every source-grounded logical probe request")) {
+    if (userPrompt.includes("Instrument every supplied single-probe request")) {
       const instrumentationRequests = parseInstrumentationRequests(userPrompt);
       const probe = instrumentationRequests[0];
       return modelResponse({
@@ -750,25 +916,20 @@ test("optionally continues the batch conversation with LLM source instrumentatio
       onCall: (call) => calls.push(call)
     });
 
-    assert.equal(requests.length, 4);
+    assert.equal(requests.length, 3);
     assert.deepEqual(calls.map((call) => call.stage), [
-      "scenario-batch",
       "trace-batch",
       "probe-plan-batch",
       "probe-instrumentation-batch"
     ]);
-    assert.deepEqual(requests[3].messages.map((message) => message.role), [
+    assert.deepEqual(requests[2].messages.map((message) => message.role), [
       "system",
-      "user",
-      "assistant",
-      "user",
-      "assistant",
       "user",
       "assistant",
       "user"
     ]);
-    assert.match(requests[3].messages[0].content, /# Probe Instrumentation/);
-    assert.match(requests[3].messages[6].content, /"probePlans"/);
+    assert.match(requests[2].messages[0].content, /# Probe Instrumentation/);
+    assert.match(requests[2].messages[2].content, /"probePlans"/);
     assert.deepEqual(output.instrumentation.summary, {
       total: 1,
       instrumented: 1
@@ -798,30 +959,7 @@ test("fails the command instead of dropping a batch after probe retries are exha
   globalThis.fetch = async (_url, options) => {
     const request = JSON.parse(options.body);
     const userPrompt = request.messages.at(-1).content;
-    if (userPrompt.includes("Decompose every validation target")) {
-      return modelResponse({
-        version: 1,
-        scenarios: [
-          {
-            targetId: "target-001",
-            originalTarget: "enter fixture state",
-            activation: "load",
-            triggerState: {
-              description: "fixture handler is entered",
-              whyThisIsTheTrigger: "the fixture is active"
-            },
-            expectedOutcome: {
-              description: "fixture is visible",
-              judge: "vlm"
-            },
-            traceGoal: "enter fixture state",
-            mustNotValidateInTrace: ["fixture is visible"],
-            sourceEvidence: []
-          }
-        ]
-      });
-    }
-    if (userPrompt.includes("generate exactly one independent replay trace")) {
+    if (userPrompt.includes("Generate exactly one independent replay trace")) {
       return modelResponse({
         version: 2,
         traces: [
@@ -830,20 +968,23 @@ test("fails the command instead of dropping a batch after probe retries are exha
             name: "fixture-trace",
             purpose: "enter fixture state",
             coverage: ["target-001"],
-            events: []
+            timing: { fps: 60, maxDurationMs: 2000, postTriggerObservationMs: 1200 },
+            events: [
+              { t: 0, type: "marker", label: "trigger state observation window" }
+            ]
           }
         ]
       });
     }
     probeAttempts++;
     return modelResponse({
-      version: 4,
+      version: 6,
       probePlans: [
         {
           targetId: "target-001",
           traceName: "fixture-trace",
           purpose: "enter fixture state",
-          status: "source_grounded",
+          status: "single_probe",
           probeTemplate: "statement_around_reached",
           triggerBoundary: {
             kind: "function_call",

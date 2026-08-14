@@ -160,7 +160,8 @@ export function triggerProbeInitScript({
               passed: false,
               evaluatedCount: 0,
               matchedObservation: null,
-              matchedTransition: null
+              matchedTransition: null,
+              matchedSequence: null
             }
           : null
       });
@@ -179,6 +180,7 @@ export function triggerProbeInitScript({
         sequence: current,
         kind,
         phase: phase || null,
+        atMs: typeof performance !== "undefined" ? performance.now() : Date.now(),
         value: safeValue(value)
       };
       retainObservation(item, observation);

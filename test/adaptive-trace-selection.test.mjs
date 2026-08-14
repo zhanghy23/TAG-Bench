@@ -28,6 +28,39 @@ test("plans only instrumented probes while preserving original trace numbers", (
   );
 });
 
+test("preserves visual fallback and direct unmet classifications", () => {
+  const visualFixture = fixture();
+  visualFixture.suite.probePlans[3] = {
+    ...visualFixture.suite.probePlans[3],
+    status: "visual_fallback",
+    reason: "no safe anchor",
+    visualProbe: { triggerQuestion: "trigger?", effectQuestion: "effect?" }
+  };
+  visualFixture.instrumentation.entries[3].status = "visual_fallback";
+  const visualPlan = createAdaptiveSelectionPlan(
+    visualFixture.suite,
+    visualFixture.instrumentation
+  );
+  assert.equal(visualPlan.excluded[0].status, "visual_fallback");
+  assert.equal(visualPlan.summary.visualFallbackTraces, 1);
+
+  const skipFixture = fixture();
+  skipFixture.suite.probePlans[3] = {
+    ...skipFixture.suite.probePlans[3],
+    status: "skip",
+    reason: "requirement not implemented",
+    finalDecision: { requirementSatisfied: false }
+  };
+  skipFixture.instrumentation.entries[3].status = "skip";
+  const skipPlan = createAdaptiveSelectionPlan(
+    skipFixture.suite,
+    skipFixture.instrumentation
+  );
+  assert.equal(skipPlan.excluded[0].status, "skip");
+  assert.equal(skipPlan.excluded[0].requirementSatisfied, false);
+  assert.equal(skipPlan.summary.unmetRequirementTraces, 1);
+});
+
 test("selects hardest uncovered traces, repairs only their own failure, and skips covered traces", async () => {
   const directory = await mkdtemp(join(tmpdir(), "adaptive-selection-"));
   const { suite, instrumentation } = fixture();
@@ -107,6 +140,8 @@ test("selects hardest uncovered traces, repairs only their own failure, and skip
       sourceTraces: 4,
       eligibleTraces: 3,
       excludedTraces: 1,
+      visualFallbackTraces: 0,
+      unmetRequirementTraces: 0,
       processedCandidates: 3,
       replayedCandidates: 2,
       replayExecutions: 3,

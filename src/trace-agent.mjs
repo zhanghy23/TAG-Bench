@@ -1,6 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createChatCompletion } from "./api-client.mjs";
 import { extractJsonObject } from "./contracts.mjs";
 import { establishDeterministicRuntime } from "./determinism-stage.mjs";
@@ -10,14 +10,13 @@ import { generateComprehensiveTargetPlan } from "./target-planner.mjs";
 import {
   createLlmProbeInstrumentationSession
 } from "./llm-probe-instrumenter.mjs";
+import { normalizeTraceObservation } from "./trace-observation.mjs";
+import {
+  normalizeTargetDefinition,
+  normalizeTargetDefinitions
+} from "./target-contract.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SCENARIO_PROMPT_PATH = join(
-  HERE,
-  "..",
-  "prompts",
-  "trace-scenario-agent.system.md"
-);
 const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "trace-agent.system.md");
 const TRIGGER_SKILL_PATH = join(HERE, "..", "skills", "trigger-spec", "SKILL.md");
 const INSTRUMENTATION_SKILL_PATH = join(
@@ -27,8 +26,8 @@ const INSTRUMENTATION_SKILL_PATH = join(
   "probe-instrumentation",
   "SKILL.md"
 );
-const TRACE_BATCH_SIZE = 5;
-const PROBE_PLAN_VERSION = 4;
+const TRACE_BATCH_SIZE = 10;
+const PROBE_PLAN_VERSION = 6;
 const PROBE_PLAN_MAX_ATTEMPTS = 3;
 const VALUE_OPERATORS = new Set(["===", "!==", ">", ">=", "<", "<="]);
 const TRANSITION_OPERATORS = new Set([
@@ -121,13 +120,8 @@ export async function generateTrace({
   if (resume && !suppliedTargetPlan) {
     throw new Error("trace resume requires a supplied target plan");
   }
-  const [
-    scenarioSystemPrompt,
-    systemPrompt,
-    triggerSystemPrompt,
-    instrumentationSystemPrompt
-  ] = await Promise.all([
-    readFile(SCENARIO_PROMPT_PATH, "utf8"),
+  const [systemPrompt, triggerSystemPrompt, instrumentationSystemPrompt] =
+  await Promise.all([
     readFile(SYSTEM_PROMPT_PATH, "utf8"),
     readFile(TRIGGER_SKILL_PATH, "utf8"),
     instrumentationOutputRoot
@@ -157,12 +151,138 @@ export async function generateTrace({
     formattedSource,
     sourceSummary,
     sourceBehaviorInventory,
+    rawTargetPlan,
+    targetPruning,
     targetPlan,
     targetPlanning,
     targets
   } = targetContext;
   const calls = [...targetContext.calls];
   const warnings = [...targetContext.warnings];
+  const scenarios = [];
+  const traces = [];
+  const probePlans = [];
+  const triggerSpecs = [];
+  const targetItems = targets.map((target, index) => {
+    const fallbackTargetId = `target-${String(index + 1).padStart(3, "0")}`;
+    const normalized = normalizeTargetDefinition(target, {
+      label: `trace target ${index + 1}`,
+      targetId: fallbackTargetId,
+      allowLegacy: true
+    });
+    return {
+      targetId: normalized.targetId || fallbackTargetId,
+      targetText: normalized.targetText,
+      ...(normalized.kind === "structured"
+        ? {
+            condition: normalized.condition,
+            expectedOutcome: normalized.expectedOutcome
+          }
+        : { legacy: true })
+    };
+  });
+  const batches = chunk(targetItems, TRACE_BATCH_SIZE);
+
+  // Phase 1 is intentionally complete before any probe planning or source mutation begins.
+  // This gives trace generation an independent checkpoint boundary and prevents a probe or
+  // instrumentation failure from leaving later requirements without traces.
+  for (const [batchIndex, targetBatch] of batches.entries()) {
+    const savedBatch = resume
+      ? await loadSavedTraceBatch({
+          prefix: resumePrefix,
+          batchIndex,
+          targetBatch
+        })
+      : null;
+    if (savedBatch) {
+      console.log(
+        `[trace] phase 1/2 resume trace batch ${batchIndex + 1}/${batches.length}`
+      );
+      traces.push(...savedBatch.traces);
+      scenarios.push(
+        ...targetBatch.map((target, index) =>
+          targetTriggerContext(target, savedBatch.traces[index])
+        )
+      );
+      continue;
+    }
+    console.log(
+      `[trace] phase 1/2 generating trace batch ${batchIndex + 1}/${batches.length} ` +
+      `with ${targetBatch.length} structured requirement(s)`
+    );
+    const traceUserPrompt = [
+      "Generate exactly one independent replay trace for every structured validation requirement.",
+      "Use requirement.condition as the exact trigger-entry goal. Do not broaden it and do not require requirement.expectedOutcome for Trace success.",
+      "Analyze the source directly to find the controls and action sequence that enter the condition.",
+      "Choose timing.postTriggerObservationMs from the source and expected outcome so the later recording has enough time to show the complete downstream effect. This wait captures evidence only; it is not an assertion.",
+      "Put exactly one trigger-state observation marker at the point the condition should have been entered, and keep the timeline active for the full observation window.",
+      "Preserve input order and put the exact requirement.targetId in trace.coverage.",
+      "Return traces only. Do not return a scenario decomposition, probe plan, source edit, judgment, or repair.",
+      "",
+      "STRUCTURED VALIDATION REQUIREMENTS:",
+      JSON.stringify({ requirements: targetBatch }, null, 2),
+      "",
+      "DETERMINISTIC RUNTIME:",
+      JSON.stringify(determinismSummary, null, 2),
+      "",
+      formattedSource
+    ].join("\n");
+    const traceMessages = [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: traceUserPrompt }
+    ];
+    const traceResponse = await createChatCompletion(
+      profile,
+      traceMessages,
+      `Trace Agent batch ${batchIndex + 1}`
+    );
+    const traceCall = parseCall({
+      stage: "trace-batch",
+      batchIndex,
+      input: {
+        messages: traceMessages,
+        targets: targetBatch,
+        sourceSnapshot: sourceSummary
+      },
+      response: traceResponse,
+      label: `Trace Agent batch ${batchIndex + 1} response`
+    });
+    calls.push(traceCall);
+    if (onCall) await onCall(traceCall);
+    if (traceCall.parseError) {
+      throw new Error(
+        `Trace Agent batch ${batchIndex + 1} failed: ${traceCall.parseError}`
+      );
+    }
+    const normalizedTraceBatch = normalizeTraceBatch(
+      traceList(traceCall.output),
+      targetBatch
+    );
+    if (normalizedTraceBatch.error) {
+      throw new Error(
+        `Trace Agent batch ${batchIndex + 1} failed: ${normalizedTraceBatch.error}`
+      );
+    }
+    const batchTraces = normalizedTraceBatch.traces;
+    traces.push(...batchTraces);
+    scenarios.push(
+      ...targetBatch.map((target, index) =>
+        targetTriggerContext(target, batchTraces[index])
+      )
+    );
+  }
+
+  if (traces.length !== targets.length) {
+    throw new Error(
+      `trace phase completeness invariant failed: expected ${targets.length} trace(s), ` +
+      `received ${traces.length}`
+    );
+  }
+  console.log(
+    `[trace] phase 1/2 completed: ${traces.length} trace(s) generated; ` +
+    `starting probe planning and instrumentation`
+  );
+
   const instrumentationSession = instrumentationOutputRoot
     ? await createInstrumentationSession({
         profile,
@@ -181,33 +301,33 @@ export async function generateTrace({
       })
     : null;
 
-  const scenarios = [];
-  const traces = [];
-  const probePlans = [];
-  const triggerSpecs = [];
-  const targetItems = targets.map((targetText, index) => ({
-    targetId: `target-${String(index + 1).padStart(3, "0")}`,
-    targetText
-  }));
-  const batches = chunk(targetItems, TRACE_BATCH_SIZE);
+  // Phase 2 starts only after the trace-phase invariant above has passed. Probe planning gets a
+  // fresh, self-contained conversation containing only the trace, exact trigger condition, and
+  // source. Source instrumentation then continues that accepted probe-plan conversation.
+  let traceOffset = 0;
   for (const [batchIndex, targetBatch] of batches.entries()) {
+    const batchTraces = traces.slice(traceOffset, traceOffset + targetBatch.length);
+    const batchScenarios = scenarios.slice(traceOffset, traceOffset + targetBatch.length);
+    traceOffset += targetBatch.length;
     const savedBatch = resume
-      ? await loadSavedTraceBatch({
+      ? await loadSavedProbeBatch({
           prefix: resumePrefix,
           batchIndex,
-          targetBatch
+          targetBatch,
+          traces: batchTraces,
+          scenarios: batchScenarios
         })
       : null;
     if (savedBatch) {
       console.log(
-        `[trace] resuming batch ${batchIndex + 1}/${batches.length} from saved scenario, trace, and probe-plan artifacts`
+        `[trace] phase 2/2 resume probe batch ${batchIndex + 1}/${batches.length}`
       );
       if (instrumentationSession) {
         const restored = await instrumentationSession.restoreBatch({
           batchIndex,
           plans: savedBatch.probePlans,
-          traces: savedBatch.traces,
-          scenarios: savedBatch.scenarios
+          traces: batchTraces,
+          scenarios: batchScenarios
         });
         if (restored.restored) {
           console.log(
@@ -215,155 +335,58 @@ export async function generateTrace({
           );
         } else {
           console.log(
-            `[trace] batch ${batchIndex + 1}/${batches.length} has ${restored.missingProbeIds.length} missing probe marker(s); retrying instrumentation only`
+            `[trace] batch ${batchIndex + 1}/${batches.length} has ` +
+            `${restored.missingProbeIds.length} missing probe marker(s); retrying instrumentation only`
           );
           await instrumentationSession.instrumentBatch({
             batchIndex,
             plans: savedBatch.probePlans,
-            traces: savedBatch.traces,
-            scenarios: savedBatch.scenarios,
+            traces: batchTraces,
+            scenarios: batchScenarios,
             probeMessages: savedBatch.probeMessages,
             acceptedProbeResponseText: savedBatch.acceptedProbeResponseText
           });
         }
       }
-      scenarios.push(...savedBatch.scenarios);
-      traces.push(...savedBatch.traces);
       probePlans.push(...savedBatch.probePlans);
       triggerSpecs.push(
         ...savedBatch.probePlans.map((plan, index) =>
-          toLegacyTriggerSpec(plan, savedBatch.traces[index])
+          toLegacyTriggerSpec(plan, batchTraces[index])
         )
       );
       continue;
     }
     console.log(
-      `[trace] decomposing batch ${batchIndex + 1}/${batches.length} with ${targetBatch.length} target(s)`
+      `[trace] phase 2/2 generating probe plans for batch ${batchIndex + 1}/${batches.length} ` +
+      `with ${targetBatch.length} trace(s)`
     );
-    const scenarioUserPrompt = [
-      "Decompose every validation target in this batch into activation, triggerState, and expectedOutcome.",
-      "The trigger state must be the earliest state a replay needs to enter. The expected outcome is judged later by the VLM and must not be required for trace or probe success.",
-      "Use the supplied target order and preserve every targetId and targetText exactly.",
+    const probeUserPrompt = [
+      "Using each generated trace, its exact structured trigger condition, and the source, classify every trace with exactly one version 6 probe disposition.",
+      "A probe must prove only that the trace entered requirement.condition. Never assert requirement.expectedOutcome.",
+      "Return exactly one status: single_probe, requirement_missing, or composite_required.",
+      "Prefer single_probe when one closed template and one source location can prove the complete trigger, including through one side-effect-free conjunction.",
+      "When the intended callback, branch, or expression text is repeated, keep the correct closed template and set anchor.exactSource to the smallest unique enclosing registration, assignment, call, or statement containing exactly one intended runtime span. For function_reached, the probe still fires inside that nested callback; never treat callback registration itself as activation.",
+      "Do not return composite_required merely because a narrow inner callback is duplicated when unique enclosing source identifies the intended control.",
+      "Return requirement_missing only when the candidate source conclusively omits the requirement; include absence evidence and finalDecision.requirementSatisfied=false.",
+      "Return composite_required only when the requirement is implemented but no one source location and no one of the seven closed templates can prove the complete trigger. Include implementationEvidence and attemptedSingleProbeStrategies, but do not design or return composite components.",
+      "Do not return visual fallback, component plans, ordered composition, correlation expressions, anchor.spanKind, capture, or a typed assertion. The harness derives single-probe fields from probeTemplate.",
+      "Use the requirement and trace order. Generate probe plans only; do not execute, judge, or repair.",
       "",
-      "VALIDATION TARGET BATCH:",
-      JSON.stringify({ targets: targetBatch }, null, 2),
+      "STRUCTURED TRIGGER CONDITIONS:",
+      JSON.stringify({
+        requirements: targetBatch.map((target) => ({
+          targetId: target.targetId,
+          condition: target.condition || target.targetText
+        }))
+      }, null, 2),
       "",
-      "DETERMINISTIC RUNTIME:",
-      JSON.stringify(determinismSummary, null, 2),
+      "GENERATED TRACE BATCH:",
+      JSON.stringify({ traces: batchTraces }, null, 2),
       "",
       formattedSource
     ].join("\n");
-    const scenarioMessages = [
-      { role: "system", content: scenarioSystemPrompt },
-      { role: "user", content: scenarioUserPrompt }
-    ];
-    const scenarioResponse = await createChatCompletion(
-      profile,
-      scenarioMessages,
-      `Scenario Agent batch ${batchIndex + 1}`
-    );
-    const scenarioCall = parseCall({
-      stage: "scenario-batch",
-      batchIndex,
-      input: {
-        messages: scenarioMessages,
-        targets: targetBatch,
-        sourceSnapshot: sourceSummary
-      },
-      response: scenarioResponse,
-      label: `Scenario Agent batch ${batchIndex + 1} response`
-    });
-    calls.push(scenarioCall);
-    if (onCall) await onCall(scenarioCall);
-    if (scenarioCall.parseError) {
-      throw new Error(
-        `Scenario Agent batch ${batchIndex + 1} failed: ${scenarioCall.parseError}`
-      );
-    }
-    const batchScenarios = scenarioList(scenarioCall.output);
-    const scenarioAlignmentError = scenarioBatchAlignmentError(
-      batchScenarios,
-      targetBatch
-    );
-    if (scenarioAlignmentError) {
-      throw new Error(
-        `Scenario Agent batch ${batchIndex + 1} failed: ${scenarioAlignmentError}`
-      );
-    }
-    console.log(
-      `[trace] generating replay traces for batch ${batchIndex + 1}/${batches.length}`
-    );
-    const traceUserPrompt = [
-      "Using the scenario decompositions you just produced, generate exactly one independent replay trace per scenario.",
-      "Each trace succeeds when it reaches scenario.triggerState. Do not require, test, or encode scenario.expectedOutcome.",
-      "Use scenario.traceGoal, stop after its short observation window, and put the exact scenario.targetId in trace.coverage.",
-      "Return traces in the same order. Generate replay traces only.",
-      "",
-      "SCENARIO BATCH:",
-      JSON.stringify({ scenarios: batchScenarios }, null, 2)
-    ].join("\n");
-    const traceMessages = [
-      { role: "system", content: systemPrompt },
-      ...scenarioMessages.slice(1),
-      { role: "assistant", content: scenarioResponse.text },
-      { role: "user", content: traceUserPrompt }
-    ];
-    const traceResponse = await createChatCompletion(
-      profile,
-      traceMessages,
-      `Trace Agent batch ${batchIndex + 1}`
-    );
-    const traceCall = parseCall({
-      stage: "trace-batch",
-      batchIndex,
-      input: {
-        messages: traceMessages,
-        targets: targetBatch,
-        scenarios: batchScenarios,
-        sourceSnapshot: sourceSummary
-      },
-      response: traceResponse,
-      label: `Trace Agent batch ${batchIndex + 1} response`
-    });
-    calls.push(traceCall);
-    if (onCall) await onCall(traceCall);
-    if (traceCall.parseError) {
-      throw new Error(
-        `Trace Agent batch ${batchIndex + 1} failed: ${traceCall.parseError}`
-      );
-    }
-    const batchTraces = traceList(traceCall.output);
-    const traceAlignmentError = traceBatchAlignmentError(
-      batchTraces,
-      batchScenarios
-    );
-    if (traceAlignmentError) {
-      throw new Error(
-        `Trace Agent batch ${batchIndex + 1} failed: ${traceAlignmentError}`
-      );
-    }
-    console.log(
-      `[trace] generating probe plans for batch ${batchIndex + 1}/${batches.length}`
-    );
-    const probeUserPrompt = [
-      "Using the scenario analysis, generated traces, and source already present in this conversation, generate one version 4 source-grounded probe plan per trace.",
-      "A probe must prove only that the trace entered scenario.triggerState. Never assert scenario.expectedOutcome.",
-      "For each source-grounded plan, choose exactly one closed probeTemplate from the system instructions and return one unique verbatim anchor.",
-      "Do not return anchor.spanKind, capture, or a typed assertion; the harness derives them from probeTemplate.",
-      "Use the scenario and trace order. Generate probe plans only; do not instrument, execute, judge, or repair.",
-      "",
-      "SCENARIO BATCH:",
-      JSON.stringify({ scenarios: batchScenarios }, null, 2),
-      "",
-      "GENERATED TRACE BATCH:",
-      JSON.stringify({ traces: batchTraces }, null, 2)
-    ].join("\n");
     let probeMessages = [
       { role: "system", content: triggerSystemPrompt },
-      ...scenarioMessages.slice(1),
-      { role: "assistant", content: scenarioResponse.text },
-      { role: "user", content: traceUserPrompt },
-      { role: "assistant", content: traceResponse.text },
       { role: "user", content: probeUserPrompt }
     ];
     let batchProbePlans = null;
@@ -403,6 +426,13 @@ export async function generateTrace({
             batchScenarios,
             batchTraces
           );
+      if (!normalized.error) {
+        normalized.error = await validateProbePlanAnchors(
+          normalized.plans,
+          sourceRoot
+        );
+        if (normalized.error) normalized.plans = null;
+      }
       probeCall.validationError = normalized.error;
       calls.push(probeCall);
       if (onCall) await onCall(probeCall);
@@ -453,8 +483,6 @@ export async function generateTrace({
         acceptedProbeResponseText
       });
     }
-    scenarios.push(...batchScenarios);
-    traces.push(...batchTraces);
     probePlans.push(...batchProbePlans);
     triggerSpecs.push(
       ...batchProbePlans.map((plan, index) =>
@@ -464,13 +492,14 @@ export async function generateTrace({
   }
 
   if (
-    scenarios.length !== targets.length ||
     traces.length !== targets.length ||
     probePlans.length !== targets.length ||
     triggerSpecs.length !== targets.length
   ) {
     throw new Error(
-      `trace generation completeness invariant failed: expected ${targets.length} aligned item(s), received scenarios=${scenarios.length}, traces=${traces.length}, probePlans=${probePlans.length}, triggerSpecs=${triggerSpecs.length}`
+      `two-phase trace pipeline completeness invariant failed: expected ${targets.length} aligned item(s), ` +
+      `received traces=${traces.length}, probePlans=${probePlans.length}, ` +
+      `triggerSpecs=${triggerSpecs.length}`
     );
   }
 
@@ -498,6 +527,8 @@ export async function generateTrace({
   return {
     traceSuite,
     determinism,
+    rawTargetPlan,
+    targetPruning,
     targetPlan,
     targetPlanning,
     targets,
@@ -511,6 +542,219 @@ export async function generateTrace({
     rawText: calls.map((call) => call.rawText).join("\n"),
     rawResponse: calls.map((call) => call.rawResponse)
   };
+}
+
+export async function replanTraceProbes({
+  profile,
+  sourceRoot,
+  suite,
+  instrumentationOutputRoot,
+  instrumentationForce = false,
+  instrumentationValidateBuild,
+  autoBuild = true,
+  path = "/index.html",
+  traceNumbers,
+  onCall,
+  createCompletion = createChatCompletion,
+  createInstrumentationSession = createLlmProbeInstrumentationSession
+}) {
+  if (!suite || typeof suite !== "object") {
+    throw new Error("probe replanning requires an existing Trace Suite");
+  }
+  const allScenarios = Array.isArray(suite.scenarios) ? suite.scenarios : [];
+  const allTraces = Array.isArray(suite.traces) ? suite.traces : [];
+  if (allScenarios.length === 0 || allScenarios.length !== allTraces.length) {
+    throw new Error(
+      `probe replanning requires aligned non-empty scenarios and traces; received scenarios=${allScenarios.length}, traces=${allTraces.length}`
+    );
+  }
+  const selectedIndices = Array.isArray(traceNumbers) && traceNumbers.length > 0
+    ? [...new Set(traceNumbers)].map((number) => {
+        if (!Number.isInteger(number) || number < 1 || number > allTraces.length) {
+          throw new Error(
+            `probe replanning trace number ${JSON.stringify(number)} is outside 1..${allTraces.length}`
+          );
+        }
+        return number - 1;
+      })
+    : allTraces.map((_, index) => index);
+  const scenarios = selectedIndices.map((index) => allScenarios[index]);
+  const traces = selectedIndices.map((index) => allTraces[index]);
+  if (!instrumentationOutputRoot) {
+    throw new Error("probe replanning requires instrumentationOutputRoot");
+  }
+
+  const [triggerSystemPrompt, instrumentationSystemPrompt, sourceSnapshot] =
+    await Promise.all([
+      readFile(TRIGGER_SKILL_PATH, "utf8"),
+      readFile(INSTRUMENTATION_SKILL_PATH, "utf8"),
+      collectSourceSnapshot(sourceRoot, {
+        maxBytes: profile.maxSourceBytes,
+        maxFileBytes: profile.maxSourceFileBytes
+      })
+    ]);
+  const formattedSource = formatSourceSnapshot(sourceSnapshot);
+  const sourceSummary = {
+    rootName: sourceSnapshot.rootName,
+    includedFileCount: sourceSnapshot.includedFileCount,
+    includedBytes: sourceSnapshot.includedBytes,
+    omittedFileCount: sourceSnapshot.omittedFileCount
+  };
+  const calls = [];
+  const warnings = [];
+  const instrumentationSession = await createInstrumentationSession({
+    profile,
+    sourceRoot,
+    outputRoot: instrumentationOutputRoot,
+    force: instrumentationForce,
+    autoBuild,
+    path,
+    systemPrompt: instrumentationSystemPrompt,
+    validateBuild: instrumentationValidateBuild,
+    onCall: async (call) => {
+      calls.push(call);
+      if (onCall) await onCall(call);
+    }
+  });
+
+  const plans = [];
+  const batches = chunk(
+    traces.map((trace, index) => ({ scenario: scenarios[index], trace }))
+  );
+  for (const [batchIndex, batch] of batches.entries()) {
+    const batchScenarios = batch.map((item) => item.scenario);
+    const batchTraces = batch.map((item) => item.trace);
+    console.log(
+      `[replan-probes] planning batch ${batchIndex + 1}/${batches.length} with ${batch.length} trace(s)`
+    );
+    const userPrompt = [
+      "Replan trigger probes for this existing scenario and replay-trace batch against the supplied candidate source.",
+      "Classify every item with exactly one version 6 disposition: single_probe, requirement_missing, or composite_required.",
+      "A probe proves only that the replay entered scenario.triggerState. It must never validate scenario.expectedOutcome.",
+      "Prefer single_probe when one closed template can prove the complete trigger, including one side-effect-free boolean conjunction at one source scope.",
+      "When the intended callback, branch, or expression text is repeated, keep the correct closed template and use the smallest unique enclosing registration, assignment, call, or statement as anchor.exactSource. A function_reached probe must fire inside the intended nested callback, not when the callback is registered.",
+      "Do not return composite_required merely because a narrow inner callback is duplicated when unique enclosing source identifies the intended control.",
+      "Return requirement_missing only when the candidate source conclusively omits the requirement.",
+      "Return composite_required only when the requirement exists but the complete trigger cannot be proved by one source location and one of the seven closed templates. Report the limitation only; do not return component anchors or any composite plan.",
+      "Do not return visual fallback. Do not generate or modify scenarios or replay traces.",
+      "Do not return anchor.spanKind, capture, or a typed assertion; the harness derives them from each closed probeTemplate.",
+      "Preserve targetId, traceName, purpose, and order exactly.",
+      "",
+      "SCENARIO BATCH:",
+      JSON.stringify({ scenarios: batchScenarios }, null, 2),
+      "",
+      "EXISTING TRACE BATCH:",
+      JSON.stringify({ traces: batchTraces }, null, 2),
+      "",
+      formattedSource
+    ].join("\n");
+    let messages = [
+      { role: "system", content: triggerSystemPrompt },
+      { role: "user", content: userPrompt }
+    ];
+    let acceptedPlans = null;
+    let acceptedResponseText = null;
+    let lastError = null;
+    for (let attemptIndex = 0; attemptIndex < PROBE_PLAN_MAX_ATTEMPTS; attemptIndex++) {
+      const response = await createCompletion(
+        profile,
+        messages,
+        attemptIndex === 0
+          ? `Probe Replan Agent batch ${batchIndex + 1}`
+          : `Probe Replan Agent batch ${batchIndex + 1} repair ${attemptIndex}`
+      );
+      const call = parseCall({
+        stage: "probe-replan-batch",
+        batchIndex,
+        attemptIndex,
+        input: {
+          messages,
+          scenarios: batchScenarios,
+          traces: batchTraces,
+          sourceSnapshot: sourceSummary
+        },
+        response,
+        label: `Probe Replan Agent batch ${batchIndex + 1} attempt ${attemptIndex + 1} response`
+      });
+      const normalized = call.parseError
+        ? { plans: null, error: call.parseError }
+        : normalizeProbePlanBatch(call.output, batchScenarios, batchTraces);
+      if (!normalized.error) {
+        normalized.error = await validateProbePlanAnchors(
+          normalized.plans,
+          sourceRoot
+        );
+        if (normalized.error) normalized.plans = null;
+      }
+      call.validationError = normalized.error;
+      calls.push(call);
+      if (onCall) await onCall(call);
+      if (!normalized.error) {
+        acceptedPlans = normalized.plans;
+        acceptedResponseText = response.text;
+        if (attemptIndex > 0) {
+          warnings.push(
+            `Probe Replan Agent batch ${batchIndex + 1} accepted after ${attemptIndex + 1} attempts`
+          );
+        }
+        break;
+      }
+      lastError = normalized.error;
+      console.warn(
+        `[replan-probes] batch ${batchIndex + 1} attempt ${attemptIndex + 1} rejected: ${lastError}`
+      );
+      if (attemptIndex + 1 < PROBE_PLAN_MAX_ATTEMPTS) {
+        messages = [
+          ...messages,
+          { role: "assistant", content: response.text },
+          {
+            role: "user",
+            content: probeRepairPrompt({
+              error: lastError,
+              expectedCount: batchTraces.length
+            })
+          }
+        ];
+      }
+    }
+    if (!acceptedPlans) {
+      throw new Error(
+        `Probe Replan Agent batch ${batchIndex + 1} failed after ${PROBE_PLAN_MAX_ATTEMPTS} attempts: ${lastError}`
+      );
+    }
+    console.log(
+      `[replan-probes] instrumenting batch ${batchIndex + 1}/${batches.length}`
+    );
+    await instrumentationSession.instrumentBatch({
+      batchIndex,
+      plans: acceptedPlans,
+      traces: batchTraces,
+      scenarios: batchScenarios,
+      probeMessages: messages,
+      acceptedProbeResponseText: acceptedResponseText
+    });
+    plans.push(...acceptedPlans);
+  }
+
+  const triggerSpecs = plans.map((plan, index) =>
+    toLegacyTriggerSpec(plan, traces[index])
+  );
+  const traceSuite = {
+    ...structuredClone(suite),
+    scenarios,
+    traces,
+    probePlanVersion: PROBE_PLAN_VERSION,
+    probePlans: plans,
+    triggerSpecVersion: 2,
+    triggerSpecs
+  };
+  const instrumentation = instrumentationSession.report();
+  if (instrumentation.entries.length !== traces.length) {
+    throw new Error(
+      `probe replanning instrumentation invariant failed: expected ${traces.length} entries, received ${instrumentation.entries.length}`
+    );
+  }
+  return { traceSuite, instrumentation, calls, warnings, sourceSummary };
 }
 
 async function generateTargetPlanningContext({
@@ -586,11 +830,18 @@ async function generateTargetPlanningContext({
       determinism,
       determinismSummary,
       formattedSource,
+      rawTargetPlan: targetPlan,
+      targetPruning: {
+        version: 1,
+        mode: "provided-target-plan",
+        status: "skipped",
+        reason: "the supplied target plan is already the authoritative curated input"
+      },
       targetPlan,
       targetPlanning: {
         version: 1,
         mode: "provided-target-plan",
-        skippedStages: ["source-behavior-scan", "target-planning"],
+        skippedStages: ["source-behavior-scan", "target-planning", "target-pruning"],
         finalTargetCount: targets.length
       },
       targets,
@@ -610,6 +861,7 @@ async function generateTargetPlanningContext({
     profile,
     requirements,
     sourceSummary,
+    formattedSource,
     determinismSummary,
     inventory: sourceBehaviorInventory,
     onCall
@@ -617,6 +869,12 @@ async function generateTargetPlanningContext({
   calls.push(...targetPlanning.calls);
   warnings.push(...targetPlanning.warnings);
   const targetPlan = targetPlanning.targetPlan;
+  const rawTargetPlan = targetPlanning.rawTargetPlan || targetPlan;
+  const targetPruning = targetPlanning.targetPruning || {
+    version: 1,
+    mode: "planner-not-reported",
+    status: "not-reported"
+  };
   const targets = targetPlanning.targets;
   console.log(`[${logLabel}] target planner returned ${targets.length} target(s)`);
 
@@ -624,6 +882,8 @@ async function generateTargetPlanningContext({
     determinism,
     determinismSummary,
     formattedSource,
+    rawTargetPlan,
+    targetPruning,
     targetPlan,
     targetPlanning: targetPlanning.report,
     targets,
@@ -644,14 +904,17 @@ function normalizeTargetPlan(value) {
   if (!Array.isArray(value.targets) || value.targets.length === 0) {
     throw new Error("supplied target plan must include at least one target");
   }
-  const targets = value.targets.map((target, index) => {
-    if (typeof target !== "string" || target.trim().length === 0) {
-      throw new Error(`supplied target plan target ${index + 1} must be a non-empty string`);
-    }
-    return target.trim();
+  const normalizedTargets = normalizeTargetDefinitions(value.targets, {
+    allowLegacy: true,
+    assignIds: true,
+    label: "supplied target plan.targets"
   });
+  const targets = normalizedTargets.map((target) => target.value);
   return {
     ...value,
+    ...(normalizedTargets.every((target) => target.kind === "structured")
+      ? { version: 2 }
+      : {}),
     name: value.name.trim(),
     targets
   };
@@ -695,11 +958,6 @@ function traceList(value) {
   return Array.isArray(value?.traces) ? value.traces : [];
 }
 
-function scenarioList(value) {
-  if (Array.isArray(value)) return value;
-  return Array.isArray(value?.scenarios) ? value.scenarios : [];
-}
-
 function probePlanList(value) {
   if (Array.isArray(value)) return value;
   return Array.isArray(value?.probePlans) ? value.probePlans : [];
@@ -707,30 +965,33 @@ function probePlanList(value) {
 
 export async function loadSavedTraceBatch({ prefix, batchIndex, targetBatch }) {
   const batch = String(batchIndex + 1).padStart(2, "0");
-  const scenarioOutput = await readJsonIfPresent(
-    `${prefix}.scenario-batch-${batch}.output.json`
-  );
-  if (scenarioOutput == null) return null;
-  const scenarios = scenarioList(scenarioOutput);
-  const scenarioError = scenarioBatchAlignmentError(scenarios, targetBatch);
-  if (scenarioError) {
-    throw new Error(
-      `saved Scenario Agent batch ${batchIndex + 1} is incompatible: ${scenarioError}`
-    );
-  }
-
   const traceOutput = await readJsonIfPresent(
     `${prefix}.trace-batch-${batch}.output.json`
   );
   if (traceOutput == null) return null;
-  const traces = traceList(traceOutput);
-  const traceError = traceBatchAlignmentError(traces, scenarios);
-  if (traceError) {
+  const normalizedTraceBatch = normalizeTraceBatch(traceList(traceOutput), targetBatch);
+  if (normalizedTraceBatch.error) {
     throw new Error(
-      `saved Trace Agent batch ${batchIndex + 1} is incompatible: ${traceError}`
+      `saved Trace Agent batch ${batchIndex + 1} is incompatible: ${normalizedTraceBatch.error}`
     );
   }
+  return { traces: normalizedTraceBatch.traces };
+}
 
+export async function loadSavedProbeBatch({
+  prefix,
+  batchIndex,
+  targetBatch,
+  traces,
+  scenarios
+}) {
+  const batch = String(batchIndex + 1).padStart(2, "0");
+  const traceError = traceBatchAlignmentError(traces, targetBatch);
+  if (traceError) {
+    throw new Error(
+      `saved probe batch ${batchIndex + 1} has incompatible traces: ${traceError}`
+    );
+  }
   const directory = dirname(prefix);
   const prefixName = basename(prefix);
   const escapedPrefix = escapeRegExp(prefixName);
@@ -790,41 +1051,78 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function scenarioBatchAlignmentError(scenarios, targets) {
-  if (scenarios.length !== targets.length) {
-    return `returned ${scenarios.length} scenario(s), expected ${targets.length}`;
+function normalizeTraceBatch(traces, targets) {
+  const alignmentError = traceBatchAlignmentError(traces, targets);
+  if (alignmentError) return { traces: null, error: alignmentError };
+  try {
+    return {
+      traces: traces.map((trace) =>
+        normalizeTraceObservation(trace, {
+          required: true,
+          appendWait: true
+        })
+      ),
+      error: null
+    };
+  } catch (error) {
+    return { traces: null, error: error.message };
   }
-  for (const [index, scenario] of scenarios.entries()) {
-    if (scenario?.targetId !== targets[index].targetId) {
-      return `scenario ${index + 1} targetId does not match ${targets[index].targetId}`;
-    }
-    if (scenario?.originalTarget !== targets[index].targetText) {
-      return `scenario ${index + 1} originalTarget does not match its target text`;
+}
+
+function traceBatchAlignmentError(traces, targets) {
+  if (traces.length !== targets.length) {
+    return `returned ${traces.length} trace(s), expected ${targets.length}`;
+  }
+  for (const [index, trace] of traces.entries()) {
+    if (!Array.isArray(trace?.coverage) ||
+        trace.coverage.length !== 1 ||
+        trace.coverage[0] !== targets[index].targetId) {
+      return `trace ${index + 1} coverage must equal [${JSON.stringify(targets[index].targetId)}]`;
     }
   }
   return null;
 }
 
-function traceBatchAlignmentError(traces, scenarios) {
-  if (traces.length !== scenarios.length) {
-    return `returned ${traces.length} trace(s), expected ${scenarios.length}`;
-  }
-  for (const [index, trace] of traces.entries()) {
-    if (!Array.isArray(trace?.coverage) ||
-        !trace.coverage.includes(scenarios[index].targetId)) {
-      return `trace ${index + 1} coverage does not contain ${scenarios[index].targetId}`;
-    }
-  }
-  return null;
+function targetTriggerContext(target, trace) {
+  const condition = target.condition || target.targetText;
+  const expectedOutcome = target.expectedOutcome || target.targetText;
+  const observationDuration = Number(trace?.timing?.postTriggerObservationMs);
+  return {
+    targetId: target.targetId,
+    originalTarget: target.targetText,
+    targetCondition: condition,
+    activation: condition,
+    triggerState: {
+      description: condition,
+      whyThisIsTheTrigger: "This is the exact condition supplied by the structured requirement."
+    },
+    expectedOutcome: {
+      description: expectedOutcome,
+      judge: "vlm"
+    },
+    observationPlan: {
+      recommendedDurationMs: observationDuration,
+      basis: "Chosen by the Trace Agent from the candidate source and expected outcome."
+    },
+    traceGoal: condition,
+    mustNotValidateInTrace: expectedOutcome ? [expectedOutcome] : [],
+    sourceEvidence: [],
+    derivedFrom: "structured_requirement"
+  };
 }
 
 function probeRepairPrompt({ error, expectedCount }) {
   return [
-    "Your previous version 4 probe-plan batch was rejected by the deterministic validator.",
+    "Your previous version 6 probe-plan batch was rejected by the deterministic validator.",
     `VALIDATION ERROR: ${error}`,
-    `Return the complete corrected version 4 object with exactly ${expectedCount} probePlans in the original order.`,
+    `Return the complete corrected version 6 object with exactly ${expectedCount} probePlans in the original order.`,
     "Preserve every targetId, traceName, and purpose exactly, including plans that were already valid.",
-    "Choose only a listed closed probeTemplate. Do not return anchor.spanKind, capture, or a typed assertion; the harness derives them.",
+    "Use exactly one status per item: single_probe, requirement_missing, or composite_required.",
+    "single_probe uses exactly one of the seven closed templates at one source location.",
+    "If validation reports a repeated narrow callback, branch, or expression, preserve the intended template and expand anchor.exactSource to the smallest unique enclosing registration, assignment, call, or statement containing that intended runtime span. The later instrumentation must still fire inside the nested callback or branch, not after registration.",
+    "Do not downgrade to composite_required while such a unique enclosing anchor exists.",
+    "requirement_missing requires conclusive absence evidence and finalDecision.requirementSatisfied=false. composite_required requires implementationEvidence and attemptedSingleProbeStrategies.",
+    "Do not return visual fallback, component plans, ordered composition, correlation expressions, anchor.spanKind, capture, or a typed assertion.",
     "Return JSON only."
   ].join("\n");
 }
@@ -875,42 +1173,70 @@ export function normalizeProbePlanBatch(value, scenarios, traces) {
   return { plans: normalizedPlans, error: null };
 }
 
+export async function validateProbePlanAnchors(plans, sourceRoot) {
+  const root = resolve(sourceRoot);
+  const sourceCache = new Map();
+  for (const [planIndex, plan] of plans.entries()) {
+    const candidates = isSourceProbeStatus(plan.status)
+      ? [{ label: "single probe", anchor: plan.anchor }]
+      : [];
+    for (const candidate of candidates) {
+      const sourceFile = candidate.anchor?.sourceFile;
+      const exactSource = candidate.anchor?.exactSource;
+      const sourcePath = resolve(root, String(sourceFile || ""));
+      const relativePath = relative(root, sourcePath);
+      if (!sourceFile || isAbsolute(sourceFile) || relativePath === ".." ||
+          relativePath.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`)) {
+        return `probe plan ${planIndex + 1} ${candidate.label} has unsafe sourceFile ${JSON.stringify(sourceFile)}`;
+      }
+      let source = sourceCache.get(sourcePath);
+      if (source == null) {
+        try {
+          source = await readFile(sourcePath, "utf8");
+        } catch (error) {
+          return `probe plan ${planIndex + 1} ${candidate.label} sourceFile ${JSON.stringify(sourceFile)} cannot be read: ${error.message}`;
+        }
+        sourceCache.set(sourcePath, source);
+      }
+      const occurrences = countExactOccurrences(source, exactSource);
+      if (occurrences !== 1) {
+        return `probe plan ${planIndex + 1} ${candidate.label} anchor.exactSource occurs ${occurrences} time(s) in ${sourceFile}; expected exactly 1 verbatim occurrence. If this is a repeated nested callback, branch, or expression, keep the intended probeTemplate and expand anchor.exactSource to the smallest unique enclosing registration, assignment, call, or statement; do not downgrade an implemented trigger to composite_required`;
+      }
+    }
+  }
+  return null;
+}
+
+function countExactOccurrences(source, value) {
+  if (typeof value !== "string" || value.length === 0) return 0;
+  let count = 0;
+  let offset = 0;
+  while (offset <= source.length - value.length) {
+    const index = source.indexOf(value, offset);
+    if (index < 0) break;
+    count++;
+    offset = index + value.length;
+  }
+  return count;
+}
+
 function normalizeProbePlan(plan) {
   if (!plan || typeof plan !== "object" || Array.isArray(plan)) {
     return { plan: null, error: "must be a JSON object" };
   }
-  if (plan.status === "not_found") {
-    if (plan.probeTemplate !== "not_found") {
-      return { plan: null, error: "not_found status requires probeTemplate \"not_found\"" };
-    }
-    if (
-      plan.anchor != null ||
-      plan.capture != null ||
-      plan.assertion != null ||
-      plan.assertionParameters != null
-    ) {
-      return {
-        plan: null,
-        error: "not_found plan must not contain anchor, capture, assertion, or assertionParameters"
-      };
-    }
-    const {
-      assertionParameters: _assertionParameters,
-      ...basePlan
-    } = plan;
+  if (plan.status === "composite_required") {
+    return normalizeCompositeRequiredPlan(plan);
+  }
+  if (plan.status === "requirement_missing") {
+    return normalizeRequirementMissingPlan(plan);
+  }
+  if (!isSourceProbeStatus(plan.status)) {
     return {
-      plan: {
-        ...basePlan,
-        anchor: null,
-        capture: null,
-        assertion: null
-      },
-      error: null
+      plan: null,
+      error: "status must be single_probe, requirement_missing, or composite_required"
     };
   }
-  if (plan.status !== "source_grounded") {
-    return { plan: null, error: "status must be source_grounded or not_found" };
-  }
+  const disposition = "single_probe";
   const template = PROBE_TEMPLATES[plan.probeTemplate];
   if (!template) {
     return {
@@ -973,6 +1299,7 @@ function normalizeProbePlan(plan) {
   return {
     plan: {
       ...basePlan,
+      status: disposition,
       anchor: {
         ...plan.anchor,
         spanKind: template.spanKind
@@ -984,6 +1311,113 @@ function normalizeProbePlan(plan) {
     },
     error: null
   };
+}
+
+function normalizeCompositeRequiredPlan(plan) {
+  const commonError = nonSourcePlanError(plan);
+  if (commonError) return { plan: null, error: commonError };
+  if (!validEvidenceList(plan.implementationEvidence)) {
+    return {
+      plan: null,
+      error: "composite_required requires non-empty implementationEvidence"
+    };
+  }
+  if (!nonEmptyStringList(plan.attemptedSingleProbeStrategies) ||
+      plan.attemptedSingleProbeStrategies.length < 2) {
+    return {
+      plan: null,
+      error: "composite_required requires at least two attemptedSingleProbeStrategies"
+    };
+  }
+  if (plan.visualProbe != null || plan.finalDecision != null) {
+    return {
+      plan: null,
+      error: "composite_required must not contain visualProbe or finalDecision"
+    };
+  }
+  return { plan: normalizeNonSourcePlan(plan), error: null };
+}
+
+function normalizeRequirementMissingPlan(plan) {
+  const commonError = nonSourcePlanError(plan);
+  if (commonError) return { plan: null, error: commonError };
+  if (!validEvidenceList(plan.implementationEvidence)) {
+    return {
+      plan: null,
+      error: "requirement_missing requires non-empty implementationEvidence proving absence"
+    };
+  }
+  if (plan.finalDecision?.requirementSatisfied !== false) {
+    return {
+      plan: null,
+      error: "requirement_missing requires finalDecision.requirementSatisfied=false"
+    };
+  }
+  if (plan.visualProbe != null) {
+    return { plan: null, error: "requirement_missing must not contain visualProbe" };
+  }
+  return { plan: normalizeNonSourcePlan(plan), error: null };
+}
+
+function nonSourcePlanError(plan) {
+  if (plan.probeTemplate != null) {
+    return `${plan.status} requires probeTemplate to be null`;
+  }
+  if (
+    plan.anchor != null ||
+    plan.capture != null ||
+    plan.assertion != null ||
+    plan.assertionParameters != null ||
+    plan.triggerBoundary != null ||
+    plan.components != null ||
+    plan.composition != null
+  ) {
+    return `${plan.status} must not contain a trigger anchor, capture, assertion, or triggerBoundary`;
+  }
+  if (!nonEmptyString(plan.reason)) {
+    return `${plan.status} requires a concise reason`;
+  }
+  return null;
+}
+
+function normalizeNonSourcePlan(plan) {
+  const {
+    assertionParameters: _assertionParameters,
+    capture: _capture,
+    assertion: _assertion,
+    ...basePlan
+  } = plan;
+  return {
+    ...basePlan,
+    probeTemplate: null,
+    triggerBoundary: null,
+    anchor: null,
+    capture: null,
+    assertion: null
+  };
+}
+
+function validEvidenceList(value) {
+  return Array.isArray(value) && value.length > 0 && value.every((item) =>
+    item &&
+    typeof item === "object" &&
+    !Array.isArray(item) &&
+    nonEmptyString(item.sourceFile) &&
+    nonEmptyString(item.symbol) &&
+    nonEmptyString(item.evidence)
+  );
+}
+
+function nonEmptyStringList(value) {
+  return Array.isArray(value) && value.length > 0 && value.every(nonEmptyString);
+}
+
+function nonEmptyString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function isSourceProbeStatus(status) {
+  return status === "single_probe";
 }
 
 function normalizeTemplateAssertion(templateName, template, parameters) {
@@ -1082,16 +1516,20 @@ function normalizeTemplateAssertion(templateName, template, parameters) {
 }
 
 function toLegacyTriggerSpec(plan, trace) {
-  if (plan?.status !== "source_grounded" || !plan.anchor || !plan.capture) {
+  if (!isSourceProbeStatus(plan?.status) || !plan.capture || !plan.anchor) {
     return {
       traceName: trace.name,
       purpose: trace.purpose,
-      status: "not_found",
+      status: plan?.status || "not_found",
       triggerBoundary: null,
       anchor: null,
       probeAssertion: null,
       sourceEvidence: plan?.sourceEvidence || [],
-      reason: plan?.reason || "probe plan is not source_grounded",
+      implementationEvidence: plan?.implementationEvidence || [],
+      visualProbe: plan?.visualProbe || null,
+      skipReason: plan?.skipReason || null,
+      finalDecision: plan?.finalDecision || null,
+      reason: plan?.reason || "probe plan does not use a source probe",
       targetId: plan?.targetId || trace.coverage?.[0] || null,
       capture: plan?.capture || null
     };
@@ -1101,6 +1539,7 @@ function toLegacyTriggerSpec(plan, trace) {
     traceName: trace.name,
     purpose: trace.purpose,
     status: "source_grounded",
+    probeDisposition: "single_probe",
     triggerBoundary: plan.triggerBoundary,
     anchor: {
       ...plan.anchor,

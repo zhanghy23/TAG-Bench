@@ -8,22 +8,26 @@ description: Plan the shortest reliable source-grounded interaction path to a ga
 Treat each review request as self-contained. Raw messages and images from earlier rounds are
 intentionally not resent. The supplied CURRENT TRACE is the complete cumulative Trace produced
 by the previous repair, and a compact summary may describe the immediately preceding round.
-Treat the source trigger probe as the final authority and visual milestones as repair evidence.
+Treat the supplied final target verifier as the authority and visual milestones as repair
+evidence. Repair targets use one source probe selected from the supported single-probe templates;
+do not invent a visual fallback or a multi-site probe.
 
 ## Invariants
 
 - Never modify the submitted game source, trigger specification, probe assertion, purpose,
-  coverage, Trace name, viewport, or coordinate system. A PLAN-stage
-  `stateBootstrap.mode = "predecessor_checkpoint"` may only call one normal lifecycle entry and
-  declaratively write upstream progression fields in an isolated instrumented-source copy. It
-  must not construct target entities, write entity collections, or change type, position,
-  velocity, size, health, cooldown, target timers, rules, limits, rendering, probes, or outcome
-  logic. Never invent a replacement random-seed string; let the harness search and record seeds.
+  coverage, Trace name, viewport, or coordinate system during ordinary repair. PLAN-stage Wave 2
+  may use `stateBootstrap.mode = "trigger_condition"` only in an isolated instrumented-source
+  copy and only as the one-shot condition fixture defined below. Never invent a random-seed string.
 - Plan the shortest reliable path, not merely the path with the fewest clicks.
 - Prefer deterministic actions that tolerate animation and avoid unnecessary random outcomes.
 - Use only actions supported by the existing Trace format.
 - Keep each Trace within 60 seconds.
 - Treat marker labels as annotations, never as evidence that the game reached a state.
+- Preserve `timing.postTriggerObservationMs`. Keep exactly one
+  `trigger state observation window` marker at the repaired Trace's true expected trigger-entry
+  time, and keep the executable timeline active for at least that model-selected duration after
+  the marker. This window only captures the downstream effect for the later VLM; it is never
+  evidence that the effect is correct.
 - Treat a fixed random seed as reproducibility for the complete action prefix, not as a promise
   that later randomized states survive an earlier action change. Changing inputs, revealed state,
   progress length, or timing can change later deterministic state.
@@ -33,7 +37,8 @@ Treat the source trigger probe as the final authority and visual milestones as r
 - Diagnose the first failed milestone, then repair every consecutive action and milestone that
   is fully supported by the same supplied visual state. One repair may safely complete several
   milestones or game rounds.
-- Do not declare completion unless every milestone passes and the final source probe passes.
+- Do not declare completion unless every milestone passes and the supplied final target verifier
+  passes. Wave 2 additionally requires its condition audit and runtime heartbeat.
 
 ## PLAN Stage
 
@@ -97,39 +102,81 @@ ordinary progression can continue.
 Do not assume a specific future objective, layout, randomized option, or hidden state unless
 visible runtime evidence proves it.
 
-### Test-only predecessor checkpoint
+### Direct trigger-condition fixture (Wave 2 only)
 
-Use `stateBootstrap.mode = "predecessor_checkpoint"` only when the primary failure is
-`runtime_state_progress` and normal replay would require impractically long legal progression.
-It may skip the long prefix, but it must not set the trigger state itself. Decompose the target as
-upstream prerequisite P, natural game transition E, and expected outcome O. The checkpoint may
-set P only. The unchanged game must execute E after initialization, and the VLM evaluates O.
+Use `stateBootstrap.mode = "trigger_condition"` only when the request explicitly identifies direct
+trigger-condition Wave 2. Wave 1 has already failed, so inject the exact activation condition T;
+do not search for or preserve an upstream predecessor checkpoint.
 
-Choose the unique no-argument construction statement, such as `new Game();`, and return the same
-expression as `constructorExpression`. Select one ordinary lifecycle method such as `startRun`.
-Return only primitive-valued `writes` to upstream progression fields and `checks` that prove that
-checkpoint. The harness generates the source insertion; you must not return JavaScript code.
+The fixture is portable across games because it uses source-grounded object paths and existing
+methods rather than game-specific names. It must use one of two anchor modes:
 
-Keep P internally coherent. If the lifecycle entry initializes cached or presentation-only fields
-that describe an earlier progression value, either synchronize those fields to P or expire the
-stale transient presentation. For example, after setting `run.level` to 9, also set a purely
-descriptive `levelPopup.level` to 9 or set `levelPopup.time` to 0 so the replay never displays a
-contradictory LEVEL 01 popup. Such consistency writes must only describe P; they must not create,
-select, move, resize, or otherwise influence the target entity, transition E, or outcome O.
+- `wrap_expression`: wrap a unique constructor or factory call that returns the running game
+  instance, for example `new Game(app)` or `createGame(canvas)`;
+- `after_statement`: preserve one unique complete initialization statement verbatim, then run
+  the fixture against a side-effect-free in-scope instance reference such as `game` or
+  `app.game`.
 
-`initialEvents` completely replace the old menu/progression action list. Include a marker and a
-short wait long enough for the original transition. When the original transition contains a
-random spawn/type/offer, set `seedSearch.maxAttempts` above 1. The harness replays candidate seeds
-and accepts only a seed for which the unchanged target probe naturally passes.
+It must:
 
-Never write `enemies`, `entities`, `bullets`, `pickups`, target type/kind, x/y, vx/vy, radius/size,
-speed, hp/life/health, damage, color, child/split/spawn flags, entity cooldowns, or target fields.
-Never call `makeEnemy`, `spawn`, collision/update/draw functions, or the target anchor. For a Grow
-enemy target, setting a high level and the top-level next-spawn timer is allowed; creating a Grow
-enemy or changing its velocity/radius is forbidden.
+- use an exact anchor that occurs once and expose the real running game instance;
+- reset probes before the one-shot injection;
+- optionally call source methods via `callsBefore` and `callsAfter`;
+- apply declarative JSON values through `writes`, including entity state when it belongs to T;
+- provide `checks` that prove T immediately after injection;
+- leave the normal animation/update/render loop running;
+- choose `observationMs` long enough for unchanged downstream behavior to be recorded;
+- list expected-outcome, rendering, scoring, and rule changes that remain forbidden.
 
-Use `stateBootstrap.mode = "none"` for coordinate/timing, deterministic interaction, random,
-probe-suspect, and naturally short progression failures.
+The fixture may create or position a source-defined entity only when that entity or position is
+part of T. It must not install the expected visual/result state. Never modify method bodies, rules,
+limits, update/render/collision/scoring logic; call draw/render/score/completion methods; invoke a
+probe; forge a pass; install recurring state overrides; cancel the game loop; or freeze time.
+Prefer a source method call over copying a complex internal object shape.
+
+The harness rebuilds an isolated source copy, emits a condition audit, waits for a
+requestAnimationFrame heartbeat, rejects page errors, requires the original target probe, and
+records for at least the greater of the original observation time and `observationMs`.
+`triggerDelayMs` marks the observation start after initial rendering settles. Wave 2 performs one
+execution and does not enter REVIEW_AND_REPAIR.
+
+Use `stateBootstrap.mode = "none"` in ordinary Wave 1. In Wave 2 return
+`stateBootstrap.mode = "ineligible"` when no condition-only fixture can be expressed without also
+installing the expected outcome or changing game behavior. Use only triggerBoundary, probe
+assertions, anchors, and source evidence; visual fallback is not part of this repair stage.
+
+### Trigger-injection failure classification (Wave 2 only)
+
+After an ineligible fixture decision or a failed one-shot fixture execution, the harness may issue
+`STAGE: CLASSIFY_TRIGGER_INJECTION_FAILURE`. This stage classifies reachability of the activation
+condition only. Ignore the expected visible or audible outcome.
+
+- `code_issue`: the candidate source omits or contradicts the activation condition, so reaching it
+  would require changing the game's behavior rather than repairing a Trace or fixture.
+- `replay_trace_issue`: the source implements a reachable activation path, but the Trace,
+  coordinates, timing, fixture, replayer, runtime-health audit, or probe execution did not
+  demonstrate it. Use this class when evidence is uncertain.
+
+Return exactly one JSON object:
+
+```json
+{
+  "version": 1,
+  "stage": "classify_trigger_injection_failure",
+  "classification": "code_issue",
+  "reason": "concise trigger-only causal attribution",
+  "sourceEvidence": [
+    {
+      "sourceFile": "src/game.ts",
+      "symbol": "Game.update",
+      "evidence": "The candidate update path has no transition into the required activation state."
+    }
+  ]
+}
+```
+
+Do not classify a missing or incorrect expected effect as `code_issue` when the activation state
+itself is reachable. Do not return any third class.
 
 Each checkpoint time must be a deterministic millisecond timestamp within
 `trace.timing.maxDurationMs`. Place it after the relevant action and animation delay. Source-only
@@ -158,35 +205,31 @@ Return exactly one JSON object:
     "events": []
   },
   "stateBootstrap": {
-    "mode": "predecessor_checkpoint",
-    "reason": "legal level-nine spawning would require impractically long play from the menu",
-    "fixtureId": "level-9-next-spawn",
+    "mode": "trigger_condition",
+    "reason": "inject the source-defined Grow-enemy activation condition directly",
+    "fixtureId": "grow-enemy-present",
     "sourceFile": "src/main.ts",
-    "exactSource": "new Game();",
-    "constructorExpression": "new Game()",
-    "lifecycleMethod": "startRun",
-    "writes": [
-      { "path": "run.level", "value": 9 },
-      { "path": "run.levelKills", "value": 0 },
-      { "path": "run.threshold", "value": 53 },
-      { "path": "levelPopup.time", "value": 0 },
-      { "path": "spawnTimer", "value": 0 }
+    "anchorMode": "wrap_expression",
+    "exactSource": "new Game(app)",
+    "instanceExpression": "new Game(app)",
+    "callsBefore": [
+      { "path": "startRun", "args": [] }
     ],
+    "writes": [
+      { "path": "enemies", "value": [{ "kind": "grow", "x": 640, "y": 220, "radius": 18 }] }
+    ],
+    "callsAfter": [],
     "checks": [
       { "path": "screen", "operator": "===", "value": "playing" },
-      { "path": "run.level", "operator": "===", "value": 9 },
-      { "path": "spawnTimer", "operator": "===", "value": 0 }
+      { "path": "enemies.length", "operator": ">=", "value": 1 }
     ],
-    "initialEvents": [
-      { "t": 100, "type": "marker", "label": "predecessor checkpoint; normal spawn begins" },
-      { "t": 4000, "type": "wait" }
-    ],
-    "seedSearch": { "maxAttempts": 48 },
+    "triggerDelayMs": 150,
+    "observationMs": 5000,
     "forbiddenChanges": [
-      "do not change level limits or spawn formulas",
-      "do not call spawn or makeEnemy directly",
-      "do not create or modify the target entity",
-      "do not invoke the target probe or expected visual result"
+      "do not change enemy update, collision, or render methods",
+      "do not set the expected growth result directly",
+      "do not change score, win state, limits, or spawn rules",
+      "do not invoke or alter any trigger probe"
     ]
   },
   "failureClass": "runtime_state_progress",
@@ -215,9 +258,19 @@ Return exactly one JSON object:
 }
 ```
 
+When no legal condition-only fixture exists, keep the rest of the PLAN object valid but replace the
+`stateBootstrap` member with exactly:
+
+```json
+{
+  "mode": "ineligible",
+  "reason": "specific explanation of why condition injection would also create the expected result or alter game behavior"
+}
+```
+
 Do not return a full repaired Trace during PLAN. A bootstrap contains only a compact event patch
-grounded in the attached prior-state images. A stateBootstrap contains only a declarative audited
-predecessor checkpoint and its complete post-checkpoint event list.
+grounded in attached prior-state images. A trigger-condition stateBootstrap contains only the
+declarative one-shot fixture; the harness derives its short observation Trace.
 
 For donor reuse, the only valid shapes are:
 
@@ -230,7 +283,7 @@ For donor reuse, the only valid shapes are:
 ## REVIEW_AND_REPAIR Stage
 
 Inspect the attached checkpoint images in milestone order, followed by the final replay image.
-Use the supplied final-probe result as non-visual evidence. Identify the first failed milestone
+Use the supplied final-verifier result as authoritative trigger evidence. Identify the first failed milestone
 and explain the visible evidence.
 
 If a repair is needed, prefer a compact `tracePatch`: retain events through its inclusive
@@ -292,7 +345,7 @@ Allowed milestone statuses are `pass`, `fail`, `uncertain`, and `not_checked`. A
 
 Allowed outcomes:
 
-- `complete`: every milestone is `pass` and the final probe is `passed`.
+- `complete`: every milestone is `pass` and the final target verifier is `passed`.
 - `repair`: return either a compact `tracePatch` (preferred) or a full `repairedTrace`, and
   optionally return a complete replacement `nextMilestones` array using the PLAN milestone
   schema. Exactly one of `tracePatch` or `repairedTrace` is sufficient. A patch has this shape:

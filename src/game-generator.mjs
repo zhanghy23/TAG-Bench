@@ -3,6 +3,7 @@ import { dirname, extname, isAbsolute, parse, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createChatCompletion } from "./api-client.mjs";
 import { extractJsonObject } from "./contracts.mjs";
+import { normalizeTargetDefinitions } from "./target-contract.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = resolve(HERE, "..", "prompts", "game-generator.system.md");
@@ -35,7 +36,8 @@ export async function generateGameProject({
       role: "user",
       content: [
         "Generate the complete TypeScript game project described below.",
-        "The overall description provides context; every detailed requirement is authoritative.",
+        "The overall description provides context; every structured condition/outcome requirement is authoritative.",
+        "Implement each expectedOutcome so it occurs when its paired condition is reached. Do not combine distinct conditions merely because they concern the same feature.",
         "Return the complete project using the exact JSON file contract from the system instructions.",
         "",
         "SPECIFICATION NAME:",
@@ -160,10 +162,17 @@ function normalizeTargetPlan(value) {
   if (!Array.isArray(value.targets) || value.targets.length === 0) {
     throw new Error("game generation target plan.targets must be a non-empty array");
   }
-  const targets = value.targets.map((target, index) =>
-    requiredString(target, `game generation target ${index + 1}`)
-  );
-  return { name, description, targets };
+  const normalizedTargets = normalizeTargetDefinitions(value.targets, {
+    allowLegacy: true,
+    assignIds: true,
+    label: "game generation target plan.targets"
+  });
+  return {
+    version: normalizedTargets.every((target) => target.kind === "structured") ? 2 : 1,
+    name,
+    description,
+    targets: normalizedTargets.map((target) => target.value)
+  };
 }
 
 function normalizeProjectPath(value, index) {

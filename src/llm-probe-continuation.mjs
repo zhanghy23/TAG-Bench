@@ -15,7 +15,7 @@ const INSTRUMENTATION_SKILL_PATH = resolve(
   "probe-instrumentation",
   "SKILL.md"
 );
-const TRACE_BATCH_SIZE = 5;
+const TRACE_BATCH_SIZE = 10;
 
 export async function continueLlmProbeInstrumentation({
   profile,
@@ -178,18 +178,22 @@ async function loadAcceptedProbeConversation({
 }
 
 function validateSavedMessages(messages, batch) {
-  if (!Array.isArray(messages) || messages.length < 6) {
-    throw new Error(`batch ${batch} saved input does not contain the three-round history`);
-  }
-  const expectedTailRoles = ["user", "assistant", "user", "assistant", "user"];
-  const actualTailRoles = messages.slice(-5).map((message) => message?.role);
-  if (!isDeepStrictEqual(actualTailRoles, expectedTailRoles)) {
-    throw new Error(
-      `batch ${batch} saved message roles are incomplete: ${JSON.stringify(actualTailRoles)}`
-    );
+  if (!Array.isArray(messages) || messages.length < 2) {
+    throw new Error(`batch ${batch} saved input does not contain a probe-plan conversation`);
   }
   if (messages[0]?.role !== "system") {
     throw new Error(`batch ${batch} saved history must begin with a system message`);
+  }
+  if (messages[1]?.role !== "user") {
+    throw new Error(`batch ${batch} saved history must include the probe-plan request`);
+  }
+  const tailRoles = messages.slice(2).map((message) => message?.role);
+  for (let index = 0; index < tailRoles.length; index += 2) {
+    if (tailRoles[index] !== "assistant" || tailRoles[index + 1] !== "user") {
+      throw new Error(
+        `batch ${batch} saved probe-repair history is incomplete: ${JSON.stringify(tailRoles)}`
+      );
+    }
   }
 }
 
@@ -225,9 +229,9 @@ function validateSuite(suite) {
       `traces=${count}, probePlans=${suite.probePlans.length}`
     );
   }
-  if (suite.probePlanVersion !== 4) {
+  if (suite.probePlanVersion !== 6) {
     throw new Error(
-      `trace suite probePlanVersion must be 4, received ${JSON.stringify(suite.probePlanVersion)}`
+      `trace suite probePlanVersion must be 6, received ${JSON.stringify(suite.probePlanVersion)}`
     );
   }
   for (const [index, trace] of suite.traces.entries()) {

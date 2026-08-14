@@ -40,9 +40,21 @@ export async function createChatCompletion(profile, messages, label) {
 
     const rawText = await response.text();
     if (response.ok && body.stream && isEventStream(response, rawText)) {
-      const streamed = extractStreamCompletion(rawText);
-      if (!streamed.text) throw new Error(`${label} streaming response has no message content`);
-      return streamed;
+      try {
+        const streamed = extractStreamCompletion(rawText);
+        if (!streamed.text) {
+          throw new Error("streaming response has no message content");
+        }
+        return streamed;
+      } catch (error) {
+        if (attempt >= maxRetries) {
+          throw new Error(
+            `${label} invalid streaming response after ${attempt + 1} attempts: ${error.message}`
+          );
+        }
+        await retryDelay(label, attempt, retryBaseDelayMs, error.message);
+        continue;
+      }
     }
     let payload;
     try {
@@ -78,28 +90,45 @@ function isEventStream(response, rawText) {
 function extractStreamCompletion(rawText) {
   const chunks = [];
   const content = [];
-  for (const event of rawText.split(/\r?\n\r?\n/)) {
-    const data = event
-      .split(/\r?\n/)
-      .filter((line) => line.startsWith("data:"))
-      .map((line) => line.slice(5).trimStart())
-      .join("\n")
-      .trim();
-    if (!data || data === "[DONE]") continue;
+  let pending = "";
+  let doneSeen = false;
+  let finishReason = null;
+  const dataLines = rawText
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trimStart());
+  for (const data of dataLines) {
+    if (!data) continue;
+    if (data === "[DONE]") {
+      doneSeen = true;
+      continue;
+    }
+    pending += data;
     let payload;
     try {
-      payload = JSON.parse(data);
+      payload = JSON.parse(pending);
     } catch {
-      throw new Error(`invalid streaming response chunk: ${data.slice(0, 200)}`);
+      continue;
     }
+    pending = "";
     chunks.push(payload);
     const choice = payload?.choices?.[0];
+    if (choice?.finish_reason != null) finishReason = choice.finish_reason;
     const text = extractText(choice?.delta?.content ?? choice?.message?.content);
     if (text) content.push(text);
   }
+  if (pending) {
+    throw new Error(`invalid streaming response chunk: ${pending.slice(0, 200)}`);
+  }
+  if (!doneSeen && finishReason == null) {
+    throw new Error("stream ended without [DONE] or finish_reason");
+  }
+  if (finishReason != null && !["stop", "tool_calls"].includes(finishReason)) {
+    throw new Error(`stream ended with finish_reason ${JSON.stringify(finishReason)}`);
+  }
   return {
     text: content.join(""),
-    payload: { stream: true, chunks }
+    payload: { stream: true, chunks, doneSeen, finishReason }
   };
 }
 

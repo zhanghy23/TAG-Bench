@@ -6,10 +6,11 @@ import { readJson, writeJson } from "./files.mjs";
 import { prepareGameRoot } from "./game-preparer.mjs";
 import { repairFailedTraces } from "./trace-repair.mjs";
 import { closeStaticServer, startStaticServer } from "./static-server.mjs";
-import { verifyTriggerSuite } from "./trigger-verifier.mjs";
+import { traceReplayDurationMs } from "./trace-observation.mjs";
+import { verifyTraceTarget } from "./visual-trigger-verifier.mjs";
 
 const STRATEGY = "wavefront-verified-donor-reuse";
-const DEFAULT_REPAIR_WAVES = 2;
+const DEFAULT_REPAIR_WAVES = 1;
 const DEFAULT_REPAIR_ROUNDS = 3;
 const DEFAULT_DONOR_LIMIT = 5;
 
@@ -29,15 +30,22 @@ export async function runWaveTraceSelection({
   repairRoundsPerWave = DEFAULT_REPAIR_ROUNDS,
   donorLimit = DEFAULT_DONOR_LIMIT,
   retryReportPath,
+  checkpointOnly = false,
   traceNumbers,
   resume = false,
-  verifySuite = verifyTriggerSuite,
+  verifySuite = verifyTraceTarget,
   repairTraces = repairFailedTraces
 }) {
   if (resume) {
     throw new Error("wave selection resume is not implemented; start a new --run-dir");
   }
-  const waveLimit = boundedInteger(repairWaves, 0, 10, DEFAULT_REPAIR_WAVES);
+  if (checkpointOnly && !retryReportPath) {
+    throw new Error("checkpoint-only selection requires --retry-report");
+  }
+  const waveLimit = Math.min(
+    1,
+    boundedInteger(repairWaves, 0, 10, DEFAULT_REPAIR_WAVES)
+  );
   const roundLimit = boundedInteger(
     repairRoundsPerWave,
     1,
@@ -61,7 +69,9 @@ export async function runWaveTraceSelection({
     );
   }
 
-  const plan = createAdaptiveSelectionPlan(suite, instrumentation);
+  const plan = createAdaptiveSelectionPlan(suite, instrumentation, {
+    includeVisualFallback: true
+  });
   const probeById = new Map(plan.probeCatalog.map((item) => [item.probeId, item]));
   const probeByTraceNumber = new Map(
     plan.probeCatalog.map((item) => [item.originalTraceNumber, item])
@@ -88,6 +98,9 @@ export async function runWaveTraceSelection({
       discoveryRepairEnabled: false,
       repairWaves: waveLimit,
       repairRoundsPerWave: roundLimit,
+      triggerInjectionFallbackWave: true,
+      checkpointOnly: Boolean(checkpointOnly),
+      triggerInjectionExecutions: 1,
       donorLimit: candidateLimit
     },
     excluded: plan.excluded,
@@ -222,6 +235,64 @@ export async function runWaveTraceSelection({
       currentVariantByTrace.set(traceNumber, variant.runtime);
       workingSuite.traces[traceNumber - 1] = structuredClone(trace);
     }
+    for (const traceNumber of allowedTraceNumbers || []) {
+      if (currentVariantByTrace.has(traceNumber)) continue;
+      const trace = workingSuite.traces[traceNumber - 1];
+      const probe = probeByTraceNumber.get(traceNumber);
+      if (!trace || !probe) continue;
+      const parentIteration = [...(parentReport.iterations || [])].reverse().find(
+        (item) => Number(item.originalTraceNumber) === traceNumber
+      );
+      const passedProbeIds = normalizePassedProbeIds(
+        parentIteration?.passedProbeIds || [],
+        probeById
+      );
+      const variant = await persistVariant({
+        root: paths.variants,
+        sequence: variants.length + 1,
+        originalTraceNumber: traceNumber,
+        trace,
+        passedProbeIds,
+        ownProbePassed: false,
+        wave: -1,
+        phase: "parent_uncovered",
+        verificationPath: parentIteration?.verificationPath || null,
+        stateSummary: "Imported unresolved Trace from the parent run",
+        stateNodes: buildVerifiedStateNodes(passedProbeIds, probeById),
+        stateEvidence: null
+      });
+      variant.runtime.result = {
+        traceName: trace.name,
+        probeId: probe.probeId,
+        status: parentIteration?.ownProbe?.status || "failed",
+        reason: parentIteration?.ownProbe?.reason || "uncovered in parent run",
+        passedProbeIds,
+        observedProbeIds: parentIteration?.observedProbeIds || [],
+        probeRecords: {},
+        runtimeErrors: []
+      };
+      variants.push(variant.metadata);
+      runtimeVariants.set(variant.metadata.variantId, variant.runtime);
+      currentVariantByTrace.set(traceNumber, variant.runtime);
+    }
+    for (const traceNumber of allowedTraceNumbers || []) {
+      const currentVariant = currentVariantByTrace.get(traceNumber);
+      if (!currentVariant || currentVariant.result) continue;
+      const probe = probeByTraceNumber.get(traceNumber);
+      const parentIteration = [...(parentReport.iterations || [])].reverse().find(
+        (item) => Number(item.originalTraceNumber) === traceNumber
+      );
+      currentVariant.result = {
+        traceName: currentVariant.traceName,
+        probeId: probe?.probeId || null,
+        status: parentIteration?.ownProbe?.status || "failed",
+        reason: parentIteration?.ownProbe?.reason || "uncovered in parent run",
+        passedProbeIds: structuredClone(currentVariant.passedProbeIds || []),
+        observedProbeIds: structuredClone(parentIteration?.observedProbeIds || []),
+        probeRecords: {},
+        runtimeErrors: []
+      };
+    }
   }
 
   await Promise.all([
@@ -251,6 +322,7 @@ export async function runWaveTraceSelection({
     report.runtimeRoot = preparedRuntimeRoot ? resolve(preparedRuntimeRoot) : null;
     report.url = targetUrl;
 
+    if (!checkpointOnly) {
     const discovery = newWave(0, "discovery", coveredProbeIds.size);
     report.waves.push(discovery);
     console.log(
@@ -298,6 +370,7 @@ export async function runWaveTraceSelection({
       let execution;
       try {
         execution = await verifyTraceVariant({
+          profile,
           verifySuite,
           baseSuite: workingSuite,
           trace,
@@ -429,7 +502,8 @@ export async function runWaveTraceSelection({
           maxRounds: roundLimit,
           traceNumbers: [traceNumber],
           donorVariants: donors,
-          initialStateEvidence: baseVariant.stateEvidence || null
+          initialStateEvidence: baseVariant.stateEvidence || null,
+          stateBootstrapPolicy: "forbid"
         });
         const repairResult = repairOutput.report.results.find(
           (item) => item.traceNumber === traceNumber
@@ -481,6 +555,7 @@ export async function runWaveTraceSelection({
         const verificationDir = join(iterationDir, "final-replay-artifacts");
         await mkdir(verificationDir, { recursive: true });
         const execution = await verifyTraceVariant({
+          profile,
           verifySuite,
           baseSuite: workingSuite,
           trace: repairedTrace,
@@ -607,6 +682,247 @@ export async function runWaveTraceSelection({
         runtimeVariants, coveredProbeIds, coverageOwner });
     }
 
+    }
+
+    if ((checkpointOnly || waveLimit > 0) &&
+        coveredProbeIds.size < plan.probeCatalog.length) {
+      const injectionWave = newWave(2, "trigger_injection", coveredProbeIds.size);
+      report.waves.push(injectionWave);
+      console.log(
+        "[select-traces] wave 2 trigger-condition fallback: one-shot direct condition injection"
+      );
+      for (const ranked of plan.eligibleRanking) {
+        if (allowedTraceNumbers &&
+            !allowedTraceNumbers.has(ranked.originalTraceNumber)) {
+          continue;
+        }
+        const probe = probeById.get(ranked.probeId);
+        const traceNumber = ranked.originalTraceNumber;
+        if (coveredProbeIds.has(probe.probeId)) {
+          const iteration = skippedIteration({
+            wave: 2,
+            phase: "trigger_injection",
+            ranked,
+            probe,
+            coverageOwner,
+            runtimeVariants
+          });
+          injectionWave.iterations.push(iteration);
+          report.iterations.push(iteration);
+          continue;
+        }
+        const baseVariant = currentVariantByTrace.get(traceNumber);
+        if (!baseVariant) continue;
+        const iterationDir = join(
+          root,
+          "waves",
+          "wave-02-trigger-injection",
+          traceStem(ranked, traceNumber, suite.traces.length, probe.traceName)
+        );
+        const repairDir = join(iterationDir, "repair");
+        await mkdir(repairDir, { recursive: true });
+        console.log(
+          `[select-traces] wave 2 trigger injection trace ${traceNumber} ${probe.traceName}`
+        );
+        const repairSuite = structuredClone(workingSuite);
+        repairSuite.traces[probe.originalIndex] =
+          structuredClone(baseVariant.trace);
+        try {
+          const repairOutput = await repairTraces({
+            profile,
+            sourceRoot,
+            suite: repairSuite,
+            verification: compactVerification(baseVariant.result),
+            instrumentation,
+            runtimeRoot: preparedRuntimeRoot,
+            path,
+            port: 0,
+            autoBuild: false,
+            outputDir: repairDir,
+            maxRounds: roundLimit,
+            traceNumbers: [traceNumber],
+            donorVariants: [],
+            initialStateEvidence: null,
+            stateBootstrapPolicy: "require"
+          });
+          const repairResult = repairOutput.report.results.find(
+            (item) => item.traceNumber === traceNumber
+          );
+          if (repairResult?.status === "trigger_injection_ineligible") {
+            const failureClassification = normalizeWave2FailureClassification(
+              repairResult.failureClassification,
+              repairResult.resolution
+            );
+            const iteration = {
+              wave: 2,
+              phase: "trigger_injection",
+              eligibleRank: ranked.eligibleRank,
+              originalRank: ranked.rank,
+              originalTraceNumber: traceNumber,
+              traceName: probe.traceName,
+              probeId: probe.probeId,
+              targetId: probe.targetId,
+              difficultyScore: ranked.difficultyScore,
+              status: "unresolved",
+              replayed: false,
+              variantId: baseVariant.variantId,
+              repair: {
+                status: "trigger_injection_ineligible",
+                resolution: repairResult.resolution,
+                reportPath: repairOutput.reportPath,
+                rounds: 0,
+                stateBootstrap: repairResult.stateBootstrap,
+                stateBootstrapPolicy: "required",
+                failureClassification
+              },
+              failureClassification,
+              ownProbe: {
+                status: baseVariant.result?.status || "failed",
+                reason: repairResult.resolution,
+                passed: false
+              },
+              observedProbeIds: baseVariant.result?.observedProbeIds || [],
+              passedProbeIds: baseVariant.passedProbeIds,
+              newlyCoveredProbeIds: []
+            };
+            injectionWave.iterations.push(iteration);
+            report.iterations.push(iteration);
+            console.log(
+              `[select-traces] wave 2 trace ${traceNumber} trigger injection ineligible: ` +
+              repairResult.resolution
+            );
+            await checkpointState({ report, paths, workingSuite, plan, variants,
+              runtimeVariants, coveredProbeIds, coverageOwner });
+            continue;
+          }
+          const executedRound = [...(repairResult?.rounds || [])]
+            .reverse()
+            .find((round) => round?.tracePath && round?.finalProbe);
+          if (!executedRound) {
+            throw new Error(
+              repairResult?.error ||
+              repairResult?.resolution ||
+              "trigger injection produced no executed verification"
+            );
+          }
+          const executionContext = triggerInjectionExecutionContext(repairResult);
+          if (!executionContext) {
+            throw new Error("trigger injection did not persist its execution context");
+          }
+          const repairedTrace = structuredClone(
+            repairResult?.trace ||
+            repairOutput.traceSuite.traces[probe.originalIndex]
+          );
+          repairedTrace.benchmarkExecutionContext = executionContext;
+          const verificationPath = join(
+            dirname(executedRound.tracePath),
+            "trigger-verification.json"
+          );
+          const registered = await registerExecution({
+            variants,
+            runtimeVariants,
+            currentVariantByTrace,
+            workingSuite,
+            paths,
+            plan,
+            probeById,
+            coveredProbeIds,
+            coverageOwner,
+            traceNumber,
+            trace: repairedTrace,
+            result: executedRound.finalProbe,
+            wave: 2,
+            phase: "trigger_injection",
+            verificationPath,
+            sourceVariantId: baseVariant.variantId,
+            reuseDecision: null,
+            stateSummary:
+              executedRound.review?.progress?.stateSummary ||
+              "one-shot trigger-condition injection execution",
+            stateEvidence: repairRoundStateEvidence(executedRound)
+          });
+          const repair = {
+            status: repairResult?.status || "missing_result",
+            resolution:
+              repairResult?.resolution || repairResult?.error || null,
+            reportPath: repairOutput.reportPath,
+            rounds: repairResult?.rounds?.length || 0,
+            stateBootstrap: repairResult?.stateBootstrap || null,
+            executionContext,
+            failureClassification: repairResult?.failureClassification || null
+          };
+          const iteration = completedIteration({
+            wave: 2,
+            phase: "trigger_injection",
+            ranked,
+            probe,
+            result: executedRound.finalProbe,
+            registered,
+            verificationPath,
+            repair
+          });
+          injectionWave.iterations.push(iteration);
+          report.iterations.push(iteration);
+          console.log(
+            `[select-traces] wave 2 trace ${traceNumber} ` +
+            `own=${registered.ownProbePassed ? "pass" : "fail"}; new coverage ` +
+            `${registered.newlyCoveredProbeIds.length}, total ` +
+            `${coveredProbeIds.size}/${plan.probeCatalog.length}`
+          );
+          await checkpointState({ report, paths, workingSuite, plan, variants,
+            runtimeVariants, coveredProbeIds, coverageOwner });
+        } catch (error) {
+          console.warn(
+            `[select-traces] wave 2 trace ${traceNumber} trigger injection failed: ` +
+            error.message
+          );
+          const iteration = {
+            wave: 2,
+            phase: "trigger_injection",
+            eligibleRank: ranked.eligibleRank,
+            originalRank: ranked.rank,
+            originalTraceNumber: traceNumber,
+            traceName: probe.traceName,
+            probeId: probe.probeId,
+            targetId: probe.targetId,
+            difficultyScore: ranked.difficultyScore,
+            status: "unresolved",
+            replayed: false,
+            variantId: baseVariant.variantId,
+            repair: {
+              status: "error",
+              error: error.message,
+              rounds: 0,
+              stateBootstrapPolicy: "required",
+              failureClassification: normalizeWave2FailureClassification(
+                null,
+                error.message
+              )
+            },
+            failureClassification: normalizeWave2FailureClassification(
+              null,
+              error.message
+            ),
+            ownProbe: {
+              status: baseVariant.result?.status || "failed",
+              reason: baseVariant.result?.reason || error.message,
+              passed: false
+            },
+            observedProbeIds: baseVariant.result?.observedProbeIds || [],
+            passedProbeIds: baseVariant.passedProbeIds,
+            newlyCoveredProbeIds: []
+          };
+          injectionWave.iterations.push(iteration);
+          report.iterations.push(iteration);
+          await checkpointState({ report, paths, workingSuite, plan, variants,
+            runtimeVariants, coveredProbeIds, coverageOwner });
+        }
+      }
+      finalizeWave(injectionWave, coveredProbeIds.size);
+      await checkpointState({ report, paths, workingSuite, plan, variants,
+        runtimeVariants, coveredProbeIds, coverageOwner });
+    }
+
     const finalSelection = greedyVariantCover({
       variants: [...runtimeVariants.values()],
       targetProbeIds: coveredProbeIds
@@ -698,6 +1014,7 @@ function failedExecution({ trace, traceNumber, probe, error }) {
 }
 
 async function verifyTraceVariant({
+  profile,
   verifySuite,
   baseSuite,
   trace,
@@ -710,10 +1027,14 @@ async function verifyTraceVariant({
 }) {
   const candidateSuite = structuredClone(baseSuite);
   candidateSuite.traces[traceNumber - 1] = structuredClone(trace);
+  const executionContext = trace.benchmarkExecutionContext || null;
   const verification = await verifySuite({
+    profile,
     suite: candidateSuite,
     instrumentation,
-    url,
+    traceNumber,
+    root: executionContext?.runtimeRoot || null,
+    url: executionContext?.mode === "trigger_condition" ? null : url,
     path,
     port: 0,
     autoBuild: false,
@@ -841,7 +1162,10 @@ async function persistVariant({
     randomSeed: trace.target?.randomSeed ?? trace.randomSeed ?? null,
     viewport: trace.viewport,
     eventCount: trace.events?.length || 0,
-    replayDurationMs: traceDuration(trace)
+    replayDurationMs: traceDuration(trace),
+    executionContext: trace.benchmarkExecutionContext
+      ? structuredClone(trace.benchmarkExecutionContext)
+      : null
   };
   return {
     metadata,
@@ -1052,7 +1376,21 @@ function buildFinalArtifacts({
     summary: {
       total: entries.length,
       instrumented: entries.filter((entry) => entry.status === "instrumented").length,
-      skipped: entries.filter((entry) => entry.status !== "instrumented").length
+      single_probe: entries.filter(
+        (entry) => entry.verificationMode === "single_probe"
+      ).length,
+      requirement_missing: entries.filter(
+        (entry) => entry.status === "requirement_missing"
+      ).length,
+      composite_required: entries.filter(
+        (entry) => entry.status === "composite_required"
+      ).length,
+      visual_fallback: entries.filter(
+        (entry) => entry.status === "visual_fallback"
+      ).length,
+      skipped: entries.filter(
+        (entry) => ["skip", "requirement_missing", "composite_required"].includes(entry.status)
+      ).length
     },
     selection: {
       strategy: STRATEGY,
@@ -1097,6 +1435,17 @@ function updateReportViews({
   selectedVariants
 }) {
   const selectedById = new Map(selectedVariants.map((item) => [item.variantId, item]));
+  const wave2FailureByProbeId = new Map();
+  for (const iteration of report.iterations) {
+    if (iteration.phase !== "trigger_injection" || iteration.status !== "unresolved") {
+      continue;
+    }
+    const classification = iteration.failureClassification ||
+      iteration.repair?.failureClassification;
+    if (classification?.classification) {
+      wave2FailureByProbeId.set(iteration.probeId, classification);
+    }
+  }
   report.variants = variants;
   report.selected = selectedVariants.map((variant, selectionIndex) => {
     const covered = plan.probeCatalog.filter(
@@ -1108,8 +1457,15 @@ function updateReportViews({
       variantId: variant.variantId,
       originalTraceNumber: variant.originalTraceNumber,
       traceName: variant.traceName,
-      repaired: variant.phase === "repair",
+      repaired: ["repair", "repair_round", "trigger_injection"].includes(variant.phase),
       wave: variant.wave,
+      coverageSource:
+        variant.executionContext?.mode === "trigger_condition" ||
+        variant.phase === "trigger_injection"
+        ? "trigger_condition_injection"
+        : variant.phase === "repair" || variant.phase === "repair_round"
+          ? "repaired_replay"
+          : "natural_replay",
       ownProbePassed: variant.ownProbePassed,
       verificationPath: variant.verificationPath,
       coveredProbeIds: covered.map((item) => item.probeId),
@@ -1121,12 +1477,22 @@ function updateReportViews({
     ...plan.probeCatalog.map((probe) => {
       const variantId = coverageOwner.get(probe.probeId) || null;
       const owner = selectedById.get(variantId) || runtimeVariants.get(variantId);
+      const failureClassification = coveredProbeIds.has(probe.probeId)
+        ? null
+        : wave2FailureByProbeId.get(probe.probeId) || null;
       return {
         probeId: probe.probeId,
         targetId: probe.targetId,
         originalTraceNumber: probe.originalTraceNumber,
         originalTraceName: probe.traceName,
-        status: coveredProbeIds.has(probe.probeId) ? "covered" : "uncovered",
+        verificationMode: probe.verificationMode || "source_probe",
+        visualProbe: probe.visualProbe
+          ? structuredClone(probe.visualProbe)
+          : null,
+        status: coveredProbeIds.has(probe.probeId)
+          ? "covered"
+          : failureClassification?.classification || "uncovered",
+        failureClassification,
         selectedByVariantId: variantId,
         selectedByOriginalTraceNumber: owner?.originalTraceNumber || null,
         selectedByTraceName: owner?.traceName || null,
@@ -1138,8 +1504,12 @@ function updateReportViews({
       targetId: item.targetId,
       originalTraceNumber: item.originalTraceNumber,
       originalTraceName: item.traceName,
-      status: "excluded",
+      status: item.status,
       reason: item.reason,
+      verificationMode: item.verificationMode,
+      requirementSatisfied: item.requirementSatisfied,
+      visualProbe: item.visualProbe,
+      implementationEvidence: item.implementationEvidence,
       selectedByVariantId: null,
       selectedByOriginalTraceNumber: null,
       selectedByTraceName: null,
@@ -1150,6 +1520,14 @@ function updateReportViews({
     sourceTraces: plan.summary.sourceTraces,
     eligibleTraces: plan.probeCatalog.length,
     excludedTraces: plan.excluded.length,
+    visualFallbackTraces:
+      plan.probeCatalog.filter(
+        (item) => item.verificationMode === "visual_fallback"
+      ).length +
+      plan.excluded.filter((item) => item.status === "visual_fallback").length,
+    unmetRequirementTraces: plan.excluded.filter(
+      (item) => item.status === "skip"
+    ).length,
     wavesCompleted: report.waves.filter((wave) => wave.completedAt).length,
     processedCandidates: report.iterations.length,
     replayedCandidates: report.iterations.filter((item) => item.replayed).length,
@@ -1165,7 +1543,13 @@ function updateReportViews({
       (probe) => !coveredProbeIds.has(probe.probeId)
     ).length,
     coveredProbes: coveredProbeIds.size,
-    uncoveredProbes: plan.probeCatalog.length - coveredProbeIds.size
+    uncoveredProbes: plan.probeCatalog.length - coveredProbeIds.size,
+    codeIssueTargets: report.coverage.filter(
+      (item) => item.status === "code_issue"
+    ).length,
+    replayTraceIssueTargets: report.coverage.filter(
+      (item) => item.status === "replay_trace_issue"
+    ).length
   };
 }
 
@@ -1196,6 +1580,7 @@ function completedIteration({
     variantId: registered.variantId,
     verificationPath,
     repair,
+    failureClassification: repair?.failureClassification || null,
     ownProbe: {
       status: registered.ownProbePassed ? "passed" : result.status,
       reason: result.reason,
@@ -1204,6 +1589,21 @@ function completedIteration({
     observedProbeIds: result.observedProbeIds || [],
     passedProbeIds: registered.passedProbeIds,
     newlyCoveredProbeIds: registered.newlyCoveredProbeIds
+  };
+}
+
+function normalizeWave2FailureClassification(classification, reason) {
+  if (["code_issue", "replay_trace_issue"].includes(classification?.classification)) {
+    return structuredClone(classification);
+  }
+  return {
+    version: 1,
+    stage: "classify_trigger_injection_failure",
+    classification: "replay_trace_issue",
+    reason:
+      "Wave 2 did not produce a conclusive source-level code issue; the remaining " +
+      `failure is attributed to replay/Trace execution. ${reason || ""}`.trim(),
+    sourceEvidence: []
   };
 }
 
@@ -1272,6 +1672,28 @@ function repairAdvanced(result) {
   return Boolean(result?.rounds?.some(
     (round) => round.review?.progress?.advancedSincePrevious
   ));
+}
+
+function triggerInjectionExecutionContext(result) {
+  const runtime = result?.stateBootstrapRuntime;
+  const bootstrap = result?.stateBootstrap;
+  if (bootstrap?.mode !== "trigger_condition" ||
+      !runtime?.runtimeRoot ||
+      !runtime?.sourceRoot) {
+    return null;
+  }
+  return {
+    version: 1,
+    mode: "trigger_condition",
+    coverageSource: "trigger_condition_injection",
+    fixtureId: bootstrap.fixtureId,
+    sourceRoot: runtime.sourceRoot,
+    runtimeRoot: runtime.runtimeRoot,
+    artifactPath: runtime.artifactPath || null,
+    auditProbeId: runtime.auditProbeId || null,
+    healthProbeId: runtime.healthProbeId || null,
+    observationMs: bootstrap.observationMs
+  };
 }
 
 function latestRepairStateSummary(result) {
@@ -1513,7 +1935,7 @@ function normalizeTraceNumbers(values) {
 }
 
 function traceDuration(trace) {
-  return Math.max(0, ...(trace.events || []).map((event) => Number(event.t || 0)));
+  return traceReplayDurationMs(trace);
 }
 
 function traceStem(ranked, traceNumber, total, name) {

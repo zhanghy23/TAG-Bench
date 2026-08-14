@@ -19,6 +19,10 @@ import {
   stopPageAudioCapture,
   writeCapturedAudio
 } from "./audio-capture.mjs";
+import {
+  traceObservation,
+  traceTimelineEndMs
+} from "./trace-observation.mjs";
 
 function usage() {
   console.log(`Usage:
@@ -286,6 +290,7 @@ export function validateTrace(trace) {
   if (!trace || typeof trace !== "object") throw new Error("trace must be an object");
   if (trace.version !== 1) throw new Error("only trace version 1 is supported");
   if (!Array.isArray(trace.events)) throw new Error("trace.events must be an array");
+  traceObservation(trace);
 }
 
 export function getRandomSeed(trace) {
@@ -313,7 +318,8 @@ export function createTraceTimeline(page, trace, {
 export async function replayEvents(page, trace, options) {
   const events = normalizeEvents(trace);
   const maxDurationMs = Number(trace.timing?.maxDurationMs || 0);
-  if (maxDurationMs > 0 && events.some((ev) => ev.t > maxDurationMs)) {
+  const replayEndMs = traceTimelineEndMs(trace);
+  if (maxDurationMs > 0 && replayEndMs > maxDurationMs) {
     throw new Error(`trace exceeds maxDurationMs=${maxDurationMs}`);
   }
 
@@ -326,6 +332,14 @@ export async function replayEvents(page, trace, options) {
       if (options.strict) throw err;
       console.warn(`[replay] skipped event at ${ev.t}ms: ${err.message}`);
     }
+  }
+  const observation = traceObservation(trace);
+  if (observation) {
+    console.log(
+      `[replay] post-trigger observation ${observation.durationMs}ms ` +
+      `through ${observation.endTimeMs}ms`
+    );
+    await options.timeline.advanceTo(observation.endTimeMs);
   }
 }
 

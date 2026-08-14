@@ -98,6 +98,22 @@ test("calculates the replay timeline using the existing harness semantics", () =
   assert.equal(result.metrics.stateDepth, 1);
 });
 
+test("includes the model-selected post-trigger observation window in replay duration", () => {
+  const candidate = trace("observed", {
+    startDelayMs: 500,
+    events: [
+      { t: 1000, type: "marker", label: "trigger state observation window" }
+    ],
+    maxDurationMs: 5000
+  });
+  candidate.timing.postTriggerObservationMs = 2400;
+
+  const result = analyzeTraceDifficulty(candidate);
+
+  assert.equal(result.replayDurationMs, 3900);
+  assert.equal(result.metrics.postTriggerObservationMs, 2400);
+});
+
 test("rejects a suite whose trigger specs no longer align with traces", () => {
   const suite = {
     traces: [

@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import { parseArgs, requireOption } from "./src/args.mjs";
 import { loadConfig } from "./src/config.mjs";
 import { readJson, readText, writeJson, writeText } from "./src/files.mjs";
-import { generateTargets, generateTrace } from "./src/trace-agent.mjs";
+import {
+  generateTargets,
+  generateTrace,
+  replanTraceProbes
+} from "./src/trace-agent.mjs";
 import { generateGameProject } from "./src/game-generator.mjs";
 import { writeTraceCallArtifacts } from "./src/trace-artifacts.mjs";
 import { replayTraceInput } from "./src/replay-stage.mjs";
@@ -39,11 +43,12 @@ Commands:
   node cli.mjs targets --source-root ./game/source --out targets.json
   node cli.mjs generate-game --targets targets.json --out-root ./generated-game/source [--force]
   node cli.mjs trace  --source-root ./game/source --out trace-suite.json [--targets targets.json | --requirements requirements.md] [--root ./game/source] [--llm-instrument-out-root ./instrumented] [--resume]
+  node cli.mjs replan-probes --trace trace-suite.json --source-root ./game/source --out replanned-suite.json --out-root ./instrumented [--trace-numbers 10,27]
   node cli.mjs instrument-llm --trace trace-suite.json --source-root ./game/source --out-root ./instrumented [--conversation-prefix trace-suite.json]
   node cli.mjs instrument --trace trace-suite.json --source-root ./game/source --out-root ./instrumented
   node cli.mjs resolve-triggers --targets targets.json --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./resolved
   node cli.mjs rank-traces --trace trace-suite.json --out trace-ranking.json
-  node cli.mjs select-traces --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./selection --out selected-suite.json [--retry-report ./previous/selection-report.json]
+  node cli.mjs select-traces --trace trace-suite.json --instrumentation-report report.json --source-root ./game/source --run-dir ./selection --out selected-suite.json [--retry-report ./previous/selection-report.json] [--checkpoint-only]
   node cli.mjs optimize-traces --trace trace-suite.json --selection-report selection-report.json --instrumentation-report report.json --out final-suite.json --report final-selection.json --instrumentation-out final-instrumentation.json
   node cli.mjs verify-triggers --trace trace-suite.json --instrumentation-report report.json --out verification.json
   node cli.mjs repair-traces --trace trace-suite.json --verification verification.json --instrumentation-report report.json --source-root ./game/source --run-dir ./repairs --out repaired-suite.json
@@ -63,7 +68,7 @@ Common options:
   --llm-instrument-report <file>
                           Fourth-stage instrumentation report. Defaults beside the trace suite.
   --conversation-prefix <path>
-                          Prefix of saved scenario/trace/probe-plan artifacts. Defaults to --trace.
+                          Prefix of saved trace/probe-plan artifacts. Defaults to --trace.
   --report <file>         Trigger instrumentation report path.
   --instrumentation-report <file>
                           Existing report produced by the instrument command.
@@ -75,7 +80,9 @@ Common options:
   --verification <file>   Existing report produced by verify-triggers.
   --trace-numbers <list>  One-based trace numbers, comma separated. Verify default: all; repair default: all failed.
   --max-rounds <n>        Maximum repair replay ceiling. Trigger default: 2; Trace default: 8, hard cap: 18.
-  --repair-waves <n>      Repair waves after discovery. select-traces default: 2.
+  --repair-waves <n>      Ordinary repair waves after discovery. Values above 1 are normalized
+                          to one Wave 1; default: 1. A one-shot trigger-condition injection Wave 2
+                          runs afterward for targets that remain uncovered.
   --repair-rounds-per-wave <n>
                           Maximum cumulative replays per target in each repair wave. Default: 3.
   --donor-limit <n>       Maximum verified donor variants shown to the repair planner. Default: 5.
@@ -83,6 +90,8 @@ Common options:
   --run-dir <dir>         Directory for resolution, selection, repair, and audit artifacts.
   --resume                Resume trace generation from saved batch artifacts, or resume a selection/judging run.
   --retry-report <file>   Start a new wave run containing only unresolved, still-uncovered traces from a prior report.
+  --checkpoint-only       With --retry-report, inherit prior coverage and run only direct-injection Wave 2
+                          (legacy option name retained for compatibility).
   --force                 Replace an existing generated or instrumented output root.
   --root <dir>            Runtime root to build/probe; targets/trace default to --source-root.
   --url <url>             Runtime URL to probe instead of serving a local root.
@@ -122,8 +131,18 @@ async function main() {
       }
     });
     const out = await writeJson(requestedOut, output.targetPlan);
+    const rawTargetsOut = await writeJson(
+      `${requestedOut}.raw-targets.json`,
+      output.rawTargetPlan
+    );
+    const pruningOut = await writeJson(
+      `${requestedOut}.pruning.json`,
+      output.targetPruning
+    );
     await writeJson(`${requestedOut}.planning.json`, {
       report: output.targetPlanning,
+      rawTargetPlan: output.rawTargetPlan,
+      targetPruning: output.targetPruning,
       targetPlan: output.targetPlan,
       sourceSummary: output.sourceSummary,
       determinism: { status: "not-run", reason: "source-only target discovery" }
@@ -131,7 +150,12 @@ async function main() {
     await writeJson(`${requestedOut}.source-inventory.json`, output.sourceBehaviorInventory);
     await writeText(`${requestedOut}.raw.txt`, output.rawText);
     for (const warning of output.warnings) console.warn(`[targets] ${warning}`);
-    console.log(`[targets] generated ${output.targets.length} target(s)`);
+    console.log(
+      `[targets] curated ${output.targets.length} target(s) from ` +
+      `${output.rawTargetPlan.targets.length} raw target(s)`
+    );
+    console.log(`[targets] raw target plan: ${rawTargetsOut}`);
+    console.log(`[targets] pruning audit: ${pruningOut}`);
     console.log(`[targets] output: ${out}`);
     return;
   }
@@ -200,6 +224,8 @@ async function main() {
     const out = await writeJson(requestedOut, output.traceSuite);
     await writeJson(`${requestedOut}.target-planning.json`, {
       report: output.targetPlanning,
+      rawTargetPlan: output.rawTargetPlan,
+      targetPruning: output.targetPruning,
       targetPlan: output.targetPlan,
       sourceSummary: output.sourceSummary,
       inputTargets: options.targets || null
@@ -253,6 +279,39 @@ async function main() {
       `[instrument-llm] source: ${output.instrumentation.instrumentedRoot}`
     );
     console.log(`[instrument-llm] report: ${report}`);
+    return;
+  }
+
+  if (command === "replan-probes") {
+    const config = await loadConfig(options.config || DEFAULT_CONFIG);
+    const tracePath = requireOption(options, "trace");
+    const requestedOut = requireOption(options, "out");
+    const output = await replanTraceProbes({
+      profile: config.traceAgent,
+      suite: await readJson(tracePath),
+      sourceRoot: requireOption(options, "sourceRoot"),
+      instrumentationOutputRoot: requireOption(options, "outRoot"),
+      instrumentationForce: Boolean(options.force),
+      autoBuild: !options.noBuild,
+      path: options.path || "/index.html",
+      traceNumbers: parseTraceNumbers(options.traceNumbers),
+      onCall: async (call) => {
+        const artifacts = await writeTraceCallArtifacts(requestedOut, call);
+        console.log(`[replan-probes] ${call.stage} raw response: ${artifacts.raw}`);
+      }
+    });
+    const suitePath = await writeJson(requestedOut, output.traceSuite);
+    const reportPath = await writeJson(
+      options.report || `${requestedOut}.llm-instrumentation.json`,
+      output.instrumentation
+    );
+    for (const warning of output.warnings) {
+      console.warn(`[replan-probes] ${warning}`);
+    }
+    console.log(`[replan-probes] ${JSON.stringify(output.instrumentation.summary)}`);
+    console.log(`[replan-probes] suite: ${suitePath}`);
+    console.log(`[replan-probes] source: ${output.instrumentation.instrumentedRoot}`);
+    console.log(`[replan-probes] report: ${reportPath}`);
     return;
   }
 
@@ -391,6 +450,7 @@ async function main() {
       repairRoundsPerWave: options.repairRoundsPerWave,
       donorLimit: options.donorLimit,
       retryReportPath: options.retryReport,
+      checkpointOnly: Boolean(options.checkpointOnly),
       traceNumbers: parseTraceNumbers(options.traceNumbers),
       resume: Boolean(options.resume)
     });
@@ -541,7 +601,7 @@ async function main() {
           console.log(`[judge-final-suite] ${rank} ${event.trace.name}: resumed`);
         } else if (event.type === "completed") {
           const passed = event.result.targetResults.filter((item) => item.status === "pass").length;
-          console.log(`[judge-final-suite] ${rank} ${event.trace.name}: ${passed}/${event.result.targetResults.length} target(s) passed, visual ${event.result.visualQuality.overallScore}/10`);
+          console.log(`[judge-final-suite] ${rank} ${event.trace.name}: ${passed}/${event.result.targetResults.length} target judgment(s) passed`);
         }
       }
     });

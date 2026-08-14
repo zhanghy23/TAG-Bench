@@ -9,7 +9,9 @@ import { verifyTriggerSuite } from "./trigger-verifier.mjs";
 
 const STRATEGY = "difficulty-first-adaptive-probe-coverage";
 
-export function createAdaptiveSelectionPlan(suite, instrumentation) {
+export function createAdaptiveSelectionPlan(suite, instrumentation, {
+  includeVisualFallback = false
+} = {}) {
   validateAlignedInputs(suite, instrumentation);
   const ranking = rankTraceSuite(suite);
   const probeCatalog = [];
@@ -20,6 +22,7 @@ export function createAdaptiveSelectionPlan(suite, instrumentation) {
     const traceNumber = index + 1;
     const scenario = suite.scenarios?.[index] || null;
     const triggerSpec = suite.triggerSpecs[index];
+    const probePlan = suite.probePlans?.[index] || null;
     const entry = instrumentation.entries[index];
     const targetId =
       scenario?.targetId ||
@@ -32,30 +35,53 @@ export function createAdaptiveSelectionPlan(suite, instrumentation) {
       traceName: trace.name,
       probeId: entry?.probeId || null,
       targetId,
-      scenario
+      scenario,
+      verificationMode: probeDisposition(probePlan, entry)
     };
 
-    if (entry.status !== "instrumented") {
+    const verificationMode = probeDisposition(probePlan, entry);
+    const isVisualFallback = verificationMode === "visual_fallback";
+    if (entry.status !== "instrumented" &&
+        !(includeVisualFallback && isVisualFallback)) {
       excluded.push({
         ...common,
-        status: entry.status || "not_instrumented",
-        reason: entry.reason || "probe was not instrumented"
+        status: probeDisposition(probePlan, entry),
+        reason: entry.reason || probePlan?.reason || "probe was not instrumented",
+        requirementSatisfied:
+          ["skip", "requirement_missing"].includes(probePlan?.status) ? false : null,
+        visualProbe: probePlan?.status === "visual_fallback"
+          ? structuredClone(probePlan.visualProbe)
+          : null,
+        implementationEvidence: Array.isArray(probePlan?.implementationEvidence)
+          ? structuredClone(probePlan.implementationEvidence)
+          : []
       });
       continue;
     }
-    if (!entry.probeId) {
+    const probeId = isVisualFallback
+      ? visualProbeIdFor(targetId)
+      : entry.probeId;
+    if (!probeId) {
       throw new Error(`instrumentation entry ${traceNumber} is missing probeId`);
     }
-    if (probeIds.has(entry.probeId)) {
-      throw new Error(`duplicate instrumented probe id ${JSON.stringify(entry.probeId)}`);
+    if (probeIds.has(probeId)) {
+      throw new Error(`duplicate evaluation id ${JSON.stringify(probeId)}`);
     }
-    if (!triggerSpec?.probeAssertion) {
+    if (!isVisualFallback && !triggerSpec?.probeAssertion) {
       throw new Error(`trace ${traceNumber} does not have a probe assertion`);
     }
-    probeIds.add(entry.probeId);
+    if (isVisualFallback && !probePlan?.visualProbe?.triggerQuestion) {
+      throw new Error(`trace ${traceNumber} visual fallback is missing triggerQuestion`);
+    }
+    probeIds.add(probeId);
     probeCatalog.push({
       ...common,
-      assertion: triggerSpec.probeAssertion
+      probeId,
+      verificationMode,
+      assertion: isVisualFallback ? null : triggerSpec.probeAssertion,
+      visualProbe: isVisualFallback
+        ? structuredClone(probePlan.visualProbe)
+        : null
     });
   }
 
@@ -78,12 +104,27 @@ export function createAdaptiveSelectionPlan(suite, instrumentation) {
     summary: {
       sourceTraces: suite.traces.length,
       instrumentedProbes: probeCatalog.length,
-      excludedTraces: excluded.length
+      excludedTraces: excluded.length,
+      visualFallbackTraces:
+        probeCatalog.filter(
+          (item) => item.verificationMode === "visual_fallback"
+        ).length +
+        excluded.filter((item) => item.status === "visual_fallback").length,
+      unmetRequirementTraces: excluded.filter(
+        (item) => ["skip", "requirement_missing"].includes(item.status)
+      ).length
     },
     eligibleRanking,
     probeCatalog,
     excluded
   };
+}
+
+function visualProbeIdFor(targetId) {
+  if (typeof targetId !== "string" || !targetId) {
+    throw new Error("visual fallback requires a targetId");
+  }
+  return `visual:${targetId}`;
 }
 
 export async function runAdaptiveTraceSelection({
@@ -661,8 +702,12 @@ function updateReportViews({
       targetId: item.targetId,
       originalTraceNumber: item.originalTraceNumber,
       originalTraceName: item.traceName,
-      status: "excluded",
+      status: item.status,
       reason: item.reason,
+      verificationMode: item.verificationMode,
+      requirementSatisfied: item.requirementSatisfied,
+      visualProbe: item.visualProbe,
+      implementationEvidence: item.implementationEvidence,
       selectedByOriginalTraceNumber: null,
       selectedByTraceName: null,
       scenario: item.scenario
@@ -695,6 +740,12 @@ function progressSummary({
     sourceTraces: plan.summary.sourceTraces,
     eligibleTraces: plan.probeCatalog.length,
     excludedTraces: plan.excluded.length,
+    visualFallbackTraces: plan.excluded.filter(
+      (item) => item.status === "visual_fallback"
+    ).length,
+    unmetRequirementTraces: plan.excluded.filter(
+      (item) => item.status === "skip"
+    ).length,
     processedCandidates: reportIterations.length,
     replayedCandidates: reportIterations.filter((item) => item.replayed).length,
     replayExecutions: reportIterations.reduce(
@@ -900,6 +951,23 @@ function exists(path) {
 
 function unique(values) {
   return [...new Set(values)];
+}
+
+function probeDisposition(plan, entry) {
+  if (plan?.status === "visual_fallback") return "visual_fallback";
+  if (plan?.status === "skip") return "skip";
+  if (["single_probe", "source_probe", "source_grounded"]
+    .includes(plan?.status)) {
+    return entry?.status === "instrumented"
+      ? entry?.verificationMode ||
+        (["source_probe", "source_grounded"].includes(plan.status)
+          ? "single_probe"
+          : plan.status)
+      : "not_instrumented";
+  }
+  if (plan?.status === "requirement_missing") return "requirement_missing";
+  if (plan?.status === "composite_required") return "composite_required";
+  return entry?.status || plan?.status || "not_instrumented";
 }
 
 function safeName(value) {

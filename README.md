@@ -11,11 +11,32 @@ each WebM + rubric -> VLM Judge API -> one result per trace
 
 ![Source-derived browser game benchmark pipeline](docs/figures/source-derived-browser-game-benchmark.png)
 
-Target planning extends the v4-compatible target object to
-`{"name":"...","description":"...","targets":["..."]}`. Starting only from a
-mature game's source, it runs a high-recall source scanner and nine focused
-LLM rounds, then semantically consolidates every supported behavior. The same
-final consolidation call also writes one cohesive overall game description.
+Target planning writes a Target Plan v2 object:
+
+```json
+{
+  "version": 2,
+  "name": "...",
+  "description": "...",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "one independently replayable trigger opportunity",
+      "expectedOutcome": "the direct result judged later"
+    }
+  ]
+}
+```
+
+Starting only from a mature game's source, it runs a high-recall source
+scanner and nine focused LLM rounds, then semantically consolidates every
+supported behavior. A genre-independent minimum-sufficient refinement pass
+must explicitly retain or propose deletion for every raw target. It removes
+peripheral workflows and redundant variants, can simplify optional detail out
+of an otherwise core expected outcome, merges only exact-same-condition
+outcomes, and forces every raw target to be classified as atomic or split into
+distinct replay conditions. The final consolidation call also writes one
+cohesive overall game description.
 Together, `description` and `targets` form the trusted requirements document
 for a downstream game-generation model; this stage does not validate the
 mature reference game against those requirements.
@@ -87,9 +108,9 @@ node cli.mjs targets \
 ```
 
 This command reads the mature source without building or running the game. It
-performs the source scan, nine category calls, and one final consolidation
-call. It writes `name`, the
-overall game `description`, and all detailed `targets` to the requested output.
+performs the source scan, nine category calls, one final consolidation call,
+and the two-round pruning/atomicity audit. It writes `version`, `name`, the
+overall game `description`, and all structured detailed `targets` to the requested output.
 It does not generate replay traces, trigger specifications, instrumentation,
 or videos.
 
@@ -122,16 +143,19 @@ node cli.mjs trace \
   --out runs/v5/catculus/trace-suite.json
 ```
 
-Passing `--targets` reads an existing v4-compatible target plan and skips
+Passing `--targets` reads a Target Plan v2 and skips
 requirement extraction, the nine-category source scan, and target
-consolidation. Targets are processed sequentially in batches of five. Each
+consolidation/refinement. Legacy string-only target plans remain readable for
+existing runs, but newly generated plans always use `condition` and
+`expectedOutcome`. Targets are processed sequentially in batches of five. Each
 batch makes three calls with one retained user/assistant history:
 
 1. Decompose every target into activation, trigger state, and VLM-judged
    expected outcome.
 2. Generate one independent trace that only enters the trigger state.
-3. Generate one source-grounded version 4 probe plan that chooses a closed
-   `probeTemplate` and one exact anchor without asserting the expected outcome.
+3. Classify each requirement as a source probe, visual fallback, or unmet
+   implementation. A source probe chooses a closed `probeTemplate` and one
+   exact anchor without asserting the expected outcome.
 
 The harness deterministically expands `probeTemplate` into `spanKind`,
 `capture.mode`, and `assertion.type`. The default templates only record
@@ -389,9 +413,10 @@ node cli.mjs judge \
   --out runs/demo/judge.json
 ```
 
-After `optimize-traces` and a suite replay, evaluate every target assigned to
-each final selected video with a multimodal judge and compute a duration-weighted
-visual-quality score:
+After `optimize-traces` and a suite replay, evaluate every target whose probe was
+reached by each final selected video with a multimodal judge. A target may be
+judged in multiple videos, and it passes when at least one video demonstrates
+its expected outcome:
 
 ```bash
 node cli.mjs replay \
@@ -426,11 +451,12 @@ because the selected video judge must accept MP4. It preserves an optional audio
 stream and records audio codec metadata in each judge input. A passed source
 probe authoritatively establishes trigger-state entry but does not make the
 expected outcome pass; the judge evaluates only the subsequent visible or
-audible result. Every evaluated target receives a binary VLM pass/fail decision.
-The same call scores motion fluidity, aesthetics, readability, thematic
-coherence, interaction feedback, and composition/polish on a 0-10 scale. The
-final report includes pass/fail counts relative to all source targets and uses
-actual MP4 duration to calculate the overall and per-dimension weighted means.
+audible result. Every target/video pair receives a binary VLM pass/fail
+decision, and target-level aggregation uses logical OR across videos. The final
+score is `passed / all requirements * 100`. A separate dynamic addition uses
+the deduplicated union of `composite_required` targets and Wave 2
+`replay_trace_issue` targets that did not already pass. Both values are reported
+to two decimals as `base (+dynamic)`; no visual-quality score is computed.
 Per-video inputs, raw responses, normalized results, and converted MP4s are kept
 under `--run-dir`; `--resume` reuses already validated per-video results.
 To avoid router timeouts from large structured responses, one video is evaluated

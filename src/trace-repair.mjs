@@ -7,14 +7,18 @@ import { prepareGameRoot } from "./game-preparer.mjs";
 import { replayTrace } from "./replay-stage.mjs";
 import { validateTrace } from "./replayer.mjs";
 import {
+  MAX_TRACE_DURATION_MS,
+  normalizeTraceObservation,
+  TRIGGER_OBSERVATION_MARKER_LABEL
+} from "./trace-observation.mjs";
+import {
   collectSourceSnapshot,
   formatSourceSnapshot
 } from "./source-context.mjs";
-import { verifyTriggerSuite } from "./trigger-verifier.mjs";
+import { verifyTraceTarget } from "./visual-trigger-verifier.mjs";
 
 const DEFAULT_MAX_ROUNDS = 8;
 const MAX_REPAIR_ROUNDS = 18;
-const MAX_TRACE_DURATION_MS = 60000;
 const MAX_RESPONSE_ATTEMPTS = 3;
 const ALLOWED_REPAIR_EVENT_TYPES = new Set([
   "wait",
@@ -46,63 +50,28 @@ const ALLOWED_MILESTONE_STATUSES = new Set([
 const ALLOWED_OUTCOMES = new Set(["complete", "repair", "blocked"]);
 const ALLOWED_REUSE_MODES = new Set(["current", "donor_prefix", "donor_full"]);
 const ALLOWED_BOOTSTRAP_MODES = new Set(["none", "append"]);
-const ALLOWED_STATE_BOOTSTRAP_MODES = new Set(["none", "predecessor_checkpoint"]);
-const STATE_BOOTSTRAP_AUDIT_PREFIX = "__state_bootstrap__:";
+const ALLOWED_STATE_BOOTSTRAP_MODES = new Set([
+  "none",
+  "trigger_condition",
+  "ineligible"
+]);
+const ALLOWED_TRIGGER_INJECTION_FAILURE_CLASSIFICATIONS = new Set([
+  "code_issue",
+  "replay_trace_issue"
+]);
+const STATE_BOOTSTRAP_AUDIT_PREFIX = "__trigger_condition__:";
+const STATE_BOOTSTRAP_HEALTH_PREFIX = "__trigger_condition_health__:";
 const MAX_STATE_BOOTSTRAP_ANCHOR_BYTES = 6000;
 const MAX_STATE_BOOTSTRAP_WRITES = 32;
-const MAX_STATE_BOOTSTRAP_SEED_ATTEMPTS = 64;
+const MAX_STATE_BOOTSTRAP_CALLS = 12;
+const MAX_STATE_BOOTSTRAP_JSON_BYTES = 12000;
+const MIN_TRIGGER_OBSERVATION_MS = 1000;
+const MAX_TRIGGER_OBSERVATION_MS = 30000;
+const TRIGGER_RUNTIME_HEARTBEAT_FRAMES = 12;
 const ALLOWED_STATE_CHECK_OPERATORS = new Set(["===", ">", ">=", "<", "<="]);
-const SAFE_LIFECYCLE_METHODS = new Set([
-  "begin",
-  "beginGame",
-  "beginRun",
-  "newGame",
-  "play",
-  "reset",
-  "resetGame",
-  "start",
-  "startGame",
-  "startRun"
-]);
-const PROTECTED_STATE_PATH_SEGMENTS = new Set([
-  "age",
-  "bullet",
-  "bullets",
-  "child",
-  "color",
-  "cooldown",
-  "damage",
-  "direction",
-  "enemies",
-  "enemy",
-  "entities",
-  "entity",
-  "height",
-  "health",
-  "hp",
-  "kind",
-  "life",
-  "maxhp",
-  "pickup",
-  "pickups",
-  "projectile",
-  "projectiles",
-  "r",
-  "radius",
-  "scale",
-  "size",
-  "spawncd",
-  "spawns",
-  "speed",
-  "split",
-  "target",
-  "type",
-  "velocity",
-  "vx",
-  "vy",
-  "width",
-  "x",
-  "y"
+const ALLOWED_TRIGGER_ANCHOR_MODES = new Set([
+  "wrap_expression",
+  "after_statement"
 ]);
 
 export async function repairFailedTraces({
@@ -120,11 +89,15 @@ export async function repairFailedTraces({
   traceNumbers,
   donorVariants = [],
   initialStateEvidence = null,
+  stateBootstrapPolicy = "allow",
   createCompletion = createChatCompletion,
   executeRound,
   prepareStateBootstrap = prepareStateBootstrapRuntime
 }) {
   assertRepairInputs({ suite, verification, instrumentation });
+  if (!["allow", "forbid", "require"].includes(stateBootstrapPolicy)) {
+    throw new Error("stateBootstrapPolicy must be allow, forbid, or require");
+  }
   const roundsLimit = boundedInteger(
     maxRounds,
     1,
@@ -166,6 +139,8 @@ export async function repairFailedTraces({
     preparedRuntimeRoot = prepared.runtimeRoot;
     roundExecutor = (options) => executeRepairRound({
       ...options,
+      profile,
+      verifyTarget: verifyTraceTarget,
       runtimeRoot: options.runtimeRoot || preparedRuntimeRoot,
       path,
       port
@@ -203,6 +178,7 @@ export async function repairFailedTraces({
         item,
         outputDir: root,
         maxRounds: roundsLimit,
+        stateBootstrapPolicy,
         donorVariants,
         initialStateEvidence,
         instrumentedSourceRoot,
@@ -251,6 +227,7 @@ async function repairOneTrace({
   item,
   outputDir,
   maxRounds,
+  stateBootstrapPolicy,
   donorVariants,
   initialStateEvidence,
   instrumentedSourceRoot,
@@ -274,7 +251,8 @@ async function repairOneTrace({
     maxRounds,
     formattedSource,
     donorVariants: compatibleDonors,
-    initialStateEvidence: priorEvidence
+    initialStateEvidence: priorEvidence,
+    stateBootstrapPolicy
   });
   const planCall = await requestValidatedJson({
     profile,
@@ -287,7 +265,10 @@ async function repairOneTrace({
       item.trace,
       maxRounds,
       compatibleDonors,
-      Boolean(priorEvidence)
+      Boolean(priorEvidence),
+      stateBootstrapPolicy,
+      item.triggerSpec,
+      item.instrumentation.entry
     ),
     directory: traceRoot,
     stem: "plan",
@@ -298,10 +279,50 @@ async function repairOneTrace({
   const planResponse = planCall.response;
   const planOutput = planCall.output;
   const plan = planCall.validated;
+  const auditMessages = [
+    ...planInputMessages,
+    { role: "assistant", content: planResponse.text }
+  ];
+  if (plan.stateBootstrap.mode === "ineligible") {
+    const classified = await classifyTriggerInjectionFailure({
+      profile,
+      skill,
+      createCompletion,
+      traceRoot,
+      sourceSnapshot,
+      formattedSource,
+      item,
+      plan,
+      execution: null
+    });
+    auditMessages.push(...classified.auditMessages);
+    await writeJson(
+      join(traceRoot, "conversation.json"),
+      sanitizeMessages(auditMessages)
+    );
+    await writeJson(join(traceRoot, "final-trace.json"), plan.initialTrace);
+    return {
+      traceNumber: item.traceNumber,
+      traceName: item.trace.name,
+      status: "trigger_injection_ineligible",
+      resolution: plan.stateBootstrap.reason,
+      plan: planOutput,
+      reuseDecision: plan.reuseDecision,
+      donorVariantId: plan.reuseDecision.donorVariantId,
+      plannedMaxRounds: 0,
+      seedAttemptsUsed: 0,
+      stateBootstrap: plan.stateBootstrap,
+      stateBootstrapRuntime: null,
+      triggerInjectionExecution: null,
+      failureClassification: classified.result,
+      rounds: [],
+      trace: plan.initialTrace
+    };
+  }
   let stateBootstrapRuntime = null;
-  if (plan.stateBootstrap.mode === "predecessor_checkpoint") {
+  if (plan.stateBootstrap.mode === "trigger_condition") {
     console.log(
-      `[repair-traces] ${item.trace.name} preparing state bootstrap ` +
+      `[repair-traces] ${item.trace.name} preparing trigger-condition injection ` +
       `${JSON.stringify(plan.stateBootstrap.fixtureId)}`
     );
     stateBootstrapRuntime = await prepareStateBootstrap({
@@ -320,28 +341,85 @@ async function repairOneTrace({
   const maxSeedAttempts = plan.seedPolicy.mode === "switch_if_exhausted"
     ? plan.seedPolicy.maxAttempts
     : 1;
-  const auditMessages = [
-    ...planInputMessages,
-    { role: "assistant", content: planResponse.text }
-  ];
-
   let currentTrace = structuredClone(plan.initialTrace);
-  let predecessorSeedSearch = null;
-  if (plan.stateBootstrap.mode === "predecessor_checkpoint" &&
-      plan.stateBootstrap.seedSearch.maxAttempts > 1) {
-    predecessorSeedSearch = await searchPredecessorSeed({
+  if (plan.stateBootstrap.mode === "trigger_condition") {
+    const roundDir = join(traceRoot, "trigger-injection-execution");
+    const execution = await executeRound({
       suite,
       trace: currentTrace,
       traceNumber: item.traceNumber,
       triggerSpec: item.triggerSpec,
       instrumentation: item.instrumentation,
-      outputDir: join(traceRoot, "predecessor-seed-search"),
+      milestones: [],
+      outputDir: roundDir,
+      roundNumber: 1,
       runtimeRoot: stateBootstrapRuntime.runtimeRoot,
-      stateBootstrap: plan.stateBootstrap,
-      maxAttempts: plan.stateBootstrap.seedSearch.maxAttempts,
-      executeRound
+      stateBootstrap: plan.stateBootstrap
     });
-    currentTrace = predecessorSeedSearch.trace;
+    const targetPassed = execution.finalProbe?.status === "passed";
+    const healthPassed =
+      execution.finalProbe?.stateBootstrap?.status === "healthy";
+    const runtimeHealthy =
+      (execution.finalProbe?.runtimeErrors || []).length === 0;
+    const status = targetPassed && healthPassed && runtimeHealthy
+      ? "completed"
+      : "exhausted";
+    const resolution = status === "completed"
+      ? "the injected trigger condition, target probe, and post-injection runtime health audit passed"
+      : execution.finalProbe?.reason ||
+        execution.finalProbe?.stateBootstrap?.reason ||
+        "trigger-condition injection did not pass every acceptance gate";
+    const rounds = [{
+      roundNumber: 1,
+      tracePath: execution.tracePath || null,
+      videoPath: execution.videoPath || null,
+      imagePaths: execution.imagePaths || [],
+      finalProbe: execution.finalProbe,
+      review: null,
+      seedAttempt: 1,
+      randomSeed: traceSeed(currentTrace),
+      callArtifacts: null
+    }];
+    const classified = status === "completed"
+      ? null
+      : await classifyTriggerInjectionFailure({
+          profile,
+          skill,
+          createCompletion,
+          traceRoot,
+          sourceSnapshot,
+          formattedSource,
+          item,
+          plan,
+          execution
+        });
+    if (classified) auditMessages.push(...classified.auditMessages);
+    await writeJson(
+      join(traceRoot, "conversation.json"),
+      sanitizeMessages(auditMessages)
+    );
+    await writeJson(join(traceRoot, "final-trace.json"), currentTrace);
+    return {
+      traceNumber: item.traceNumber,
+      traceName: item.trace.name,
+      status,
+      resolution,
+      plan: planOutput,
+      reuseDecision: plan.reuseDecision,
+      donorVariantId: null,
+      plannedMaxRounds: 1,
+      seedAttemptsUsed: 1,
+      stateBootstrap: plan.stateBootstrap,
+      stateBootstrapRuntime,
+      triggerInjectionExecution: {
+        targetPassed,
+        healthPassed,
+        runtimeHealthy
+      },
+      failureClassification: classified?.result || null,
+      rounds,
+      trace: currentTrace
+    };
   }
   const invariantTrace = structuredClone(currentTrace);
   const baseSeed = traceSeed(currentTrace, suite);
@@ -448,7 +526,7 @@ async function repairOneTrace({
 
     if (allMilestonesPassed && finalProbePassed) {
       status = "completed";
-      resolution = "all visual milestones and the final trigger probe passed";
+      resolution = "all visual milestones and the final target verifier passed";
       break;
     }
     if (review.outcome === "blocked") {
@@ -502,80 +580,14 @@ async function repairOneTrace({
     seedAttemptsUsed: seedAttempt,
     stateBootstrap: plan.stateBootstrap,
     stateBootstrapRuntime,
-    predecessorSeedSearch: predecessorSeedSearch?.report || null,
+    triggerInjectionExecution: null,
     rounds,
     trace: currentTrace
   };
 }
 
-async function searchPredecessorSeed({
-  suite,
-  trace,
-  traceNumber,
-  triggerSpec,
-  instrumentation,
-  outputDir,
-  runtimeRoot,
-  stateBootstrap,
-  maxAttempts,
-  executeRound
-}) {
-  const baseSeed = traceSeed(trace, suite);
-  const attempts = [];
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const randomSeed = attempt === 1
-      ? baseSeed
-      : `${String(baseSeed ?? trace.name)}:predecessor-seed-${attempt}`;
-    const candidate = normalizeRepairedTrace(trace, trace, { randomSeed });
-    console.log(
-      `[repair-traces] ${trace.name} predecessor seed ${attempt}/${maxAttempts} ` +
-      `${JSON.stringify(randomSeed)}`
-    );
-    const execution = await executeRound({
-      suite,
-      trace: candidate,
-      traceNumber,
-      triggerSpec,
-      instrumentation,
-      milestones: [],
-      outputDir: join(outputDir, `attempt-${String(attempt).padStart(2, "0")}`),
-      roundNumber: 0,
-      runtimeRoot,
-      stateBootstrap
-    });
-    const passed = execution.finalProbe?.status === "passed";
-    attempts.push({
-      attempt,
-      randomSeed,
-      passed,
-      reason: execution.finalProbe?.reason || null,
-      tracePath: execution.tracePath || null,
-      videoPath: execution.videoPath || null
-    });
-    if (passed) {
-      const report = {
-        version: 1,
-        status: "completed",
-        selectedSeed: randomSeed,
-        attempts
-      };
-      await writeJson(join(outputDir, "seed-search.json"), report);
-      return { trace: candidate, report };
-    }
-  }
-  const report = {
-    version: 1,
-    status: "exhausted",
-    selectedSeed: null,
-    attempts
-  };
-  await writeJson(join(outputDir, "seed-search.json"), report);
-  throw new Error(
-    `predecessor checkpoint did not naturally reach the target probe in ${maxAttempts} seed(s)`
-  );
-}
-
 async function executeRepairRound({
+  profile,
   suite,
   trace,
   traceNumber,
@@ -586,7 +598,8 @@ async function executeRepairRound({
   runtimeRoot,
   path,
   port,
-  stateBootstrap
+  stateBootstrap,
+  verifyTarget = verifyTraceTarget
 }) {
   const runTrace = suite.determinism && !trace.determinism
     ? { ...trace, determinism: suite.determinism }
@@ -626,9 +639,11 @@ async function executeRepairRound({
       index === traceNumber - 1 ? structuredClone(trace) : structuredClone(item)
     )
   };
-  const verification = await verifyTriggerSuite({
+  const verification = await verifyTarget({
+    profile,
     suite: verificationSuite,
     instrumentation: instrumentation.report,
+    traceNumber,
     root: runtimeRoot,
     path,
     port: 0,
@@ -637,22 +652,33 @@ async function executeRepairRound({
     traceNumbers: [traceNumber]
   });
   const finalProbe = verification.results[0];
-  if (stateBootstrap?.mode === "predecessor_checkpoint") {
-    const record = finalProbe?.probeRecords?.[stateBootstrap.auditProbeId];
-    const readyObservation = record?.observations?.find(
+  if (stateBootstrap?.mode === "trigger_condition") {
+    const conditionRecord = finalProbe?.probeRecords?.[stateBootstrap.auditProbeId];
+    const healthRecord = finalProbe?.probeRecords?.[stateBootstrap.healthProbeId];
+    const conditionObservation = conditionRecord?.observations?.find(
       (observation) => observation?.value === true
     );
+    const healthObservation = healthRecord?.observations?.find(
+      (observation) => observation?.value === true
+    );
+    const runtimeErrors = finalProbe?.runtimeErrors || [];
     finalProbe.stateBootstrap = {
       fixtureId: stateBootstrap.fixtureId,
       auditProbeId: stateBootstrap.auditProbeId,
-      status: readyObservation ? "ready" : "invalid",
-      reason: readyObservation
-        ? "the injected prerequisite state satisfied readyExpression"
-        : "the state bootstrap audit probe did not observe readyExpression === true"
+      healthProbeId: stateBootstrap.healthProbeId,
+      status: conditionObservation && healthObservation && runtimeErrors.length === 0
+        ? "healthy"
+        : "invalid",
+      conditionObserved: Boolean(conditionObservation),
+      heartbeatObserved: Boolean(healthObservation),
+      runtimeErrorCount: runtimeErrors.length,
+      reason: conditionObservation && healthObservation && runtimeErrors.length === 0
+        ? "the trigger condition was installed once and the page remained healthy for the post-injection heartbeat"
+        : "the condition audit, post-injection heartbeat, or zero-runtime-error gate failed"
     };
-    if (!readyObservation) {
+    if (!conditionObservation || !healthObservation || runtimeErrors.length > 0) {
       throw new Error(
-        `state bootstrap ${JSON.stringify(stateBootstrap.fixtureId)} failed its readiness audit`
+        `trigger-condition injection ${JSON.stringify(stateBootstrap.fixtureId)} failed its runtime health audit`
       );
     }
   }
@@ -660,7 +686,11 @@ async function executeRepairRound({
   return {
     tracePath,
     videoPath,
-    imagePaths: [...imagePaths, finalImagePath],
+    imagePaths: [
+      ...imagePaths,
+      finalImagePath,
+      ...(finalProbe?.triggerScreenshotPaths || [])
+    ],
     finalProbe
   };
 }
@@ -705,23 +735,12 @@ async function prepareStateBootstrapRuntime({
       `found ${occurrences}`
     );
   }
-  const generatedSetup = renderPredecessorSetup(stateBootstrap);
+  const generatedSetup = renderTriggerConditionSetup(stateBootstrap);
   if (probeId && generatedSetup.includes(probeId)) {
     throw new Error("state bootstrap setup must not invoke or mention the target probe");
   }
   const originalProbeCount = (original.match(/TRACE_PROBE_BEGIN/g) || []).length;
-  const auditStatement = [
-    "",
-    `/* STATE_BOOTSTRAP_AUDIT ${stateBootstrap.fixtureId} */`,
-    "Reflect.get(globalThis, \"__HTML_GAME_EVAL_TRIGGER_PROBE__\")?.(",
-    "  \"state\",",
-    `  ${JSON.stringify(stateBootstrap.auditProbeId)},`,
-    `  (${stateBootstrap.readyExpression}),`,
-    "  \"value\"",
-    ");"
-  ].join("\n");
-  const replacement = `${generatedSetup}${auditStatement}`;
-  const updated = original.replace(stateBootstrap.exactSource, replacement);
+  const updated = original.replace(stateBootstrap.exactSource, generatedSetup);
   const updatedProbeCount = (updated.match(/TRACE_PROBE_BEGIN/g) || []).length;
   if (updatedProbeCount !== originalProbeCount) {
     throw new Error("state bootstrap replacement changed existing trigger probe markers");
@@ -737,22 +756,29 @@ async function prepareStateBootstrapRuntime({
     sourceRoot,
     bootstrapSourceRoot: bootstrapRoot,
     sourceFile: stateBootstrap.sourceFile,
+    anchorMode: stateBootstrap.anchorMode,
     exactSource: stateBootstrap.exactSource,
-    constructorExpression: stateBootstrap.constructorExpression,
-    lifecycleMethod: stateBootstrap.lifecycleMethod,
+    instanceExpression: stateBootstrap.instanceExpression,
+    callsBefore: stateBootstrap.callsBefore,
     writes: stateBootstrap.writes,
+    callsAfter: stateBootstrap.callsAfter,
     checks: stateBootstrap.checks,
     generatedSetup,
-    readyExpression: stateBootstrap.readyExpression,
-    seedSearch: stateBootstrap.seedSearch,
+    auditExpression: stateBootstrap.auditExpression,
     auditProbeId: stateBootstrap.auditProbeId,
+    healthProbeId: stateBootstrap.healthProbeId,
+    observationMs: stateBootstrap.observationMs,
+    triggerDelayMs: stateBootstrap.triggerDelayMs,
     forbiddenChanges: stateBootstrap.forbiddenChanges
   };
   await writeJson(join(outputDir, "state-bootstrap.json"), artifact);
   const prepared = await prepareGameRoot({
     root: bootstrapRoot,
     path,
-    autoBuild
+    // The isolated trigger-fixture source has just been modified and its old dist
+    // directory is intentionally excluded from the copy. It must be rebuilt
+    // even when the ordinary repair runtime was supplied with --no-build.
+    autoBuild: true
   });
   return {
     fixtureId: stateBootstrap.fixtureId,
@@ -760,19 +786,65 @@ async function prepareStateBootstrapRuntime({
     runtimeRoot: prepared.runtimeRoot,
     sourceFile: sourcePath,
     auditProbeId: stateBootstrap.auditProbeId,
+    healthProbeId: stateBootstrap.healthProbeId,
     artifactPath: join(outputDir, "state-bootstrap.json")
   };
 }
 
-function renderPredecessorSetup(stateBootstrap) {
+function renderTriggerConditionSetup(stateBootstrap) {
   const instance = "__benchmarkGame";
-  return [
-    `const ${instance} = ${stateBootstrap.constructorExpression};`,
-    `${instance}.${stateBootstrap.lifecycleMethod}();`,
+  const renderCall = (call) =>
+    `  ${instance}.${call.path}(${call.args.map((value) => JSON.stringify(value)).join(", ")});`;
+  const fixtureBody = [
+    `((${instance}) => {`,
+    "  const __benchmarkProbeRuntime = Reflect.get(",
+    "    globalThis, \"__HTML_GAME_EVAL_TRIGGER_PROBE__\"",
+    "  );",
+    "  __benchmarkProbeRuntime?.reset?.();",
+    "  const __benchmarkOriginalRaf = globalThis.requestAnimationFrame;",
+    "  let __benchmarkGameFrameRequests = 0;",
+    "  globalThis.requestAnimationFrame = (callback) => {",
+    "    __benchmarkGameFrameRequests += 1;",
+    "    return __benchmarkOriginalRaf.call(globalThis, callback);",
+    "  };",
+    ...stateBootstrap.callsBefore.map(renderCall),
     ...stateBootstrap.writes.map(
-      (write) => `${instance}.${write.path} = ${JSON.stringify(write.value)};`
-    )
+      (write) => `  ${instance}.${write.path} = ${JSON.stringify(write.value)};`
+    ),
+    ...stateBootstrap.callsAfter.map(renderCall),
+    `  /* STATE_BOOTSTRAP_AUDIT ${stateBootstrap.fixtureId} */`,
+    "  __benchmarkProbeRuntime?.(",
+    "    \"state\",",
+    `    ${JSON.stringify(stateBootstrap.auditProbeId)},`,
+    `    (${stateBootstrap.auditExpression}),`,
+    "    \"value\"",
+    "  );",
+    `  let __benchmarkHealthFrames = 0;`,
+    "  const __benchmarkHealthTick = () => {",
+    "    __benchmarkHealthFrames += 1;",
+    `    if (__benchmarkHealthFrames >= ${TRIGGER_RUNTIME_HEARTBEAT_FRAMES}) {`,
+    "      globalThis.requestAnimationFrame = __benchmarkOriginalRaf;",
+    "      __benchmarkProbeRuntime?.(",
+    "        \"state\",",
+    `        ${JSON.stringify(stateBootstrap.healthProbeId)},`,
+    "        __benchmarkGameFrameRequests > 0,",
+    "        \"value\"",
+    "      );",
+    "    } else {",
+    "      __benchmarkOriginalRaf.call(globalThis, __benchmarkHealthTick);",
+    "    }",
+    "  };",
+    "  __benchmarkOriginalRaf.call(globalThis, __benchmarkHealthTick);",
+    `  return ${instance};`,
+    `})`
   ].join("\n");
+  if (stateBootstrap.anchorMode === "after_statement") {
+    return [
+      stateBootstrap.exactSource,
+      `${fixtureBody}(${stateBootstrap.instanceExpression});`
+    ].join("\n");
+  }
+  return `${fixtureBody}(${stateBootstrap.instanceExpression})`;
 }
 
 function planningPrompt({
@@ -783,7 +855,8 @@ function planningPrompt({
   maxRounds,
   formattedSource,
   donorVariants,
-  initialStateEvidence
+  initialStateEvidence,
+  stateBootstrapPolicy
 }) {
   return [
     "STAGE: PLAN",
@@ -813,13 +886,35 @@ function planningPrompt({
       : "No prior replay images are available for a bootstrap action; use bootstrap.mode none.",
     "Classify whether the failure is deterministic, runtime-state, random-dependent, " +
       "coordinate/timing, or a likely probe problem.",
-    "For a runtime_state_progress failure whose legal prerequisite requires impractically long " +
-      "play, stateBootstrap may declare a predecessor_checkpoint. It may call one ordinary game " +
-      "lifecycle entry method and write only upstream progression fields. It must leave target " +
-      "entities, types, positions, velocity, size, health, cooldowns, target timers, rendering, " +
-      "and behavior code untouched. Never create the target entity or call a target factory. " +
-      "The unchanged game must cross at least one natural transition after the checkpoint before " +
-      "the target probe passes. Use seedSearch when the original spawn/type choice is random.",
+    stateBootstrapPolicy === "forbid"
+      ? "This is ordinary Wave 1 repair. stateBootstrap.mode trigger_condition is forbidden; " +
+        "use normal replay actions and return stateBootstrap.mode none."
+      : stateBootstrapPolicy === "require"
+        ? "This is direct trigger-condition Wave 2. Return stateBootstrap.mode trigger_condition " +
+          "with a one-shot, source-grounded fixture that places the running game in the exact " +
+          "activation condition. If no safe condition-only fixture exists, return " +
+          "stateBootstrap.mode ineligible with a concrete reason. Do not repeat page-load play."
+        : "A direct trigger-condition fixture is available only under the constraints below.",
+    "A trigger_condition fixture may call existing game setup/transition methods and write fields " +
+      "that are part of the activation condition, including entity collections or positions when " +
+      "the trigger itself requires them. It executes exactly once in an isolated instrumented-source " +
+      "copy. It must not edit method bodies, rules, limits, render/update/collision logic, scoring, " +
+      "or expected-outcome state; invoke probes; fabricate a passing probe result; freeze the game; " +
+      "or keep overriding state on later frames. Prefer existing source methods over raw writes. " +
+      "Return checks proving the injected condition, forbiddenChanges documenting every outcome " +
+      "that remains untouched, and observationMs long enough for the unchanged game to show the " +
+      "downstream effect. The harness resets probes before injection, rebuilds, requires the target " +
+      "probe, requires the unchanged game to schedule its own animation frame after injection, " +
+      "and rejects runtime errors. The harness health timer does not count as a game frame.",
+    "Use anchorMode wrap_expression for a unique constructor/factory expression returning the " +
+      "game instance. Use after_statement when a unique initialization statement leaves an " +
+      "in-scope side-effect-free game reference. The harness preserves that statement verbatim.",
+    "Do not call the target probe anchor method directly. Inject its state prerequisites and let " +
+      "the unchanged update/input path reach the existing probe.",
+    stateBootstrapPolicy === "require"
+      ? "Plan from trigger-only evidence. Do not use expected effects, visual outcomes, or judge " +
+        "criteria to construct the condition. There is no visual-fallback repair in this wave."
+      : "",
     "Use stateBootstrap.mode none for ordinary interaction, timing, random, and probe failures.",
     "Plan the shortest reliable path from page load to the unchanged final trigger.",
     "Return only the PLAN JSON object defined by the skill.",
@@ -828,10 +923,22 @@ function planningPrompt({
     JSON.stringify(trace, null, 2),
     "",
     "FINAL TRIGGER SPECIFICATION:",
-    JSON.stringify(triggerSpec, null, 2),
+    JSON.stringify(
+      stateBootstrapPolicy === "require"
+        ? triggerInjectionTriggerSpec(triggerSpec)
+        : triggerSpec,
+      null,
+      2
+    ),
     "",
     "INSTRUMENTATION ENTRY:",
-    JSON.stringify(instrumentation, null, 2),
+    JSON.stringify(
+      stateBootstrapPolicy === "require"
+        ? triggerInjectionInstrumentation(instrumentation)
+        : instrumentation,
+      null,
+      2
+    ),
     "",
     "FAILED VERIFICATION RESULT:",
     JSON.stringify(verification, null, 2),
@@ -844,6 +951,214 @@ function planningPrompt({
     "",
     formattedSource
   ].join("\n");
+}
+
+function triggerInjectionTriggerSpec(triggerSpec) {
+  if (!triggerSpec || typeof triggerSpec !== "object") return triggerSpec ?? null;
+  return {
+    traceName: triggerSpec.traceName || null,
+    purpose: triggerSpec.purpose || null,
+    status: triggerSpec.status || null,
+    targetId: triggerSpec.targetId || null,
+    triggerBoundary: triggerSpec.triggerBoundary
+      ? structuredClone(triggerSpec.triggerBoundary)
+      : null,
+    anchor: triggerSpec.anchor ? structuredClone(triggerSpec.anchor) : null,
+    probeAssertion: triggerSpec.probeAssertion
+      ? structuredClone(triggerSpec.probeAssertion)
+      : null,
+    sourceEvidence: structuredClone(triggerSpec.sourceEvidence || []),
+    implementationEvidence: structuredClone(triggerSpec.implementationEvidence || []),
+    capture: triggerSpec.capture ? structuredClone(triggerSpec.capture) : null
+  };
+}
+
+function triggerInjectionInstrumentation(instrumentation) {
+  if (!instrumentation || typeof instrumentation !== "object") {
+    return instrumentation ?? null;
+  }
+  return {
+    targetId: instrumentation.targetId || null,
+    traceName: instrumentation.traceName || null,
+    purpose: instrumentation.purpose || null,
+    probeId: instrumentation.probeId || null,
+    status: instrumentation.status || null,
+    verificationMode: instrumentation.verificationMode || null,
+    implementationEvidence: structuredClone(
+      instrumentation.implementationEvidence || []
+    ),
+    reason: instrumentation.reason || null,
+    anchor: instrumentation.anchor
+      ? structuredClone(instrumentation.anchor)
+      : null,
+    probeTemplate: instrumentation.probeTemplate || null,
+    assertion: instrumentation.assertion
+      ? structuredClone(instrumentation.assertion)
+      : null
+  };
+}
+
+async function classifyTriggerInjectionFailure({
+  profile,
+  skill,
+  createCompletion,
+  traceRoot,
+  sourceSnapshot,
+  formattedSource,
+  item,
+  plan,
+  execution
+}) {
+  try {
+    const call = await requestValidatedJson({
+      profile,
+      skill,
+      label: `Trace Repair Agent trigger injection classification ${item.trace.name}`,
+      baseText: triggerInjectionFailureClassificationPrompt({
+        trace: item.trace,
+        triggerSpec: item.triggerSpec,
+        instrumentation: item.instrumentation.entry,
+        verification: item.verification,
+        stateBootstrap: plan.stateBootstrap,
+        execution,
+        formattedSource
+      }),
+      createCompletion,
+      validate: validateTriggerInjectionFailureClassification,
+      directory: traceRoot,
+      stem: "trigger-injection-failure-classification",
+      sourceSnapshot,
+      attachments: execution
+        ? {
+            videoPath: execution.videoPath || null,
+            imagePaths: execution.imagePaths || []
+          }
+        : null
+    });
+    return {
+      result: {
+        ...call.validated,
+        artifacts: call.artifacts
+      },
+      auditMessages: [
+        call.messages[1],
+        { role: "assistant", content: call.response.text }
+      ]
+    };
+  } catch (error) {
+    return {
+      result: {
+        version: 1,
+        stage: "classify_trigger_injection_failure",
+        classification: "replay_trace_issue",
+        reason:
+          "The harness could not complete the dedicated source/replay attribution: " +
+          error.message,
+        sourceEvidence: [],
+        classifierError: error.message
+      },
+      auditMessages: []
+    };
+  }
+}
+
+function triggerInjectionFailureClassificationPrompt({
+  trace,
+  triggerSpec,
+  instrumentation,
+  verification,
+  stateBootstrap,
+  execution,
+  formattedSource
+}) {
+  return [
+    "STAGE: CLASSIFY_TRIGGER_INJECTION_FAILURE",
+    "Wave 2 either could not construct a safe trigger-condition fixture or the one-shot " +
+      "fixture execution did not pass. Attribute the remaining failure to exactly one class.",
+    "Judge only whether the requirement's activation condition can be reached by the candidate " +
+      "game source. Do not judge whether the expected visual/audio result appears.",
+    "Use code_issue only when the supplied source omits or contradicts the activation condition, " +
+      "so no ordinary source-grounded execution can reach it without changing game behavior.",
+    "Use replay_trace_issue when the source contains a reachable activation path but the Trace, " +
+      "coordinates, timing, deterministic fixture, replayer, runtime health audit, or probe " +
+      "execution failed to demonstrate it. Uncertainty defaults to replay_trace_issue.",
+    "Return only the classification JSON object defined by the skill.",
+    "",
+    "FAILED TRACE:",
+    JSON.stringify(trace, null, 2),
+    "",
+    "TRIGGER-ONLY SPECIFICATION:",
+    JSON.stringify(triggerInjectionTriggerSpec(triggerSpec), null, 2),
+    "",
+    "INSTRUMENTATION ENTRY:",
+    JSON.stringify(triggerInjectionInstrumentation(instrumentation), null, 2),
+    "",
+    "PRIOR VERIFICATION:",
+    JSON.stringify(verification, null, 2),
+    "",
+    "WAVE 2 FIXTURE DECISION:",
+    JSON.stringify(stateBootstrap, null, 2),
+    "",
+    "WAVE 2 EXECUTION RESULT (null when no safe fixture was produced):",
+    JSON.stringify(compactTriggerInjectionExecution(execution), null, 2),
+    "",
+    formattedSource
+  ].join("\n");
+}
+
+function compactTriggerInjectionExecution(execution) {
+  if (!execution) return null;
+  return {
+    tracePath: execution.tracePath || null,
+    videoPath: execution.videoPath || null,
+    finalProbe: execution.finalProbe || null
+  };
+}
+
+function validateTriggerInjectionFailureClassification(output) {
+  if (!output || typeof output !== "object" || Array.isArray(output)) {
+    throw new Error("trigger injection failure classification must be an object");
+  }
+  if (output.version !== 1) {
+    throw new Error("trigger injection failure classification.version must be 1");
+  }
+  if (output.stage !== "classify_trigger_injection_failure") {
+    throw new Error(
+      "trigger injection failure classification.stage must be classify_trigger_injection_failure"
+    );
+  }
+  if (!ALLOWED_TRIGGER_INJECTION_FAILURE_CLASSIFICATIONS.has(output.classification)) {
+    throw new Error(
+      "trigger injection failure classification must be code_issue or replay_trace_issue"
+    );
+  }
+  if (typeof output.reason !== "string" || !output.reason.trim()) {
+    throw new Error("trigger injection failure classification requires a reason");
+  }
+  if (!Array.isArray(output.sourceEvidence)) {
+    throw new Error("trigger injection failure classification.sourceEvidence must be an array");
+  }
+  for (const [index, evidence] of output.sourceEvidence.entries()) {
+    if (!evidence || typeof evidence !== "object" || Array.isArray(evidence)) {
+      throw new Error(`trigger injection sourceEvidence ${index} must be an object`);
+    }
+    for (const key of ["sourceFile", "symbol", "evidence"]) {
+      if (typeof evidence[key] !== "string" || !evidence[key].trim()) {
+        throw new Error(`trigger injection sourceEvidence ${index}.${key} is required`);
+      }
+    }
+  }
+  return {
+    version: 1,
+    stage: "classify_trigger_injection_failure",
+    classification: output.classification,
+    reason: output.reason.trim(),
+    sourceEvidence: output.sourceEvidence.map((item) => ({
+      sourceFile: item.sourceFile.trim(),
+      symbol: item.symbol.trim(),
+      evidence: item.evidence.trim()
+    }))
+  };
 }
 
 function reviewPrompt({
@@ -910,7 +1225,7 @@ function reviewPrompt({
     "ACTIVE MILESTONES:",
     JSON.stringify(milestones, null, 2),
     "",
-    "FINAL SOURCE PROBE RESULT:",
+    "FINAL TARGET VERIFIER RESULT:",
     JSON.stringify(compactFinalProbeForReview(finalProbe), null, 2)
   ].join("\n");
 }
@@ -923,6 +1238,8 @@ function compactFinalProbeForReview(finalProbe) {
     assertion: finalProbe.assertion || null,
     status: finalProbe.status || null,
     reason: finalProbe.reason || null,
+    verificationMode: finalProbe.verificationMode || "source_probe",
+    visualTrigger: finalProbe.visualTrigger || null,
     evaluation: finalProbe.evaluation || null,
     record: finalProbe.record || null,
     runtimeErrors: finalProbe.runtimeErrors || []
@@ -955,7 +1272,10 @@ function validatePlan(
   trace,
   hardMaxRounds,
   donorVariants = [],
-  hasInitialStateEvidence = false
+  hasInitialStateEvidence = false,
+  stateBootstrapPolicy = "allow",
+  triggerSpec = null,
+  instrumentation = null
 ) {
   if (output?.version !== 1 || output?.stage !== "plan") {
     throw new Error("repair plan must have version 1 and stage plan");
@@ -991,8 +1311,20 @@ function validatePlan(
     trace: traceBootstrapped,
     failureClass: output.failureClass,
     reuseDecision,
-    traceBootstrap: bootstrap
+    traceBootstrap: bootstrap,
+    triggerSpec,
+    instrumentation
   });
+  if (stateBootstrapPolicy === "forbid" &&
+      stateBootstrap.mode !== "none") {
+    throw new Error("trigger-condition injection is forbidden in ordinary repair wave");
+  }
+  if (stateBootstrapPolicy === "require" &&
+      !["trigger_condition", "ineligible"].includes(stateBootstrap.mode)) {
+    throw new Error(
+      "direct-injection Wave 2 requires trigger_condition or ineligible"
+    );
+  }
   const initialTrace = applyStateBootstrapTrace(traceBootstrapped, stateBootstrap);
   const budget = output.executionBudget;
   if (!budget || typeof budget !== "object") {
@@ -1035,15 +1367,24 @@ function validatePlan(
   if (seedPolicy.mode === "switch_if_exhausted") {
     seedPolicy.maxAttempts = Math.min(3, hardMaxRounds);
   }
-  if (budget.maxPerSeed * seedPolicy.maxAttempts < budget.maximum) {
+  const executionBudget = structuredClone(budget);
+  if (seedPolicy.mode === "keep") {
+    // maxPerSeed is irrelevant without seed switching. Normalize it instead
+    // of spending another model call correcting an otherwise valid plan.
+    executionBudget.maxPerSeed = executionBudget.maximum;
+  }
+  if (executionBudget.maxPerSeed * seedPolicy.maxAttempts <
+      executionBudget.maximum) {
     throw new Error(
       "repair plan maximum exceeds maxPerSeed multiplied by seed attempts"
     );
   }
   return {
-    milestones: validateMilestones(output.milestones, initialTrace),
+    milestones: stateBootstrap.mode === "trigger_condition"
+      ? []
+      : validateMilestones(output.milestones, initialTrace),
     failureClass: output.failureClass,
-    executionBudget: structuredClone(budget),
+    executionBudget,
     seedPolicy: structuredClone(seedPolicy),
     reuseDecision,
     bootstrap,
@@ -1088,9 +1429,11 @@ function validateBootstrap(value, trace, reuseDecision, hasInitialStateEvidence)
 
 function validateStateBootstrap(value, {
   trace,
-  failureClass,
+  failureClass: _failureClass,
   reuseDecision,
-  traceBootstrap
+  traceBootstrap,
+  triggerSpec,
+  instrumentation
 }) {
   const bootstrap = value ?? {
     mode: "none",
@@ -1102,31 +1445,31 @@ function validateStateBootstrap(value, {
   if (typeof bootstrap.reason !== "string" || !bootstrap.reason.trim()) {
     throw new Error("repair plan stateBootstrap.reason is required");
   }
-  if (bootstrap.mode === "none") {
+  if (bootstrap.mode === "none" || bootstrap.mode === "ineligible") {
     return {
-      mode: "none",
+      mode: bootstrap.mode,
       reason: bootstrap.reason,
       fixtureId: null,
       sourceFile: null,
+      anchorMode: null,
       exactSource: null,
-      constructorExpression: null,
-      lifecycleMethod: null,
+      instanceExpression: null,
+      callsBefore: [],
       writes: [],
+      callsAfter: [],
       checks: [],
-      readyExpression: null,
+      auditExpression: null,
       initialEvents: null,
       forbiddenChanges: [],
-      seedSearch: { maxAttempts: 1 }
+      observationMs: null,
+      triggerDelayMs: null,
+      auditProbeId: null,
+      healthProbeId: null
     };
-  }
-  if (failureClass !== "runtime_state_progress") {
-    throw new Error(
-      "predecessor_checkpoint is allowed only for runtime_state_progress"
-    );
   }
   if (reuseDecision.mode !== "current" || traceBootstrap.mode !== "none") {
     throw new Error(
-      "predecessor_checkpoint cannot be combined with donor reuse or an action bootstrap"
+      "trigger_condition cannot be combined with donor reuse or an action bootstrap"
     );
   }
   if (!/^[a-z0-9][a-z0-9_-]{2,80}$/i.test(bootstrap.fixtureId || "")) {
@@ -1140,59 +1483,73 @@ function validateStateBootstrap(value, {
       MAX_STATE_BOOTSTRAP_ANCHOR_BYTES) {
     throw new Error("stateBootstrap.exactSource is too large");
   }
-  if (typeof bootstrap.constructorExpression !== "string" ||
-      !/^new\s+[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\(\s*\)$/.test(
-        bootstrap.constructorExpression.trim()
-      )) {
-    throw new Error("stateBootstrap.constructorExpression must be a no-argument new expression");
+  const anchorMode = bootstrap.anchorMode || "wrap_expression";
+  if (!ALLOWED_TRIGGER_ANCHOR_MODES.has(anchorMode)) {
+    throw new Error("stateBootstrap.anchorMode is invalid");
   }
-  const constructorExpression = bootstrap.constructorExpression.trim();
-  if (bootstrap.exactSource.trim() !== `${constructorExpression};`) {
+  const exactSource = bootstrap.exactSource.trim();
+  const instanceExpression = anchorMode === "wrap_expression"
+    ? validateInstanceFactoryExpression(
+        bootstrap.instanceExpression ?? bootstrap.constructorExpression
+      )
+    : validateInstanceReference(bootstrap.instanceExpression);
+  if (anchorMode === "wrap_expression" &&
+      exactSource.replace(/;$/, "").trim() !== instanceExpression) {
     throw new Error(
-      "stateBootstrap.exactSource must be exactly constructorExpression followed by a semicolon"
+      "wrap_expression exactSource must be exactly the instance-producing expression"
     );
   }
-  if (typeof bootstrap.lifecycleMethod !== "string" ||
-      !SAFE_LIFECYCLE_METHODS.has(bootstrap.lifecycleMethod)) {
-    throw new Error("stateBootstrap.lifecycleMethod is not an allowed game-entry method");
+  if (anchorMode === "after_statement" && !/[;}]\s*$/.test(exactSource)) {
+    throw new Error("after_statement exactSource must be one complete statement");
   }
-  if (!Array.isArray(bootstrap.writes) || bootstrap.writes.length === 0 ||
+  const protectedCallNames = triggerProtectedCallNames(triggerSpec, instrumentation);
+  const callsBefore = validateTriggerCalls(
+    bootstrap.callsBefore ?? [],
+    "stateBootstrap.callsBefore",
+    protectedCallNames
+  );
+  const callsAfter = validateTriggerCalls(
+    bootstrap.callsAfter ?? [],
+    "stateBootstrap.callsAfter",
+    protectedCallNames
+  );
+  if (!Array.isArray(bootstrap.writes) ||
       bootstrap.writes.length > MAX_STATE_BOOTSTRAP_WRITES) {
     throw new Error(
-      `stateBootstrap.writes must contain 1..${MAX_STATE_BOOTSTRAP_WRITES} progression writes`
+      `stateBootstrap.writes must contain at most ${MAX_STATE_BOOTSTRAP_WRITES} trigger-condition writes`
     );
   }
   const writes = bootstrap.writes.map((write, index) => {
     if (!write || typeof write !== "object") {
       throw new Error(`stateBootstrap.writes[${index}] must be an object`);
     }
-    const path = validatePredecessorStatePath(
+    const path = validateTriggerStatePath(
       write.path,
       `stateBootstrap.writes[${index}].path`
     );
-    validatePredecessorPrimitive(write.value, `stateBootstrap.writes[${index}].value`);
-    return { path, value: write.value };
+    validateBootstrapJsonValue(write.value, `stateBootstrap.writes[${index}].value`);
+    return { path, value: structuredClone(write.value) };
   });
+  if (callsBefore.length + writes.length + callsAfter.length === 0) {
+    throw new Error("stateBootstrap must contain at least one call or write");
+  }
   if (!Array.isArray(bootstrap.checks) || bootstrap.checks.length === 0) {
-    throw new Error("stateBootstrap.checks must prove the upstream checkpoint");
+    throw new Error("stateBootstrap.checks must prove the injected trigger condition");
   }
   const checks = bootstrap.checks.map((check, index) => {
     if (!check || typeof check !== "object") {
       throw new Error(`stateBootstrap.checks[${index}] must be an object`);
     }
-    const path = validatePredecessorStatePath(
+    const path = validateTriggerStatePath(
       check.path,
       `stateBootstrap.checks[${index}].path`
     );
     if (!ALLOWED_STATE_CHECK_OPERATORS.has(check.operator)) {
       throw new Error(`stateBootstrap.checks[${index}].operator is invalid`);
     }
-    validatePredecessorPrimitive(check.value, `stateBootstrap.checks[${index}].value`);
-    return { path, operator: check.operator, value: check.value };
+    validateBootstrapJsonValue(check.value, `stateBootstrap.checks[${index}].value`);
+    return { path, operator: check.operator, value: structuredClone(check.value) };
   });
-  if (!Array.isArray(bootstrap.initialEvents) || bootstrap.initialEvents.length === 0) {
-    throw new Error("stateBootstrap.initialEvents must contain the post-fixture Trace events");
-  }
   if (!Array.isArray(bootstrap.forbiddenChanges) ||
       bootstrap.forbiddenChanges.length === 0 ||
       bootstrap.forbiddenChanges.some(
@@ -1200,57 +1557,191 @@ function validateStateBootstrap(value, {
       )) {
     throw new Error("stateBootstrap.forbiddenChanges must document protected outcome logic");
   }
-  const seedSearch = bootstrap.seedSearch ?? { maxAttempts: 1 };
-  if (!Number.isInteger(seedSearch.maxAttempts) || seedSearch.maxAttempts < 1 ||
-      seedSearch.maxAttempts > MAX_STATE_BOOTSTRAP_SEED_ATTEMPTS) {
+  const triggerDelayMs = Number(bootstrap.triggerDelayMs ?? 100);
+  if (!Number.isInteger(triggerDelayMs) || triggerDelayMs < 0 ||
+      triggerDelayMs > 5000) {
+    throw new Error("stateBootstrap.triggerDelayMs must be an integer in 0..5000");
+  }
+  const observationMs = Number(bootstrap.observationMs);
+  if (!Number.isInteger(observationMs) ||
+      observationMs < MIN_TRIGGER_OBSERVATION_MS ||
+      observationMs > MAX_TRIGGER_OBSERVATION_MS) {
     throw new Error(
-      `stateBootstrap.seedSearch.maxAttempts must be in 1..${MAX_STATE_BOOTSTRAP_SEED_ATTEMPTS}`
+      `stateBootstrap.observationMs must be an integer in ` +
+      `${MIN_TRIGGER_OBSERVATION_MS}..${MAX_TRIGGER_OBSERVATION_MS}`
     );
   }
-  const readyExpression = checks.map(
+  const auditExpression = checks.map(
     (check) =>
       `(__benchmarkGame.${check.path} ${check.operator} ${JSON.stringify(check.value)})`
   ).join(" && ");
   const auditProbeId = `${STATE_BOOTSTRAP_AUDIT_PREFIX}${bootstrap.fixtureId}`;
+  const healthProbeId = `${STATE_BOOTSTRAP_HEALTH_PREFIX}${bootstrap.fixtureId}`;
   return {
-    mode: "predecessor_checkpoint",
+    mode: "trigger_condition",
     reason: bootstrap.reason,
     fixtureId: bootstrap.fixtureId,
     sourceFile: bootstrap.sourceFile,
-    exactSource: bootstrap.exactSource,
-    constructorExpression,
-    lifecycleMethod: bootstrap.lifecycleMethod,
+    anchorMode,
+    exactSource,
+    instanceExpression,
+    callsBefore,
     writes,
+    callsAfter,
     checks,
-    readyExpression,
-    initialEvents: structuredClone(bootstrap.initialEvents),
+    auditExpression,
+    initialEvents: triggerInjectionEvents(trace, { triggerDelayMs, observationMs }),
     forbiddenChanges: structuredClone(bootstrap.forbiddenChanges),
-    seedSearch: { maxAttempts: seedSearch.maxAttempts },
-    auditProbeId
+    observationMs,
+    triggerDelayMs,
+    auditProbeId,
+    healthProbeId
   };
 }
 
-function validatePredecessorStatePath(value, label) {
+function validateTriggerStatePath(value, label) {
   if (typeof value !== "string" ||
-      !/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(value)) {
-    throw new Error(`${label} must be a dotted property path`);
+      !/^[A-Za-z_$][\w$]*(?:(?:\.[A-Za-z_$][\w$]*)|(?:\[\d+\]))*$/.test(value)) {
+    throw new Error(`${label} must be a safe property path`);
   }
-  const protectedSegment = value.split(".").find(
-    (segment) => PROTECTED_STATE_PATH_SEGMENTS.has(segment.toLowerCase())
+  const unsafeSegment = value.split(/[.\[\]]/).filter(Boolean).find((segment) =>
+    ["__proto__", "prototype", "constructor"].includes(segment.toLowerCase())
   );
-  if (protectedSegment) {
-    throw new Error(
-      `${label} touches protected target/outcome state ${JSON.stringify(protectedSegment)}`
-    );
+  if (unsafeSegment) {
+    throw new Error(`${label} contains unsafe property ${JSON.stringify(unsafeSegment)}`);
   }
   return value;
 }
 
-function validatePredecessorPrimitive(value, label) {
-  if (value !== null && typeof value !== "string" && typeof value !== "boolean" &&
-      !(typeof value === "number" && Number.isFinite(value))) {
-    throw new Error(`${label} must be a finite JSON primitive`);
+function validateTriggerCalls(value, label, protectedCallNames = new Set()) {
+  if (!Array.isArray(value) || value.length > MAX_STATE_BOOTSTRAP_CALLS) {
+    throw new Error(`${label} must contain at most ${MAX_STATE_BOOTSTRAP_CALLS} calls`);
   }
+  return value.map((call, index) => {
+    if (!call || typeof call !== "object") {
+      throw new Error(`${label}[${index}] must be an object`);
+    }
+    const path = validateTriggerStatePath(call.path, `${label}[${index}].path`);
+    const lowered = path.toLowerCase();
+    if (/(?:^|\.)(?:draw|render|paint|score|award|complete|victory|win)$/.test(lowered)) {
+      throw new Error(`${label}[${index}].path targets protected outcome/render logic`);
+    }
+    const methodName = path.split(".").at(-1).toLowerCase();
+    if (protectedCallNames.has(methodName)) {
+      throw new Error(
+        `${label}[${index}].path directly invokes the target probe anchor; ` +
+        "inject its source-grounded state prerequisites instead"
+      );
+    }
+    if (!Array.isArray(call.args) || call.args.length > 8) {
+      throw new Error(`${label}[${index}].args must contain at most 8 values`);
+    }
+    call.args.forEach((arg, argIndex) =>
+      validateBootstrapJsonValue(arg, `${label}[${index}].args[${argIndex}]`)
+    );
+    return { path, args: structuredClone(call.args) };
+  });
+}
+
+function triggerProtectedCallNames(triggerSpec, instrumentation) {
+  const names = new Set();
+  const candidates = [
+    triggerSpec?.anchor?.symbol,
+    instrumentation?.anchor?.symbol
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string") continue;
+    const name = candidate.split(/[.#]/).filter(Boolean).at(-1);
+    if (name && /^[A-Za-z_$][\w$]*$/.test(name)) names.add(name.toLowerCase());
+  }
+  return names;
+}
+
+function validateBootstrapJsonValue(value, label) {
+  let encoded;
+  try {
+    encoded = JSON.stringify(value);
+  } catch {
+    throw new Error(`${label} must be JSON-serializable`);
+  }
+  if (encoded === undefined || Buffer.byteLength(encoded, "utf8") >
+      MAX_STATE_BOOTSTRAP_JSON_BYTES) {
+    throw new Error(`${label} exceeds the safe JSON value limit`);
+  }
+  if (value && typeof value === "object") {
+    const stack = [value];
+    while (stack.length) {
+      const current = stack.pop();
+      const unsafe = Object.keys(current).find((key) =>
+        ["__proto__", "prototype", "constructor"].includes(key.toLowerCase())
+      );
+      if (unsafe) throw new Error(`${label} contains unsafe key ${JSON.stringify(unsafe)}`);
+      for (const child of Object.values(current)) {
+        if (child && typeof child === "object") stack.push(child);
+      }
+    }
+  }
+}
+
+function validateInstanceFactoryExpression(value) {
+  if (typeof value !== "string") {
+    throw new Error("stateBootstrap.instanceExpression is required");
+  }
+  const expression = value.trim();
+  const prefix = /^(?:new\s+)?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\(/.exec(expression);
+  if (!prefix || /[\r\n`;]/.test(expression) || expression.includes("//") ||
+      expression.includes("/*")) {
+    throw new Error(
+      "stateBootstrap.instanceExpression must be one source-grounded constructor or factory call"
+    );
+  }
+  const openingIndex = expression.indexOf("(", prefix.index);
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  let closingIndex = -1;
+  for (let index = openingIndex; index < expression.length; index++) {
+    const character = expression[index];
+    if (quote) {
+      if (escaped) {
+        escaped = false;
+      } else if (character === "\\") {
+        escaped = true;
+      } else if (character === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (character === "\"" || character === "'") {
+      quote = character;
+      continue;
+    }
+    if (character === "(") depth++;
+    if (character === ")") {
+      depth--;
+      if (depth === 0) {
+        closingIndex = index;
+        break;
+      }
+      if (depth < 0) break;
+    }
+  }
+  if (quote || depth !== 0 || closingIndex !== expression.length - 1) {
+    throw new Error(
+      "stateBootstrap.instanceExpression must be one balanced call expression"
+    );
+  }
+  return expression;
+}
+
+function validateInstanceReference(value) {
+  if (typeof value !== "string" ||
+      !/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(value.trim())) {
+    throw new Error(
+      "stateBootstrap.instanceExpression must be a side-effect-free identifier or property path"
+    );
+  }
+  return value.trim();
 }
 
 function validateStateBootstrapSourceFile(value) {
@@ -1268,23 +1759,42 @@ function validateStateBootstrapSourceFile(value) {
 }
 
 function applyStateBootstrapTrace(trace, stateBootstrap) {
-  if (stateBootstrap.mode === "none") return structuredClone(trace);
-  const events = structuredClone(stateBootstrap.initialEvents);
-  const latestTime = Math.max(0, ...events.map((event) => Number(event.t || 0)));
+  if (stateBootstrap.mode !== "trigger_condition") {
+    return structuredClone(trace);
+  }
   const candidate = {
     ...structuredClone(trace),
     timing: {
       ...structuredClone(trace.timing || {}),
-      maxDurationMs: Math.min(
-        MAX_TRACE_DURATION_MS,
-        Math.max(Number(trace.timing?.maxDurationMs || 0), latestTime + 500)
+      postTriggerObservationMs: Math.max(
+        Number(trace.timing?.postTriggerObservationMs || 0),
+        stateBootstrap.observationMs
       )
     },
-    events
+    events: structuredClone(stateBootstrap.initialEvents)
   };
   return normalizeRepairedTrace(candidate, trace, {
     randomSeed: traceSeed(trace)
   });
+}
+
+function triggerInjectionEvents(trace, { triggerDelayMs, observationMs }) {
+  const durationMs = Math.max(
+    Number(trace.timing?.postTriggerObservationMs || 0),
+    observationMs
+  );
+  const markerTimeMs = triggerDelayMs;
+  return [
+    {
+      t: markerTimeMs,
+      type: "marker",
+      label: TRIGGER_OBSERVATION_MARKER_LABEL
+    },
+    {
+      t: markerTimeMs + durationMs,
+      type: "wait"
+    }
+  ];
 }
 
 function validateReuseDecision(value, donorVariants) {
@@ -1391,6 +1901,9 @@ function applyReuseDecision({ originalTrace, donorVariants, reuseDecision }) {
     timing: {
       ...structuredClone(originalTrace.timing || {}),
       ...structuredClone(donorTrace.timing || {}),
+      postTriggerObservationMs:
+        originalTrace.timing?.postTriggerObservationMs ??
+        donorTrace.timing?.postTriggerObservationMs,
       maxDurationMs
     },
     events: structuredClone(events)
@@ -1719,7 +2232,7 @@ function validateReview(output, {
 
 function normalizeRepairedTrace(candidate, original, { randomSeed } = {}) {
   validateTrace(candidate);
-  const normalized = {
+  let normalized = {
     ...candidate,
     name: original.name,
     purpose: original.purpose,
@@ -1735,6 +2248,23 @@ function normalizeRepairedTrace(candidate, original, { randomSeed } = {}) {
     randomSeed: undefined,
     determinism: original.determinism
   };
+  const observationDuration = Math.max(
+    Number(candidate.timing?.postTriggerObservationMs || 0),
+    Number(original.timing?.postTriggerObservationMs || 0)
+  ) || undefined;
+  if (observationDuration != null) {
+    normalized = normalizeTraceObservation({
+      ...normalized,
+      timing: {
+        ...(normalized.timing || {}),
+        postTriggerObservationMs: observationDuration
+      }
+    }, {
+      fallbackDurationMs: original.timing?.postTriggerObservationMs,
+      required: true,
+      appendWait: true
+    });
+  }
   const maxDurationMs = Number(normalized.timing?.maxDurationMs || 0);
   if (
     !Number.isFinite(maxDurationMs) ||
@@ -1949,9 +2479,13 @@ function selectFailedTraces({
       return [];
     }
     const entry = instrumentationByName.get(trace.name);
+    const probePlan = suite.probePlans?.[index] || null;
     const triggerSpec = suite.triggerSpecs[index];
-    if (!entry || entry.status !== "instrumented") {
-      throw new Error(`trace ${trace.name} does not have an instrumented final probe`);
+    const supportedProbe =
+      probePlan?.status === "single_probe" ||
+      entry?.status === "instrumented";
+    if (!entry || !supportedProbe || entry.status !== "instrumented") {
+      throw new Error(`trace ${trace.name} does not have a supported final verifier`);
     }
     if (!triggerSpec || triggerSpec.traceName !== trace.name) {
       throw new Error(`trace ${trace.name} does not have a matching trigger specification`);
@@ -1965,7 +2499,8 @@ function selectFailedTraces({
       instrumentation: {
         report: instrumentation,
         entry
-      }
+      },
+      verificationMode: "source_probe"
     }];
   });
 }

@@ -18,6 +18,15 @@ function artifactSuffix(call) {
   if (call.stage === "targets") return "targets";
   if (call.stage === "target-requirements") return "targets-requirements";
   if (call.stage === "target-consolidation") return "targets-final";
+  if (call.stage === "target-pruning" || call.stage === "target-pruning-audit") {
+    const base = call.stage === "target-pruning"
+      ? "targets-pruning"
+      : "targets-pruning-audit";
+    const attempt = Number(call.attemptIndex || 0);
+    return attempt === 0
+      ? base
+      : `${base}-attempt-${String(attempt + 1).padStart(2, "0")}`;
+  }
   if (call.stage === "target-category") {
     const category = String(call.categoryId || "unknown").replace(/[^a-z0-9_-]+/gi, "-");
     return `targets-${category}`;

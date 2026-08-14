@@ -3,6 +3,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createChatCompletion } from "./api-client.mjs";
 import { extractJsonObject } from "./contracts.mjs";
+import { pruneTargetPlan } from "./target-pruner.mjs";
+import {
+  TARGET_PLAN_VERSION,
+  normalizeTargetDefinition,
+  targetSemanticKey
+} from "./target-contract.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "trace-target-agent.system.md");
@@ -11,11 +17,14 @@ export async function generateComprehensiveTargetPlan({
   profile,
   requirements = "",
   sourceSummary,
+  formattedSource = "",
   determinismSummary,
   inventory,
   onCall,
   createCompletion = createChatCompletion,
-  systemPrompt
+  systemPrompt,
+  pruningSystemPrompt,
+  pruneTargets = pruneTargetPlan
 }) {
   const plannerPrompt =
     systemPrompt == null ? await readFile(SYSTEM_PROMPT_PATH, "utf8") : systemPrompt;
@@ -55,8 +64,9 @@ export async function generateComprehensiveTargetPlan({
       userContent: [
         "ROUND TYPE: REQUIREMENT EXTRACTION",
         "Extract every distinct, externally observable validation target explicitly supported by the original game-generation requirements.",
+        "Every expectedOutcome must be directly visible in rendered gameplay video; omit hidden state, code-only effects, storage/log/data changes, and audio-only effects.",
         "Do not infer source-only mechanics in this round. Do not impose a target-count limit.",
-        'Return exactly {"targets":["..."]}.',
+        'Return exactly {"targets":[{"condition":"one atomic trigger opportunity","expectedOutcome":"the direct result to judge"}]}.',
         "",
         "ORIGINAL GAME-GENERATION REQUIREMENTS:",
         String(requirements).trim()
@@ -88,9 +98,10 @@ export async function generateComprehensiveTargetPlan({
         "The scanner candidates below are high-recall evidence bundles, not targets, classifications, or final trigger anchors.",
         "Review the complete inventory for this category in this single round.",
         "Infer every distinct externally observable behavior supported by the surrounding source.",
+        "Return only targets whose expectedOutcome is directly visible in rendered gameplay video; never use implementation-only or audio-only effects.",
         "Return every NEW target for this category, including zero if all behavior is already covered or the inventory is empty.",
         "Do not impose a target-count limit and do not return candidate IDs as targets.",
-        'Return exactly {"targets":["..."]}.',
+        'Return exactly {"targets":[{"condition":"one atomic trigger opportunity","expectedOutcome":"the direct result to judge"}]}.',
         "",
         "CURRENT TARGET MEMORY:",
         JSON.stringify(accumulatedTargets, null, 2),
@@ -130,10 +141,11 @@ export async function generateComprehensiveTargetPlan({
         ? "First audit the cumulative targets against the original requirements and all nine completed source categories."
         : "First audit the cumulative targets against all nine completed source categories.",
       "Add any material externally observable behavior that is still missing directly to the final list.",
-      "Produce the final v4-compatible target object.",
+      "Produce the final structured Target Plan v2 object.",
       "Semantically deduplicate equivalent targets.",
       "Split a target if it contains multiple independently triggerable behaviors.",
       "Merge direct visible effects only when they share the same trigger condition.",
+      "Audit every expectedOutcome for direct visibility in rendered gameplay video. Remove targets with only hidden, implementation-only, data/storage/log, or audio-only effects.",
       hasRequirements
         ? "Preserve every materially distinct requirement-derived or source-derived behavior."
         : "Preserve every materially distinct source-derived behavior.",
@@ -141,7 +153,7 @@ export async function generateComprehensiveTargetPlan({
       "Also write one concise overall game description for a game-generation model.",
       "The description must explain the game type, player objective, core gameplay loop, primary interaction style, theme, and progression structure.",
       "Keep the description high-level and cohesive. Do not enumerate the detailed targets, mention source files or benchmark machinery, or invent unsupported mechanics.",
-      'Return exactly {"name":"short stable suite name","description":"cohesive overall game description","targets":["one concise visible behavior", "..."]}.',
+      'Return exactly {"version":2,"name":"short stable suite name","description":"cohesive overall game description","targets":[{"condition":"one atomic trigger opportunity","expectedOutcome":"the direct result to judge"}]}.',
       "",
       "TARGETS TO CONSOLIDATE:",
       JSON.stringify(accumulatedTargets, null, 2),
@@ -163,12 +175,12 @@ export async function generateComprehensiveTargetPlan({
   if (consolidationCall.parseError) warnings.push(consolidationCall.parseError);
 
   const consolidatedTargets = normalizedTargets(targetList(consolidationCall.output));
-  const finalTargets =
+  const rawTargets =
     consolidatedTargets.length > 0 ? consolidatedTargets : [...accumulatedTargets];
   if (consolidatedTargets.length === 0) {
     warnings.push("Final consolidation returned no valid targets; using accumulated targets");
   }
-  if (finalTargets.length === 0) {
+  if (rawTargets.length === 0) {
     throw new Error("target planning produced no valid targets");
   }
 
@@ -181,26 +193,46 @@ export async function generateComprehensiveTargetPlan({
     warnings.push("Final consolidation returned no overall game description");
   }
 
+  const rawTargetPlan = {
+    version: TARGET_PLAN_VERSION,
+    name: finalName,
+    description,
+    targets: rawTargets
+  };
+  const pruning = await pruneTargets({
+    profile,
+    rawTargetPlan,
+    formattedSource,
+    requirements,
+    onCall,
+    createCompletion,
+    systemPrompt: pruningSystemPrompt
+  });
+  calls.push(...pruning.calls);
+  warnings.push(...pruning.warnings);
+  const targetPlan = pruning.targetPlan;
+  const finalTargets = pruning.targets;
+
   return {
-    targetPlan: {
-      name: finalName,
-      description,
-      targets: finalTargets
-    },
+    rawTargetPlan,
+    targetPruning: pruning.targetPruning,
+    targetPlan,
     targets: finalTargets,
     accumulatedTargets,
     calls,
     warnings,
     report: {
-      version: 1,
+      version: 2,
       requirementRoundRun: hasRequirements,
       categoryCount: inventory.categories.length,
       categoryCallCount: inventory.categories.length,
       emptyCategories,
       scannerSummary: inventory.summary,
       preConsolidationTargetCount: accumulatedTargets.length,
+      rawTargetCount: rawTargets.length,
       finalTargetCount: finalTargets.length,
-      descriptionGenerated: Boolean(description)
+      descriptionGenerated: Boolean(description),
+      pruning: pruning.targetPruning.summary
     }
   };
 }
@@ -262,7 +294,7 @@ function parsePlannerCall({
 
 function addTargets(output, keys, values) {
   for (const target of normalizedTargets(values)) {
-    const key = target.toLocaleLowerCase().replace(/\s+/g, " ");
+    const key = targetSemanticKey(target);
     if (keys.has(key)) continue;
     keys.add(key);
     output.push(target);
@@ -271,10 +303,12 @@ function addTargets(output, keys, values) {
 
 function normalizedTargets(values) {
   if (!Array.isArray(values)) return [];
-  return values
-    .filter((value) => typeof value === "string")
-    .map((value) => value.trim().replace(/\s+/g, " "))
-    .filter(Boolean);
+  return values.map((value, index) =>
+    normalizeTargetDefinition(value, {
+      label: `planner target ${index + 1}`,
+      allowLegacy: false
+    }).value
+  );
 }
 
 function targetList(value) {

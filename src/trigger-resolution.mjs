@@ -7,6 +7,7 @@ import {
   formatSourceSnapshot
 } from "./source-context.mjs";
 import { instrumentTriggerSpecs } from "./trigger-instrumenter.mjs";
+import { normalizeTargetDefinition } from "./target-contract.mjs";
 
 const DEFAULT_MAX_ROUNDS = 2;
 
@@ -32,6 +33,7 @@ export async function resolveTriggerFailures({
     suite.traces.map((trace, index) => [trace.name, index + 1])
   );
   const removedNames = new Set();
+  const classifiedNames = new Set();
   const calls = [];
   const report = {
     version: 1,
@@ -42,9 +44,22 @@ export async function resolveTriggerFailures({
     originalTargetCount: targetPlan.targets.length,
     originalTraceCount: suite.traces.length,
     removed: [],
+    classified: [],
     repairs: [],
     rounds: []
   };
+  for (const entry of currentInstrumentation.entries) {
+    if (entry.status !== "visual_fallback" && entry.status !== "skip") continue;
+    classifiedNames.add(entry.traceName);
+    report.classified.push({
+      originalTraceNumber: originalTraceNumbers.get(entry.traceName) || null,
+      traceName: entry.traceName,
+      purpose: entry.purpose,
+      status: entry.status,
+      requirementSatisfied: entry.status === "skip" ? false : null,
+      reason: entry.reason || null
+    });
+  }
   let prompt = systemPrompt;
   let formattedSource = null;
   let reinstrumented = false;
@@ -67,7 +82,10 @@ export async function resolveTriggerFailures({
 
   for (let round = 1; round <= roundsLimit; round++) {
     const skipped = currentInstrumentation.entries.filter(
-      (entry) => entry.status === "skipped" && !removedNames.has(entry.traceName)
+      (entry) =>
+        entry.status === "skipped" &&
+        !removedNames.has(entry.traceName) &&
+        !classifiedNames.has(entry.traceName)
     );
     const ambiguous = currentInstrumentation.entries.filter(
       (entry) => entry.status === "ambiguous" && !removedNames.has(entry.traceName)
@@ -78,11 +96,30 @@ export async function resolveTriggerFailures({
       round,
       beforeSummary: currentInstrumentation.summary,
       removed: [],
+      classified: [],
       repairs: [],
       afterSummary: null
     };
 
     for (const entry of skipped) {
+      const planIndex = workingSuite.traces.findIndex(
+        (trace) => trace.name === entry.traceName
+      );
+      const disposition = workingSuite.probePlans?.[planIndex]?.status;
+      if (disposition === "visual_fallback" || disposition === "skip") {
+        classifiedNames.add(entry.traceName);
+        const record = {
+          originalTraceNumber: originalTraceNumbers.get(entry.traceName) || null,
+          traceName: entry.traceName,
+          purpose: entry.purpose,
+          status: disposition,
+          requirementSatisfied: disposition === "skip" ? false : null,
+          reason: workingSuite.probePlans?.[planIndex]?.reason || entry.reason || null
+        };
+        report.classified.push(record);
+        roundReport.classified.push(record);
+        continue;
+      }
       const removed = removeTrace({
         targetPlan: workingTargetPlan,
         suite: workingSuite,
@@ -162,7 +199,10 @@ export async function resolveTriggerFailures({
   }
 
   const trailingSkipped = currentInstrumentation.entries.filter(
-    (entry) => entry.status === "skipped" && !removedNames.has(entry.traceName)
+    (entry) =>
+      entry.status === "skipped" &&
+      !removedNames.has(entry.traceName) &&
+      !classifiedNames.has(entry.traceName)
   );
   if (trailingSkipped.length > 0) {
     for (const entry of trailingSkipped) {
@@ -199,7 +239,9 @@ export async function resolveTriggerFailures({
   }
 
   const unresolved = currentInstrumentation.entries.filter(
-    (entry) => entry.status !== "instrumented"
+    (entry) =>
+      entry.status !== "instrumented" &&
+      !classifiedNames.has(entry.traceName)
   );
   report.status = unresolved.length === 0 ? "completed" : "unresolved";
   report.finalTargetCount = workingTargetPlan.targets.length;
@@ -371,14 +413,27 @@ function assertInputs({ targetPlan, suite, instrumentation, sourceRoot, outputRo
     }
     names.add(trace.name);
     const scenario = suite.scenarios?.[index];
+    const target = normalizeTargetDefinition(targetPlan.targets[index], {
+      label: `target ${index + 1}`,
+      allowLegacy: true
+    });
     if (scenario) {
-      if (scenario.originalTarget !== targetPlan.targets[index]) {
+      if (scenario.originalTarget !== target.targetText) {
         throw new Error(`target ${index + 1} does not match scenario originalTarget`);
+      }
+      if (
+        target.kind === "structured" &&
+        (
+          scenario.targetCondition !== target.condition ||
+          scenario.expectedOutcome?.description !== target.expectedOutcome
+        )
+      ) {
+        throw new Error(`target ${index + 1} structured fields do not match its scenario`);
       }
       if (!trace.coverage?.includes(scenario.targetId)) {
         throw new Error(`trace ${index + 1} does not cover scenario targetId`);
       }
-    } else if (trace.purpose !== targetPlan.targets[index]) {
+    } else if (trace.purpose !== target.targetText) {
       throw new Error(`legacy target ${index + 1} does not match trace purpose`);
     }
     if (suite.triggerSpecs[index]?.traceName !== trace.name) {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -440,6 +440,288 @@ test("exposes a VLM-reviewed executed state as a selectable donor node", () => {
   assert.equal(ranked[0].matchedStateNodes[0].stateNodeId, "executed:variant-1");
   assert.equal(ranked[0].matchedStateNodes[0].evidenceKind, "executed_visual");
   assert.equal(ranked[0].executedStateEvidence.imageCount, 1);
+});
+
+test("includes visual fallback targets in discovery coverage", async () => {
+  const outputDir = await mkdtemp(join(tmpdir(), "wave-visual-discovery-"));
+  const { suite, instrumentation } = fixture();
+  suite.probePlans[2] = {
+    targetId: "target-c",
+    traceName: "hard-c",
+    status: "visual_fallback",
+    visualProbe: {
+      triggerQuestion: "Is the hard trigger state visible?",
+      triggerEvidence: ["the hard state is visible"]
+    }
+  };
+  suite.triggerSpecs[2] = {
+    traceName: "hard-c",
+    targetId: "target-c",
+    status: "visual_fallback",
+    probeAssertion: null
+  };
+  instrumentation.entries[2] = {
+    traceName: "hard-c",
+    status: "visual_fallback",
+    probeId: null
+  };
+
+  try {
+    const output = await runWaveTraceSelection({
+      profile: {},
+      sourceRoot: "/fixture/source",
+      suite,
+      instrumentation,
+      url: "http://fixture.test/index.html",
+      outputDir,
+      repairWaves: 0,
+      verifySuite: async ({ suite: currentSuite, traceNumbers }) => {
+        const traceNumber = traceNumbers[0];
+        assert.equal(traceNumber, 3);
+        return verification({
+          traceNumber,
+          trace: currentSuite.traces[2],
+          probeId: "visual:target-c",
+          status: "passed",
+          passedProbeIds: ["visual:target-c", "probe-a", "probe-b"]
+        });
+      }
+    });
+
+    assert.equal(output.report.status, "completed");
+    assert.equal(output.report.summary.visualFallbackTraces, 1);
+    assert.equal(output.report.summary.coveredProbes, 3);
+    assert.equal(output.report.summary.replayedCandidates, 1);
+    assert.deepEqual(
+      output.report.coverage.map((item) => item.status),
+      ["covered", "covered", "covered"]
+    );
+    assert.equal(
+      output.report.coverage.find(
+        (item) => item.probeId === "visual:target-c"
+      ).verificationMode,
+      "visual_fallback"
+    );
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
+test("uses one ordinary repair wave then a direct trigger-condition injection wave", async () => {
+  const outputDir = await mkdtemp(join(tmpdir(), "wave-checkpoint-fallback-"));
+  const { suite, instrumentation } = fixture();
+  suite.traces = [suite.traces[0]];
+  suite.scenarios = [suite.scenarios[0]];
+  suite.probePlans = [suite.probePlans[0]];
+  suite.triggerSpecs = [suite.triggerSpecs[0]];
+  instrumentation.entries = [instrumentation.entries[0]];
+  const policies = [];
+  let verificationCalls = 0;
+
+  try {
+    const output = await runWaveTraceSelection({
+      profile: {},
+      sourceRoot: "/fixture/source",
+      suite,
+      instrumentation,
+      url: "http://fixture.test/index.html",
+      outputDir,
+      repairWaves: 2,
+      repairRoundsPerWave: 2,
+      verifySuite: async ({ suite: currentSuite }) => {
+        verificationCalls++;
+        return verification({
+          traceNumber: 1,
+          trace: currentSuite.traces[0],
+          probeId: "probe-a",
+          status: "failed",
+          passedProbeIds: []
+        });
+      },
+      repairTraces: async ({
+        suite: currentSuite,
+        stateBootstrapPolicy,
+        outputDir: repairDir
+      }) => {
+        policies.push(stateBootstrapPolicy);
+        const currentTrace = structuredClone(currentSuite.traces[0]);
+        if (stateBootstrapPolicy === "forbid") {
+          return {
+            traceSuite: structuredClone(currentSuite),
+            reportPath: join(repairDir, "repair-report.json"),
+            report: {
+              results: [{
+                traceNumber: 1,
+                traceName: currentTrace.name,
+                status: "exhausted",
+                resolution: "ordinary interaction could not reach the deep state",
+                rounds: [],
+                trace: currentTrace
+              }]
+            }
+          };
+        }
+        assert.equal(stateBootstrapPolicy, "require");
+        const roundDir = join(repairDir, "01-easy-a", "round-01");
+        const tracePath = join(roundDir, "replay.trace.json");
+        const verificationPath = join(roundDir, "trigger-verification.json");
+        await mkdir(roundDir, { recursive: true });
+        await writeFile(tracePath, JSON.stringify(currentTrace));
+        const finalProbe = verification({
+          traceNumber: 1,
+          trace: currentTrace,
+          probeId: "probe-a",
+          status: "passed",
+          passedProbeIds: ["probe-a"]
+        }).results[0];
+        await writeFile(
+          verificationPath,
+          JSON.stringify({ version: 1, results: [finalProbe] })
+        );
+        return {
+          traceSuite: structuredClone(currentSuite),
+          reportPath: join(repairDir, "repair-report.json"),
+          report: {
+            results: [{
+              traceNumber: 1,
+              traceName: currentTrace.name,
+              status: "completed",
+              resolution: "direct trigger-condition injection passed all gates",
+              stateBootstrap: {
+                mode: "trigger_condition",
+                fixtureId: "deep-state"
+              },
+              stateBootstrapRuntime: {
+                sourceRoot: join(repairDir, "fixture-source"),
+                runtimeRoot: join(repairDir, "fixture-source", "dist"),
+                artifactPath: join(repairDir, "state-bootstrap.json"),
+                auditProbeId: "__trigger_condition__:deep-state",
+                healthProbeId: "__trigger_condition_health__:deep-state"
+              },
+              rounds: [{
+                roundNumber: 1,
+                tracePath,
+                imagePaths: [],
+                finalProbe,
+                review: {
+                  progress: {
+                    stateSummary: "deep trigger condition remained healthy",
+                    advancedSincePrevious: true
+                  }
+                }
+              }],
+              trace: currentTrace
+            }]
+          }
+        };
+      }
+    });
+
+    assert.deepEqual(policies, ["forbid", "require"]);
+    assert.equal(verificationCalls, 2);
+    assert.equal(output.report.status, "completed");
+    assert.deepEqual(
+      output.report.waves.map((wave) => wave.phase),
+      ["discovery", "repair", "trigger_injection"]
+    );
+    assert.equal(
+      output.traceSuite.traces[0].benchmarkExecutionContext.mode,
+      "trigger_condition"
+    );
+    assert.equal(
+      output.report.selected[0].coverageSource,
+      "trigger_condition_injection"
+    );
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
+test("checkpoint-only retry runs only the compatible direct-injection Wave 2", async () => {
+  const { suite, instrumentation } = fixture();
+  const root = await mkdtemp(join(tmpdir(), "wave-checkpoint-only-"));
+  const firstDir = join(root, "first");
+  const retryDir = join(root, "retry");
+  try {
+    const first = await runWaveTraceSelection({
+      profile: {},
+      sourceRoot: "/fixture/source",
+      suite,
+      instrumentation,
+      url: "http://fixture.test/index.html",
+      outputDir: firstDir,
+      repairWaves: 0,
+      traceNumbers: [1],
+      verifySuite: async ({ suite: currentSuite }) => verification({
+        traceNumber: 1,
+        trace: currentSuite.traces[0],
+        probeId: "probe-a",
+        status: "failed",
+        passedProbeIds: ["probe-b"]
+      })
+    });
+    const policies = [];
+    const retry = await runWaveTraceSelection({
+      profile: {},
+      sourceRoot: "/fixture/source",
+      suite,
+      instrumentation,
+      url: "http://fixture.test/index.html",
+      outputDir: retryDir,
+      retryReportPath: first.reportPath,
+      checkpointOnly: true,
+      verifySuite: async () => {
+        throw new Error("checkpoint-only retry must not run discovery verification");
+      },
+      repairTraces: async ({
+        suite: currentSuite,
+        stateBootstrapPolicy,
+        outputDir: repairDir
+      }) => {
+        policies.push(stateBootstrapPolicy);
+        return {
+          traceSuite: structuredClone(currentSuite),
+          reportPath: join(repairDir, "repair-report.json"),
+          report: {
+            results: [{
+              traceNumber: 1,
+              traceName: currentSuite.traces[0].name,
+              status: "trigger_injection_ineligible",
+              resolution: "the trigger has no safe condition-only fixture",
+              stateBootstrap: {
+                mode: "ineligible",
+                reason: "the trigger has no safe condition-only fixture"
+              },
+              failureClassification: {
+                version: 1,
+                stage: "classify_trigger_injection_failure",
+                classification: "code_issue",
+                reason: "the candidate source omits the activation transition",
+                sourceEvidence: []
+              },
+              rounds: [],
+              trace: currentSuite.traces[0]
+            }]
+          }
+        };
+      }
+    });
+
+    assert.deepEqual(policies, ["require"]);
+    assert.deepEqual(
+      retry.report.waves.map((wave) => wave.phase),
+      ["trigger_injection"]
+    );
+    assert.deepEqual(retry.report.retry.scheduledTraceNumbers, [1]);
+    assert.equal(
+      retry.report.iterations[0].repair.status,
+      "trigger_injection_ineligible"
+    );
+    assert.equal(retry.report.coverage[0].status, "code_issue");
+    assert.equal(retry.report.summary.codeIssueTargets, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 function fixture() {

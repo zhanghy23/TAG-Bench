@@ -83,16 +83,31 @@ export async function replayTraceInput(options) {
     const traceWithDeterminism = suite.determinism && !trace.determinism
       ? { ...trace, determinism: suite.determinism }
       : trace;
+    let traceRuntimeRoot = runtimeRoot;
+    const executionContext = trace.benchmarkExecutionContext || null;
+    if (["trigger_condition", "predecessor_checkpoint"].includes(executionContext?.mode)) {
+      if (!executionContext.runtimeRoot) {
+        throw new Error(
+          `trace ${trace.name} execution fixture is missing runtimeRoot`
+        );
+      }
+      const prepared = await prepareGameRoot({
+        root: executionContext.runtimeRoot,
+        path: options.path || "/index.html",
+        autoBuild: !options.noBuild
+      });
+      traceRuntimeRoot = prepared.runtimeRoot;
+    }
     await writeJson(tracePath, traceWithDeterminism);
     await replayTrace({
       ...options,
       trace: tracePath,
-      root: runtimeRoot,
+      root: traceRuntimeRoot,
       video: videoPath,
       screenshot: screenshotPath,
       videoDir: undefined,
       screenshotDir: undefined,
-      noBuild: Boolean(runtimeRoot)
+      noBuild: Boolean(traceRuntimeRoot)
     });
     artifacts.push({
       index,
@@ -101,7 +116,8 @@ export async function replayTraceInput(options) {
       coverage: trace.coverage,
       trace: tracePath,
       video: videoPath,
-      screenshot: screenshotPath
+      screenshot: screenshotPath,
+      executionContext
     });
   }
   return artifacts;

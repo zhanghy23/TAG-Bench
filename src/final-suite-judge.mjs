@@ -13,15 +13,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "final-suite-judge.system.md");
 const DEFAULT_MAX_SUBMISSION_VIDEO_BYTES = 2.5 * 1024 * 1024;
 
-export const VISUAL_QUALITY_RUBRIC = Object.freeze([
-  { id: "motion_fluidity", label: "Motion fluidity", weight: 0.25 },
-  { id: "visual_aesthetics", label: "Visual aesthetics", weight: 0.20 },
-  { id: "readability", label: "Readability and clarity", weight: 0.15 },
-  { id: "thematic_coherence", label: "Thematic coherence", weight: 0.15 },
-  { id: "interaction_feedback", label: "Interaction feedback", weight: 0.15 },
-  { id: "composition_polish", label: "Composition and polish", weight: 0.10 }
-]);
-
 export async function judgeFinalTraceSuite({
   profile,
   suite,
@@ -90,7 +81,6 @@ export async function judgeFinalTraceSuite({
       purpose: trace.purpose || "",
       assignedTargetCount: assignedTargets.length,
       assignedTargets,
-      visualQualityRubric: VISUAL_QUALITY_RUBRIC,
       replay: {
         durationMs,
         plannedDurationMs: selection?.replayDurationMs ?? null,
@@ -147,10 +137,10 @@ export async function judgeFinalTraceSuite({
                 type: "text",
                 text: [
                   "Evaluate this final selected replay.",
+                  "The harness has already established that every assigned target's trigger condition was reached. Do not re-judge trigger entry; judge only the expected downstream effect.",
                   audioAvailable
                     ? "Judge every assigned target independently from visible and audible replay evidence."
                     : "Judge every assigned target independently from visible replay evidence; this file has no audio stream.",
-                  "Then score the video's overall visual quality using every supplied dimension.",
                   JSON.stringify(batchMetadata, null, 2)
                 ].join("\n\n")
               },
@@ -178,7 +168,6 @@ export async function judgeFinalTraceSuite({
     const validated = validateFinalSuiteJudgeResult({
       version: 1,
       targetResults: batchResults.flatMap((result) => result.targetResults),
-      visualQuality: batchResults[0].visualQuality,
       summary: batchResults.map((result) => result.summary).join(" ")
     }, assignedTargets.map((target) => target.targetId));
     validated.traceIndex = index + 1;
@@ -187,9 +176,6 @@ export async function judgeFinalTraceSuite({
     validated.videoDurationMs = durationMs;
     validated.audioAvailable = audioAvailable;
     validated.plannedDurationMs = selection?.replayDurationMs ?? null;
-    validated.visualQuality.overallScore = calculateVisualScore(
-      validated.visualQuality.dimensions
-    );
     await writeJson(resultPath, validated);
     results.push(validated);
     onProgress({ type: "completed", index, total: suite.traces.length, trace, result: validated });
@@ -232,39 +218,10 @@ export function validateFinalSuiteJudgeResult(result, expectedTargetIds) {
   for (const targetId of expected) {
     if (!seen.has(targetId)) throw new Error(`judge omitted ${targetId}`);
   }
-  if (!result.visualQuality || !Array.isArray(result.visualQuality.dimensions)) {
-    throw new Error("visualQuality.dimensions must be an array");
-  }
-  const dimensions = new Map(VISUAL_QUALITY_RUBRIC.map((item) => [item.id, item]));
-  const dimensionSeen = new Set();
-  for (const item of result.visualQuality.dimensions) {
-    if (!dimensions.has(item?.id)) throw new Error(`unknown visual dimension ${item?.id}`);
-    if (dimensionSeen.has(item.id)) throw new Error(`duplicate visual dimension ${item.id}`);
-    if (!Number.isFinite(Number(item.score)) || Number(item.score) < 0 || Number(item.score) > 10) {
-      throw new Error(`visual dimension ${item.id} score must be in 0..10`);
-    }
-    if (typeof item.evidence !== "string" || !item.evidence.trim()) {
-      throw new Error(`visual dimension ${item.id} requires evidence`);
-    }
-    if (!Array.isArray(item.issues)) throw new Error(`visual dimension ${item.id} issues must be an array`);
-    dimensionSeen.add(item.id);
-  }
-  for (const id of dimensions.keys()) {
-    if (!dimensionSeen.has(id)) throw new Error(`judge omitted visual dimension ${id}`);
-  }
   if (typeof result.summary !== "string" || !result.summary.trim()) {
     throw new Error("final suite judge summary is required");
   }
   return result;
-}
-
-export function calculateVisualScore(dimensions) {
-  const scores = new Map(dimensions.map((item) => [item.id, Number(item.score)]));
-  const weighted = VISUAL_QUALITY_RUBRIC.reduce(
-    (sum, rule) => sum + scores.get(rule.id) * rule.weight,
-    0
-  );
-  return round(weighted, 2);
 }
 
 export function splitIntoBatches(items, requestedSize = 12) {
@@ -281,11 +238,18 @@ export function splitIntoBatches(items, requestedSize = 12) {
 
 export function aggregateFinalSuiteJudgments({ suite, selectionReport, results }) {
   const allTargetRows = Array.isArray(selectionReport.coverage) ? selectionReport.coverage : [];
-  const byTarget = new Map();
+  const judgmentsByTarget = new Map();
   const perVideo = results.map((result) => {
     for (const target of result.targetResults) {
-      if (byTarget.has(target.targetId)) throw new Error(`target judged by multiple videos: ${target.targetId}`);
-      byTarget.set(target.targetId, { ...target, traceName: result.traceName });
+      if (!judgmentsByTarget.has(target.targetId)) {
+        judgmentsByTarget.set(target.targetId, []);
+      }
+      judgmentsByTarget.get(target.targetId).push({
+        ...target,
+        traceIndex: result.traceIndex,
+        traceName: result.traceName,
+        videoPath: result.videoPath
+      });
     }
     const passed = result.targetResults.filter((target) => target.status === "pass").length;
     return {
@@ -296,49 +260,96 @@ export function aggregateFinalSuiteJudgments({ suite, selectionReport, results }
       targetsJudged: result.targetResults.length,
       targetsPassed: passed,
       targetsFailed: result.targetResults.length - passed,
-      visualScore: result.visualQuality.overallScore,
-      dimensionScores: Object.fromEntries(
-        result.visualQuality.dimensions.map((item) => [item.id, Number(item.score)])
-      ),
       summary: result.summary
     };
   });
   const expectedEvaluated = new Set(suite.evaluationCatalog.map((entry) => entry.targetId));
   for (const targetId of expectedEvaluated) {
-    if (!byTarget.has(targetId)) throw new Error(`final report is missing judged target ${targetId}`);
+    if (!judgmentsByTarget.has(targetId)) {
+      throw new Error(`final report is missing judged target ${targetId}`);
+    }
   }
 
-  const totalDurationMs = perVideo.reduce((sum, item) => sum + Number(item.videoDurationMs), 0);
-  if (!(totalDurationMs > 0)) throw new Error("total judged video duration must be positive");
-  const weightedVisualScore = round(
-    perVideo.reduce(
-      (sum, item) => sum + item.visualScore * Number(item.videoDurationMs),
-      0
-    ) / totalDurationMs,
-    2
+  const aggregatedJudgments = [...judgmentsByTarget.entries()].map(
+    ([targetId, judgments]) => {
+      const passing = judgments.filter((item) => item.status === "pass");
+      const representative = passing[0] || judgments[0];
+      return {
+        ...representative,
+        targetId,
+        status: passing.length > 0 ? "pass" : "fail",
+        judgmentCount: judgments.length,
+        passingJudgmentCount: passing.length,
+        failingJudgmentCount: judgments.length - passing.length,
+        judgments
+      };
+    }
   );
-  const weightedDimensionScores = Object.fromEntries(
-    VISUAL_QUALITY_RUBRIC.map((rule) => [
-      rule.id,
-      round(
-        perVideo.reduce(
-          (sum, item) => sum + item.dimensionScores[rule.id] * Number(item.videoDurationMs),
-          0
-        ) / totalDurationMs,
-        2
-      )
-    ])
+  const aggregatedByTarget = new Map(
+    aggregatedJudgments.map((item) => [item.targetId, item])
   );
-  const passedTargetIds = [...byTarget.values()]
+  const passedTargetIds = aggregatedJudgments
     .filter((target) => target.status === "pass")
     .map((target) => target.targetId)
     .sort();
-  const failedTargetIds = [...byTarget.values()]
-    .filter((target) => target.status === "fail")
-    .map((target) => target.targetId)
+  const passedSet = new Set(passedTargetIds);
+  const totalTargetIds = unique(
+    allTargetRows.map((row) => row.targetId).filter(Boolean)
+  );
+  if (totalTargetIds.length === 0) {
+    totalTargetIds.push(...unique(suite.evaluationCatalog.map((item) => item.targetId)));
+  }
+  const dynamicTargetIds = totalTargetIds.filter((targetId) => {
+    if (passedSet.has(targetId)) return false;
+    const row = allTargetRows.find((item) => item.targetId === targetId);
+    return isDynamicTarget(row);
+  }).sort();
+  const dynamicSet = new Set(dynamicTargetIds);
+  const failedTargetIds = totalTargetIds
+    .filter((targetId) => !passedSet.has(targetId) && !dynamicSet.has(targetId))
     .sort();
+  const targetResults = totalTargetIds.map((targetId) => {
+    const judged = aggregatedByTarget.get(targetId);
+    if (judged) return judged;
+    const row = allTargetRows.find((item) => item.targetId === targetId) || {};
+    const dynamic = dynamicSet.has(targetId);
+    return {
+      targetId,
+      status: dynamic ? "dynamic" : "fail",
+      verificationMode: ["skip", "skip_unmet"].includes(row.status)
+        ? "skip"
+        : row.verificationMode || row.status || "not_evaluated",
+      evidence: row.reason || row.failureClassification?.reason ||
+        (dynamic
+          ? "The requirement is reserved for the dynamic score."
+          : "No selected replay produced passing outcome evidence."),
+      confidence: dynamic ? null : 1,
+      startMs: null,
+      endMs: null,
+      traceName: null,
+      judgmentCount: 0,
+      passingJudgmentCount: 0,
+      failingJudgmentCount: 0,
+      judgments: [],
+      failureClassification: row.failureClassification || null
+    };
+  }).sort((a, b) => a.targetId.localeCompare(b.targetId));
   const statusCounts = countBy(allTargetRows, (row) => row.status);
-  const sourceTargets = Number(selectionReport.summary?.sourceTraces || allTargetRows.length);
+  const sourceTargets = totalTargetIds.length;
+  const sourceProbeTargets = suite.evaluationCatalog.filter(
+    (entry) => entry.verificationMode !== "visual_fallback"
+  ).length;
+  const visualFallbackTargets = suite.evaluationCatalog.length - sourceProbeTargets;
+  const baseScore = scorePercent(passedTargetIds.length, sourceTargets);
+  const dynamicScore = scorePercent(dynamicTargetIds.length, sourceTargets);
+  const potentialScore = scorePercent(
+    passedTargetIds.length + dynamicTargetIds.length,
+    sourceTargets
+  );
+  const totalDurationMs = perVideo.reduce(
+    (sum, item) => sum + Number(item.videoDurationMs || 0),
+    0
+  );
   return {
     version: 1,
     status: "completed",
@@ -346,32 +357,50 @@ export function aggregateFinalSuiteJudgments({ suite, selectionReport, results }
     model: null,
     summary: {
       sourceTargets,
-      triggerCoveredTargets: expectedEvaluated.size,
-      vlmEvaluatedTargets: byTarget.size,
+      triggerCoveredTargets: sourceProbeTargets,
+      visualFallbackTargets,
+      vlmEvaluatedTargets: judgmentsByTarget.size,
       vlmPassedTargets: passedTargetIds.length,
-      vlmFailedTargets: failedTargetIds.length,
-      achievedOfAllSourceTargets: round(passedTargetIds.length / sourceTargets, 4),
-      achievedOfVlmEvaluatedTargets: round(passedTargetIds.length / byTarget.size, 4),
+      vlmFailedTargets: aggregatedJudgments.filter(
+        (item) => item.status === "fail"
+      ).length,
+      directlyUnmetTargets: allTargetRows.filter(
+        (row) => row.status === "skip_unmet" || row.status === "skip"
+      ).length,
+      failedTargets: failedTargetIds.length,
+      dynamicTargets: dynamicTargetIds.length,
+      achievedOfAllSourceTargets: sourceTargets > 0
+        ? round(passedTargetIds.length / sourceTargets, 4)
+        : 0,
+      achievedOfVlmEvaluatedTargets: judgmentsByTarget.size > 0
+        ? round(passedTargetIds.length / judgmentsByTarget.size, 4)
+        : 0,
+      passRateScore: baseScore,
+      dynamicScore,
+      potentialScore,
+      displayScore: `${baseScore.toFixed(2)} (+${dynamicScore.toFixed(2)})`,
       ignoredUncoveredTargets: statusCounts.ignored_uncovered || 0,
       excludedTargets: statusCounts.excluded || 0,
       judgedVideos: perVideo.length,
-      totalVideoDurationMs: totalDurationMs,
-      durationWeightedVisualScore: weightedVisualScore
+      totalVideoDurationMs: totalDurationMs
     },
-    visualQuality: {
-      scale: "0-10",
-      aggregation: "actual-video-duration-weighted mean",
-      overallScore: weightedVisualScore,
-      dimensions: weightedDimensionScores,
-      rubric: VISUAL_QUALITY_RUBRIC
+    score: {
+      denominator: sourceTargets,
+      passed: passedTargetIds.length,
+      dynamic: dynamicTargetIds.length,
+      base: baseScore,
+      dynamicAddition: dynamicScore,
+      potential: potentialScore,
+      display: `${baseScore.toFixed(2)} (+${dynamicScore.toFixed(2)})`
     },
     targets: {
       passedTargetIds,
       failedTargetIds,
+      dynamicTargetIds,
       notVlmEvaluated: allTargetRows
-        .filter((row) => !byTarget.has(row.targetId))
+        .filter((row) => !judgmentsByTarget.has(row.targetId))
         .map((row) => ({ targetId: row.targetId, status: row.status, reason: row.reason || null })),
-      results: [...byTarget.values()].sort((a, b) => a.targetId.localeCompare(b.targetId))
+      results: targetResults
     },
     videos: perVideo
   };
@@ -384,13 +413,40 @@ function validateInputs(suite, selectionReport) {
   if (!Array.isArray(selectionReport?.selected)) {
     throw new Error("final selection report requires selected array");
   }
-  const assigned = suite.traces.flatMap((trace) => trace.coverage || []);
-  if (new Set(assigned).size !== assigned.length) {
-    throw new Error("final Trace Suite target assignments must be disjoint");
+  const catalogIds = new Set(suite.evaluationCatalog.map((item) => item.targetId));
+  const assigned = new Set();
+  for (const trace of suite.traces) {
+    const coverage = trace.coverage || [];
+    if (new Set(coverage).size !== coverage.length) {
+      throw new Error(`final Trace ${trace.name} contains duplicate target coverage`);
+    }
+    for (const targetId of coverage) {
+      if (!catalogIds.has(targetId)) {
+        throw new Error(`final Trace ${trace.name} references unknown target ${targetId}`);
+      }
+      assigned.add(targetId);
+    }
   }
-  if (assigned.length !== suite.evaluationCatalog.length) {
-    throw new Error("final Trace Suite must assign every evaluationCatalog target exactly once");
+  for (const targetId of catalogIds) {
+    if (!assigned.has(targetId)) {
+      throw new Error(`final Trace Suite does not assign evaluation target ${targetId}`);
+    }
   }
+}
+
+function isDynamicTarget(row) {
+  if (!row) return false;
+  if (row.verificationMode === "composite_required" ||
+      row.status === "composite_required") {
+    return true;
+  }
+  return row.status === "replay_trace_issue" ||
+    row.failureClassification?.classification === "replay_trace_issue";
+}
+
+function scorePercent(numerator, denominator) {
+  if (!(denominator > 0)) return 0;
+  return round(Number(numerator) / Number(denominator) * 100, 2);
 }
 
 function compactTarget(entry) {
@@ -398,9 +454,18 @@ function compactTarget(entry) {
   return {
     targetId: entry.targetId,
     requirement: scenario.originalTarget || entry.purpose || "",
+    condition: scenario.targetCondition || scenario.triggerState?.description || "",
     triggerState: scenario.triggerState?.description || "",
-    expectedOutcome: scenario.expectedOutcome?.description || ""
+    expectedOutcome: scenario.expectedOutcome?.description || "",
+    verificationMode: entry.verificationMode || "source_probe",
+    visualProbe: entry.verificationMode === "visual_fallback"
+      ? entry.visualProbe || null
+      : null
   };
+}
+
+function unique(values) {
+  return [...new Set(values)];
 }
 
 async function findReplayVideo(videoDir, stem) {

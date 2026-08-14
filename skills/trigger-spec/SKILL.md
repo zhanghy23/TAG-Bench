@@ -1,168 +1,194 @@
 ---
 name: trigger-spec
-description: Derive source-grounded, mechanically locatable probe plans for HTML game replay traces. Use after target scenarios and replay traces have been generated, when each trace must be mapped to one exact source anchor and one closed probe template that proves entry into the trigger state without judging the expected outcome.
+description: Classify every structured HTML game trigger condition and replay trace into one single probe, a missing requirement, or a condition that requires unsupported composite instrumentation.
 ---
 
 # Trigger Specification
 
-Map every supplied scenario and replay trace to exactly one trigger boundary, one exact source
-anchor, and one closed `probeTemplate`. Generate plans only; do not instrument code, execute
-traces, judge results, repair actions, or produce visual verification plans.
+Return exactly one disposition for every supplied structured requirement and replay trace:
 
-## Separate Trigger From Outcome
+- `single_probe`: one source location and one of the seven closed templates can prove the complete
+  trigger condition. This is the only disposition that proceeds to source instrumentation.
+- `requirement_missing`: source inspection conclusively proves that the candidate game does not
+  implement the requirement. This is a benchmark failure and receives no probe.
+- `composite_required`: the game implements the requirement, but no single source location and no
+  one closed template can prove its complete trigger. Multiple source observations would be needed.
+  Report this limitation only; do not design, return, or instrument a composite probe.
 
-Choose the earliest, narrowest boundary that proves the replay entered `scenario.triggerState`:
+Never return a visual fallback or any legacy disposition. Generate plans only; do not instrument,
+execute, judge, or repair.
 
-- Use accepted input or successful hit-test entry for an interaction trigger.
-- Use branch entry for a rule or mechanic trigger.
-- Use a completed call statement for behavior initiated through a helper.
-- Use a lifecycle boundary for page, scene, round, or entity initialization.
-- Use a value or transition template only when reaching a location cannot distinguish the
-  required trigger state.
+## Trigger, Not Outcome
 
-Reaching the trigger is sufficient even if downstream code later produces a wrong result.
-Never assert `scenario.expectedOutcome`. Copy excluded visual, audio, animation, score, life,
-text, or other downstream results into `triggerBoundary.excludedOutcomes`.
+Prove only that the replay entered `requirement.condition`. Never assert
+`requirement.expectedOutcome`. Copy excluded visual, audio, animation, score, life, text, or other
+downstream results into `triggerBoundary.excludedOutcomes` for `single_probe`.
 
-## Choose One Closed Template
+Prefer the earliest, narrowest activation boundary that proves the complete condition: accepted
+input, successful hit-test, branch entry, completed initiating call, lifecycle entry, or required
+state transition.
 
-Choose exactly one template from this table. Never invent a template and never return
-`spanKind`, `capture`, or a typed assertion; the harness derives those fields deterministically.
+## Seven Closed Single-Probe Templates
+
+Every `single_probe` chooses exactly one template:
 
 | `probeTemplate` | Harness expansion | Use when |
 | --- | --- | --- |
-| `function_reached` | `function + function_entry + reached` | Entering the function proves the trigger. |
-| `branch_reached` | `branch + branch_entry + reached` | Entering the selected branch proves the trigger. |
-| `statement_before_reached` | `statement + before_statement + reached` | Arrival immediately before the statement proves the trigger. |
-| `statement_after_reached` | `statement + after_statement + reached` | Completion of the statement proves the trigger. Prefer this for function-call or assignment statements. |
-| `expression_result` | `expression + wrap_expression + expression_result` | Only the anchored expression's evaluated result distinguishes the trigger. |
-| `statement_state_value` | `statement + after_statement + state_value` | A side-effect-free in-scope value after the statement distinguishes the trigger. |
-| `statement_state_transition` | `statement + around_statement + state_transition` | A before/after state change across one statement distinguishes the trigger. |
+| `function_reached` | function entry + reached | Entering a function proves the condition. |
+| `branch_reached` | branch entry + reached | Entering a branch proves the condition. |
+| `statement_before_reached` | before statement + reached | Arrival before the statement proves it. |
+| `statement_after_reached` | after statement + reached | Statement completion proves it. |
+| `expression_result` | wrapped expression result | The expression value distinguishes it. |
+| `statement_state_value` | state value after statement | One side-effect-free value distinguishes it. |
+| `statement_state_transition` | before/after around statement | One value transition distinguishes it. |
 
-Prefer the first four reached templates. Use the last three only when source-location reachability
-alone is insufficient.
+Prefer reached templates. A `statement_state_value` expression may be a side-effect-free boolean
+conjunction, such as `this.state === "active" && enemy.origin === "splitter-child"`, when every term
+is available at the same runtime source location. This remains one single probe.
 
-Examples:
+Do not return `anchor.spanKind`, `capture`, or a typed assertion. The harness derives them.
+Reached templates require `assertionParameters: null`.
 
-- A scheduled `hop(...)` call was initiated: `statement_after_reached`.
-- A damage branch was entered: `branch_reached`.
-- A predicate must evaluate to `true`: `expression_result`.
-- A state must change across one assignment: `statement_state_transition`.
+For `expression_result`:
 
-## Return One Exact Anchor
+```json
+{ "operator": "===", "expected": true }
+```
 
-`anchor` is a machine-location contract:
-
-- Return exactly one primary anchor for each source-grounded trace.
-- Copy `anchor.exactSource` verbatim from one contiguous source span.
-- The exact text must identify one syntax span and occur exactly once inside the specified
-  `sourceFile` and `symbol`.
-- Never combine fragments, rewrite source, derive a synthetic condition, or use line numbers as
-  a substitute for exact text.
-- Match the source shape required by the selected template: complete function, branch,
-  statement, or expression.
-- For `expression_result`, return only the expression and omit its trailing semicolon.
-- Evidence may cite several locations, but only `anchor` designates the capture site.
-
-## Supply Parameters Only For Advanced Templates
-
-Set `assertionParameters` to `null` for all reached templates.
-
-For `expression_result`, return:
+For `statement_state_value`:
 
 ```json
 {
+  "expression": "sideEffectFreeValue",
   "operator": "===",
   "expected": true
 }
 ```
 
-For `statement_state_value`, return:
+For `statement_state_transition`:
 
 ```json
-{
-  "expression": "sideEffectFreeValue",
-  "operator": "===",
-  "expected": "required trigger-state value"
-}
+{ "expression": "sideEffectFreeValue", "operator": "changed" }
 ```
 
-For `statement_state_transition`, return:
+Allowed value operators are `===`, `!==`, `>`, `>=`, `<`, and `<=`. Transitions also allow
+`changed`, `increased`, or `decreased`. Expressions must be side-effect-free and in scope.
 
-```json
-{
-  "expression": "sideEffectFreeValue",
-  "operator": "changed"
-}
-```
+## Exact Anchors
 
-Allowed value operators are `===`, `!==`, `>`, `>=`, `<`, and `<=`. Transition templates may
-also use `changed`, `increased`, or `decreased`; omit `expected` for those three operators.
-Every expression must be side-effect-free and in scope at the capture site.
+Each single probe has one mechanically locatable anchor:
 
-## Source Grounding
+- Copy `exactSource` verbatim from one contiguous span.
+- It must occur exactly once in `sourceFile` and `symbol`.
+- Normally use the syntax span acted on by the template. When that inner span is repeated, use the
+  smallest unique enclosing syntax span containing exactly one intended inner span. Instrumentation
+  still fires inside the intended callback or branch, not after merely registering it.
+- Do not combine fragments, rewrite source, synthesize a new branch, or use line numbers.
+- A repeated narrow callback is not grounds for `composite_required` when a unique enclosing
+  registration, assignment, call, or statement identifies the intended runtime span.
 
-- Cite only existing paths, symbols, expressions, states, and call sites.
-- Do not assume the trace succeeds.
-- Return `not_found` rather than a compound, non-unique, outcome-dependent, or
-  non-instrumentable anchor.
-- Preserve `targetId`, `traceName`, and `purpose` exactly and preserve input order.
+## Three-State Decision
+
+Choose in this order:
+
+1. Can one anchor, including one safe conjunction or one transition, prove the complete trigger?
+   Return `single_probe`.
+2. Does the source conclusively omit the requirement? Return `requirement_missing` with concrete
+   absence evidence and `finalDecision.requirementSatisfied=false`.
+3. Otherwise, if the source implements the requirement but proving the complete trigger requires
+   observations from more than one runtime location, return `composite_required` with implementation
+   evidence and explicit attempted single-probe strategies.
+
+Do not return a partial single probe that proves only one clause of the trigger. Do not describe
+component anchors, ordered steps, correlation IDs, entity matching, or a composite implementation.
 
 ## Output
 
-Return exactly one version 4 JSON object and no Markdown:
+Return exactly one version 6 JSON object and no Markdown.
+
+Single probe:
 
 ```json
 {
-  "version": 4,
-  "probePlans": [
-    {
-      "targetId": "exact scenario.targetId",
-      "traceName": "exact trace.name",
-      "purpose": "exact trace.purpose",
-      "status": "source_grounded",
-      "probeTemplate": "statement_after_reached",
-      "triggerBoundary": {
-        "kind": "input_accepted | hit_test_success | function_call | branch_entry | lifecycle_entry | state_transition",
-        "description": "single trigger boundary",
-        "whyThisProvesTrigger": "why the selected template and anchor prove triggerState entry",
-        "excludedOutcomes": ["downstream expected outcome excluded from probe validation"]
-      },
-      "anchor": {
-        "sourceFile": "relative/source/file.ts",
-        "symbol": "existing function, method, class, or state symbol",
-        "exactSource": "one verbatim contiguous source span"
-      },
-      "assertionParameters": null,
-      "sourceEvidence": [
-        {
-          "sourceFile": "relative/source/file.ts",
-          "symbol": "existing symbol",
-          "evidence": "why the anchor proves triggerState entry"
-        }
-      ]
-    }
-  ]
+  "version": 6,
+  "probePlans": [{
+    "targetId": "exact requirement.targetId",
+    "traceName": "exact trace.name",
+    "purpose": "exact trace.purpose",
+    "status": "single_probe",
+    "probeTemplate": "statement_state_value",
+    "triggerBoundary": {
+      "kind": "input_accepted",
+      "description": "complete trigger boundary",
+      "whyThisProvesTrigger": "why this one observation is sufficient",
+      "excludedOutcomes": ["downstream expected result"]
+    },
+    "anchor": {
+      "sourceFile": "src/main.ts",
+      "symbol": "Game.bindInput",
+      "exactSource": "verbatim statement"
+    },
+    "assertionParameters": {
+      "expression": "this.state === 'active' && this.autoFire === true",
+      "operator": "===",
+      "expected": true
+    },
+    "sourceEvidence": []
+  }]
 }
 ```
 
-For no reliable anchor, return:
+Missing requirement:
 
 ```json
 {
-  "targetId": "exact scenario.targetId",
-  "traceName": "exact trace.name",
-  "purpose": "exact trace.purpose",
-  "status": "not_found",
-  "probeTemplate": "not_found",
-  "triggerBoundary": null,
-  "anchor": null,
-  "assertionParameters": null,
-  "sourceEvidence": [],
-  "reason": "concise explanation"
+  "version": 6,
+  "probePlans": [{
+    "targetId": "exact id",
+    "traceName": "exact name",
+    "purpose": "exact purpose",
+    "status": "requirement_missing",
+    "probeTemplate": null,
+    "triggerBoundary": null,
+    "anchor": null,
+    "assertionParameters": null,
+    "sourceEvidence": [],
+    "implementationEvidence": [{
+      "sourceFile": "src/main.ts",
+      "symbol": "inspected related symbol",
+      "evidence": "concrete affirmative evidence of omission"
+    }],
+    "reason": "the requirement is not implemented",
+    "finalDecision": { "requirementSatisfied": false }
+  }]
 }
 ```
 
-Before returning, verify that every plan uses one listed template, every reached template has
-`assertionParameters: null`, every advanced template has the required parameters, and the plan
-count and order exactly match the supplied scenarios and traces.
+Composite required but not supported:
+
+```json
+{
+  "version": 6,
+  "probePlans": [{
+    "targetId": "exact id",
+    "traceName": "exact name",
+    "purpose": "exact purpose",
+    "status": "composite_required",
+    "probeTemplate": null,
+    "triggerBoundary": null,
+    "anchor": null,
+    "assertionParameters": null,
+    "sourceEvidence": [],
+    "implementationEvidence": [{
+      "sourceFile": "src/main.ts",
+      "symbol": "implementation symbol",
+      "evidence": "why the requirement is implemented"
+    }],
+    "attemptedSingleProbeStrategies": [
+      "why the closest single anchor proves only part of the condition",
+      "why no state-value conjunction or transition is available at one source location"
+    ],
+    "reason": "the complete trigger requires multiple source observations; composite instrumentation is not generated"
+  }]
+}
+```

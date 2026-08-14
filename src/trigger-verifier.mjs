@@ -10,6 +10,7 @@ import {
   createTraceTimeline,
   focusElement,
   getRandomSeed,
+  installReplayPointer,
   replayEvents,
   validateTrace
 } from "./replayer.mjs";
@@ -30,6 +31,7 @@ export async function verifyTriggerSuite({
   headed = false,
   outputDir = process.cwd(),
   traceNumbers,
+  captureTriggerScreenshots = false,
   playwright
 }) {
   if (!Array.isArray(suite?.traces)) throw new Error("trace suite must contain traces");
@@ -69,6 +71,10 @@ export async function verifyTriggerSuite({
       try {
         const spec = suite.triggerSpecs[index];
         const instrumented = instrumentation.entries[index];
+        const probePlan = suite.probePlans?.[index] || null;
+        const visualFallback =
+          probePlan?.status === "visual_fallback" ||
+          instrumented?.status === "visual_fallback";
         const result = await verifyOneTrace({
           browser,
           trace: suite.determinism && !trace.determinism
@@ -76,10 +82,13 @@ export async function verifyTriggerSuite({
             : trace,
           spec,
           instrumented,
+          probePlan,
           index,
           url: targetUrl,
           outputDir: resolve(outputDir),
-          probeDefinitions
+          probeDefinitions,
+          captureTriggerScreenshots:
+            Boolean(captureTriggerScreenshots && visualFallback)
         });
         results.push(result);
         const probeProgress = result.probeSummary
@@ -130,17 +139,32 @@ export async function verifyOneTrace({
   trace,
   spec,
   instrumented,
+  probePlan,
   index,
   url,
   outputDir,
-  probeDefinitions
+  probeDefinitions,
+  captureTriggerScreenshots = false
 }) {
+  const visualFallback =
+    probePlan?.status === "visual_fallback" ||
+    instrumented?.status === "visual_fallback";
+  const targetId =
+    probePlan?.targetId ||
+    spec?.targetId ||
+    trace?.coverage?.[0] ||
+    null;
   const base = {
     index,
     traceName: trace?.name,
     purpose: trace?.purpose,
-    probeId: instrumented?.probeId || null,
-    assertion: spec?.probeAssertion || null
+    probeId: visualFallback
+      ? visualProbeIdFor(targetId)
+      : instrumented?.probeId || null,
+    assertion: visualFallback ? null : spec?.probeAssertion || null,
+    verificationMode: visualFallback
+      ? "visual_fallback"
+      : instrumented?.verificationMode || spec?.probeDisposition || "single_probe"
   };
   if (!spec || spec.traceName !== trace.name) {
     return { ...base, status: "failed", reason: "trigger spec does not match trace" };
@@ -148,7 +172,7 @@ export async function verifyOneTrace({
   if (!instrumented || instrumented.traceName !== trace.name) {
     return { ...base, status: "failed", reason: "instrumentation entry does not match trace" };
   }
-  if (instrumented.status !== "instrumented") {
+  if (!visualFallback && instrumented.status !== "instrumented") {
     return {
       ...base,
       status: "failed",
@@ -189,8 +213,8 @@ export async function verifyOneTrace({
       adapterInitScript: trace.determinism?.adapterInitScript
     });
     await installTriggerProbeRuntime(context, {
-      targetProbeId: instrumented.probeId,
-      assertion: spec.probeAssertion,
+      targetProbeId: visualFallback ? null : instrumented.probeId,
+      assertion: visualFallback ? null : spec.probeAssertion,
       assertionsByProbeId: Object.fromEntries(
         (probeDefinitions || []).map((definition) => [
           definition.probeId,
@@ -209,18 +233,26 @@ export async function verifyOneTrace({
     if (trace.target?.focusSelector) {
       await focusElement(page, trace.target.focusSelector);
     }
+    if (captureTriggerScreenshots) {
+      await installReplayPointer(page);
+    }
     if (trace.target?.startDelayMs) {
       const startupTimeline = createTraceTimeline(page, trace);
       await startupTimeline.advanceBy(Number(trace.target.startDelayMs));
     }
-    await replayEvents(page, trace, {
+    const triggerCapture = captureTriggerScreenshots
+      ? traceWithTriggerScreenshots(trace, outputDir)
+      : { trace, imagePaths: [] };
+    await replayEvents(page, triggerCapture.trace, {
       timeline: createTraceTimeline(page, trace),
       outputDir,
       strict: true
     });
 
     const snapshot = await readTriggerProbeSnapshot(page);
-    const record = snapshot.records[instrumented.probeId] || null;
+    const record = visualFallback
+      ? null
+      : snapshot.records[instrumented.probeId] || null;
     const probeResults = evaluateProbeSnapshot(
       probeDefinitions || [{
         probeId: instrumented.probeId,
@@ -232,11 +264,18 @@ export async function verifyOneTrace({
       }],
       snapshot.records
     );
-    const ownProbe = probeResults.find(
-      (result) => result.probeId === instrumented.probeId
-    );
-    const evaluation = ownProbe?.evaluation ||
-      evaluateProbeAssertion(spec.probeAssertion, record);
+    const ownProbe = visualFallback
+      ? null
+      : probeResults.find(
+          (result) => result.probeId === instrumented.probeId
+        );
+    const evaluation = visualFallback
+      ? {
+          passed: false,
+          reason: "visual trigger requires multimodal judgment"
+        }
+      : ownProbe?.evaluation ||
+        evaluateProbeAssertion(spec.probeAssertion, record);
     const passedProbeIds = probeResults
       .filter((result) => result.status === "passed")
       .map((result) => result.probeId);
@@ -245,7 +284,9 @@ export async function verifyOneTrace({
       .map((result) => result.probeId);
     return {
       ...base,
-      status: evaluation.passed ? "passed" : "failed",
+      status: visualFallback
+        ? "failed"
+        : evaluation.passed ? "passed" : "failed",
       reason: evaluation.reason,
       evaluation,
       record,
@@ -260,6 +301,7 @@ export async function verifyOneTrace({
       },
       probeResults,
       probeRecords: snapshot.records,
+      triggerScreenshotPaths: triggerCapture.imagePaths,
       runtimeErrors
     };
   } catch (error) {
@@ -272,6 +314,63 @@ export async function verifyOneTrace({
   } finally {
     await context.close();
   }
+}
+
+function traceWithTriggerScreenshots(trace, outputDir) {
+  const events = structuredClone(trace.events || []);
+  const markerIndex = events.findIndex(
+    (event) =>
+      event?.type === "marker" &&
+      event?.label === "trigger state observation window"
+  );
+  if (markerIndex < 0) {
+    throw new Error("visual trigger trace is missing its observation marker");
+  }
+  const marker = events[markerIndex];
+  const markerTime = eventTimeMs(marker, trace);
+  let actionIndex = -1;
+  for (let index = markerIndex - 1; index >= 0; index--) {
+    if (!["wait", "marker", "screenshot"].includes(events[index]?.type)) {
+      actionIndex = index;
+      break;
+    }
+  }
+  const stem = `${String(trace.name || "trace")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "trace"}-visual-trigger`;
+  const beforePath = resolve(outputDir, `${stem}-before.png`);
+  const afterPath = resolve(outputDir, `${stem}-after.png`);
+  if (actionIndex >= 0) {
+    events.splice(actionIndex, 0, {
+      t: eventTimeMs(events[actionIndex], trace),
+      type: "screenshot",
+      path: beforePath
+    });
+  }
+  const shiftedMarkerIndex = events.findIndex(
+    (event) => event === marker ||
+      (event?.type === "marker" &&
+       event?.label === "trigger state observation window")
+  );
+  events.splice(shiftedMarkerIndex + 1, 0, {
+    t: markerTime,
+    type: "screenshot",
+    path: afterPath
+  });
+  return {
+    trace: { ...trace, events },
+    imagePaths: actionIndex >= 0 ? [beforePath, afterPath] : [afterPath]
+  };
+}
+
+function eventTimeMs(event, trace) {
+  if (event?.t != null) return Number(event.t);
+  return Number(event?.frame) * 1000 / Number(trace?.timing?.fps || 60);
+}
+
+function visualProbeIdFor(targetId) {
+  return targetId ? `visual:${targetId}` : null;
 }
 
 export function evaluateProbeSnapshot(probeDefinitions, records = {}) {
@@ -456,6 +555,7 @@ export function buildProbeDefinitions({ suite, instrumentation }) {
     const definitions = [];
     const probeIds = new Set();
     for (const [index, item] of suite.evaluationCatalog.entries()) {
+      if (item?.verificationMode === "visual_fallback") continue;
       if (!item?.probeId || !item?.assertion) {
         throw new Error(
           "evaluation catalog item " + (index + 1) +
@@ -474,7 +574,8 @@ export function buildProbeDefinitions({ suite, instrumentation }) {
         traceNumber: Number(item.originalTraceNumber || index + 1),
         traceName: item.originalTraceName || null,
         purpose: item.purpose || "",
-        assertion: item.assertion
+        assertion: item.assertion,
+        verificationMode: item.verificationMode || "single_probe"
       });
     }
     return definitions;
@@ -505,7 +606,9 @@ export function buildProbeDefinitions({ suite, instrumentation }) {
       traceNumber: index + 1,
       traceName: trace.name,
       purpose: trace.purpose,
-      assertion: spec.probeAssertion
+      assertion: spec.probeAssertion,
+      verificationMode:
+        entry.verificationMode || spec.probeDisposition || "single_probe"
     });
   }
   return definitions;

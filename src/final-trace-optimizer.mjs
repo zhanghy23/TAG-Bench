@@ -17,6 +17,19 @@ export async function optimizeFinalTraceSelection({
     instrumentation,
     selectionReport
   });
+  const tracksVerifiedVisualTargets = selectionReport.coverage.some(
+    (item) =>
+      item.verificationMode === "visual_fallback" &&
+      typeof item.probeId === "string" &&
+      item.probeId.startsWith("visual:")
+  );
+  const visualFallbackCandidates = tracksVerifiedVisualTargets
+    ? []
+    : buildVisualFallbackCandidates({
+        suite,
+        workingSuite,
+        catalog
+      });
   const collected = await collectVerifiedTraceCandidates({
     suite,
     workingSuite,
@@ -24,10 +37,11 @@ export async function optimizeFinalTraceSelection({
     selectionReportPath,
     knownProbeIds: new Set(catalog.map((item) => item.probeId))
   });
+  collected.candidates.push(...visualFallbackCandidates);
   const coverableProbeIds = unique(
     collected.candidates.flatMap((candidate) => candidate.passedProbeIds)
   );
-  if (coverableProbeIds.length === 0) {
+  if (coverableProbeIds.length === 0 && catalog.length > 0) {
     throw new Error("no replayed trace execution passed an instrumented probe");
   }
 
@@ -54,6 +68,34 @@ export async function optimizeFinalTraceSelection({
   });
   const coverableSet = new Set(coverableProbeIds);
   const reportCoverage = selectionReport.coverage.map((item) => {
+    const plan = suite.probePlans?.[Number(item.originalTraceNumber) - 1];
+    if (["skip", "requirement_missing"].includes(plan?.status) ||
+        ["skip", "requirement_missing"].includes(item.status)) {
+      return {
+        ...structuredClone(item),
+        status: "skip_unmet",
+        requirementSatisfied: false,
+        selectedByCandidateId: null,
+        selectedByTraceName: null
+      };
+    }
+    if (plan?.status === "visual_fallback" ||
+        item.verificationMode === "visual_fallback" ||
+        item.status === "visual_fallback") {
+      const visualProbeId = visualProbeIdFor(item.targetId || plan?.targetId);
+      const assignment = assignments.byProbeId.get(visualProbeId);
+      const verifiedVisual = tracksVerifiedVisualTargets;
+      return {
+        ...structuredClone(item),
+        probeId: visualProbeId,
+        status: verifiedVisual
+          ? assignment ? "covered" : "ignored_uncovered"
+          : "visual_fallback",
+        selectedByCandidateId: assignment?.candidateId || null,
+        selectedByOriginalTraceNumber: assignment?.originalTraceNumber || null,
+        selectedByTraceName: assignment?.outputTraceName || null
+      };
+    }
     if (item.status === "excluded" || !item.probeId) {
       return {
         ...structuredClone(item),
@@ -63,9 +105,13 @@ export async function optimizeFinalTraceSelection({
       };
     }
     if (!coverableSet.has(item.probeId)) {
+      const failureClassification = item.failureClassification?.classification ||
+        (["code_issue", "replay_trace_issue"].includes(item.status)
+          ? item.status
+          : null);
       return {
         ...structuredClone(item),
-        status: "ignored_uncovered",
+        status: failureClassification || "ignored_uncovered",
         selectedByCandidateId: null,
         selectedByTraceName: null
       };
@@ -85,13 +131,27 @@ export async function optimizeFinalTraceSelection({
   const excluded = reportCoverage.filter(
     (item) => item.status === "excluded"
   );
+  const visualFallback = reportCoverage.filter(
+    (item) => item.status === "visual_fallback"
+  );
+  const skippedUnmet = reportCoverage.filter(
+    (item) => item.status === "skip_unmet"
+  );
+  const codeIssues = reportCoverage.filter(
+    (item) => item.status === "code_issue"
+  );
+  const replayTraceIssues = reportCoverage.filter(
+    (item) => item.status === "replay_trace_issue"
+  );
   const selected = built.selected.map((item) => ({
     ...item,
     assignedProbeIds: assignments.byCandidateId.get(item.candidateId),
     assignedTargetIds: assignments.byCandidateId
       .get(item.candidateId)
       .map((probeId) => catalogByProbeId.get(probeId)?.targetId)
-      .filter(Boolean)
+      .filter(Boolean),
+    observedProbeIds: item.observedProbeIds,
+    observedTargetIds: item.observedTargetIds
   }));
 
   return {
@@ -114,6 +174,10 @@ export async function optimizeFinalTraceSelection({
         candidateExecutionsWithCoverage: collected.candidates.length,
         coverableTargets: coverableProbeIds.length,
         ignoredUncoveredTargets: ignoredUncovered.length,
+        visualFallbackTargets: visualFallback.length,
+        directlyUnmetTargets: skippedUnmet.length,
+        codeIssueTargets: codeIssues.length,
+        replayTraceIssueTargets: replayTraceIssues.length,
         selectedTraces: selected.length,
         totalReplayDurationMs: solution.totalReplayDurationMs
       },
@@ -300,7 +364,9 @@ async function collectWaveVerifiedTraceCandidates({
       originalTraceNumber: Number(variant.originalTraceNumber),
       traceName: trace.name,
       variant: variant.phase || "wave",
-      repaired: String(variant.phase || "").startsWith("repair"),
+      repaired:
+        String(variant.phase || "").startsWith("repair") ||
+        variant.phase === "checkpoint",
       verificationPath,
       replayDurationMs,
       passedProbeIds,
@@ -448,10 +514,14 @@ function buildTargetCatalog({ suite, instrumentation, selectionReport }) {
   const probeIds = new Set();
   for (const item of selectionReport.coverage) {
     if (item.status === "excluded" || !item.probeId) continue;
+    const index = item.originalTraceNumber - 1;
+    if (suite.probePlans?.[index]?.status === "visual_fallback" ||
+        item.verificationMode === "visual_fallback") {
+      continue;
+    }
     if (probeIds.has(item.probeId)) {
       throw new Error("duplicate probe id " + JSON.stringify(item.probeId));
     }
-    const index = item.originalTraceNumber - 1;
     const trace = suite.traces[index];
     const triggerSpec = suite.triggerSpecs?.[index];
     const entry = instrumentation.entries[index];
@@ -468,6 +538,7 @@ function buildTargetCatalog({ suite, instrumentation, selectionReport }) {
     probeIds.add(item.probeId);
     catalog.push({
       probeId: item.probeId,
+      verificationMode: "source_probe",
       targetId:
         item.targetId ||
         suite.scenarios?.[index]?.targetId ||
@@ -487,7 +558,74 @@ function buildTargetCatalog({ suite, instrumentation, selectionReport }) {
       instrumentationEntry: structuredClone(entry)
     });
   }
+  for (const [index, plan] of (suite.probePlans || []).entries()) {
+    if (plan?.status !== "visual_fallback") continue;
+    const trace = suite.traces[index];
+    const targetId =
+      plan.targetId ||
+      suite.scenarios?.[index]?.targetId ||
+      trace?.coverage?.[0] ||
+      null;
+    if (!trace || !targetId) {
+      throw new Error(`visual fallback target catalog is incomplete for trace ${index + 1}`);
+    }
+    const probeId = visualProbeIdFor(targetId);
+    if (probeIds.has(probeId)) {
+      throw new Error("duplicate visual fallback id " + JSON.stringify(probeId));
+    }
+    probeIds.add(probeId);
+    catalog.push({
+      probeId,
+      verificationMode: "visual_fallback",
+      targetId,
+      originalTraceNumber: index + 1,
+      originalTraceName: trace.name,
+      purpose: trace.purpose || "",
+      assertion: null,
+      scenario: suite.scenarios?.[index]
+        ? structuredClone(suite.scenarios[index])
+        : null,
+      probePlan: structuredClone(plan),
+      triggerSpec: suite.triggerSpecs?.[index]
+        ? structuredClone(suite.triggerSpecs[index])
+        : null,
+      instrumentationEntry: instrumentation.entries?.[index]
+        ? structuredClone(instrumentation.entries[index])
+        : null,
+      visualProbe: structuredClone(plan.visualProbe)
+    });
+  }
   return catalog;
+}
+
+function buildVisualFallbackCandidates({ suite, workingSuite, catalog }) {
+  return catalog
+    .filter((item) => item.verificationMode === "visual_fallback")
+    .map((item) => {
+      const index = item.originalTraceNumber - 1;
+      const trace = structuredClone(
+        workingSuite?.traces?.[index] || suite.traces[index]
+      );
+      return {
+        candidateId: `visual-${item.targetId}`,
+        originalTraceNumber: item.originalTraceNumber,
+        traceName: trace.name,
+        variant: "visual-fallback",
+        repaired: false,
+        verificationPath: null,
+        verificationMode: "visual_fallback",
+        replayDurationMs: analyzeTraceDifficulty(trace, index).replayDurationMs,
+        passedProbeIds: [item.probeId],
+        trace
+      };
+    });
+}
+
+function visualProbeIdFor(targetId) {
+  if (typeof targetId !== "string" || !targetId) {
+    throw new Error("visual fallback requires a targetId");
+  }
+  return `visual:${targetId}`;
 }
 
 function assignCoverage({
@@ -564,9 +702,12 @@ function buildFinalArtifacts({
       }
       const trace = structuredClone(candidate.trace);
       trace.name = outputTraceName;
-      trace.coverage = assignedProbeIds
+      const observedProbeIds = unique(candidate.passedProbeIds)
+        .filter((probeId) => catalogByProbeId.has(probeId));
+      const observedTargetIds = observedProbeIds
         .map((probeId) => catalogByProbeId.get(probeId)?.targetId)
         .filter(Boolean);
+      trace.coverage = observedTargetIds;
       return {
         candidateId: candidate.candidateId,
         originalTraceNumber: candidate.originalTraceNumber,
@@ -577,6 +718,9 @@ function buildFinalArtifacts({
         replayDurationMs: candidate.replayDurationMs,
         verificationPath: candidate.verificationPath,
         passedProbeIds: candidate.passedProbeIds,
+        observedProbeIds,
+        observedTargetIds,
+        verificationMode: primary.verificationMode || "source_probe",
         primaryProbeId: primary.probeId,
         primaryTargetId: primary.targetId,
         primary,
@@ -593,17 +737,20 @@ function buildFinalArtifacts({
     .filter((item) => assignments.byProbeId.has(item.probeId))
     .map((item) => ({
       probeId: item.probeId,
+      verificationMode: item.verificationMode || "source_probe",
       targetId: item.targetId,
       originalTraceNumber: item.originalTraceNumber,
       originalTraceName: item.originalTraceName,
       purpose: item.purpose,
       assertion: structuredClone(item.assertion),
-      scenario: structuredClone(item.scenario)
+      scenario: structuredClone(item.scenario),
+      visualProbe: item.visualProbe ? structuredClone(item.visualProbe) : null
     }));
   const coverageAssignments = evaluationCatalog.map((item) => {
     const assignment = assignments.byProbeId.get(item.probeId);
     return {
       probeId: item.probeId,
+      verificationMode: item.verificationMode || "source_probe",
       targetId: item.targetId,
       selectedByCandidateId: assignment.candidateId,
       selectedByOriginalTraceNumber: assignment.originalTraceNumber,
@@ -635,6 +782,7 @@ function buildFinalArtifacts({
         candidateId: item.candidateId,
         originalTraceNumber: item.originalTraceNumber,
         variant: item.variant,
+        verificationMode: item.verificationMode,
         outputTraceName: item.outputTraceName,
         replayDurationMs: item.replayDurationMs
       })),
@@ -658,12 +806,18 @@ function buildFinalArtifacts({
     summary: {
       total: entries.length,
       instrumented: entries.filter(
-        (entry) => entry.status === "instrumented"
+        (entry) => entry?.status === "instrumented"
       ).length,
       skipped: entries.filter(
-        (entry) => entry.status !== "instrumented"
+        (entry) => ["skip", "requirement_missing"].includes(entry?.status)
       ).length,
-      evaluationProbes: evaluationCatalog.length
+      compositeRequired: entries.filter(
+        (entry) => entry?.status === "composite_required"
+      ).length,
+      evaluationProbes: evaluationCatalog.length,
+      visualFallback: entries.filter(
+        (entry) => entry?.status === "visual_fallback"
+      ).length
     },
     selection: {
       strategy: STRATEGY,

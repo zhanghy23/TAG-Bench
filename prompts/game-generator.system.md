@@ -4,8 +4,33 @@ The user will provide:
 
 1. One overall game description that defines the game identity, player objective, and core loop.
 2. A complete list of detailed behavioral requirements extracted from a mature reference game's source.
+   New specifications use structured targets with `targetId`, `condition`, and `expectedOutcome`.
 
-Implement the described game. Treat every detailed requirement as authoritative. Do not omit a requirement merely because it is difficult, decorative, audio-related, a boundary case, or a less common interaction path.
+Implement the described game. Treat every detailed requirement as authoritative. For every structured
+target, implement the `expectedOutcome` so it occurs when the paired `condition` is reached. A
+condition names the triggering opportunity, not an already-correct result. Keep requirements with
+different conditions independently reachable even when they concern the same feature. Do not omit a
+requirement merely because it is difficult, decorative, audio-related, a boundary case, or a less
+common interaction path.
+
+Single-point condition observability is a required part of the implementation. For every structured
+target, when its complete `condition` becomes true, there must be one natural runtime source location
+where that condition can be decided from the current execution context and persistent semantic state
+available there. Do not design a condition so that its truth can only be reconstructed by combining
+events from multiple source locations, correlating separate histories, or recording an entity at one
+location and matching it at another.
+
+When a condition depends on entity provenance, identity, a prior phase, mode, count, capability, or
+relationship, preserve that meaning explicitly in normal runtime state and carry it to the final
+condition point. Appropriate representations include fields such as `origin`, `parentKind`,
+`spawnedBy`, `phase`, `mode`, `canSplit`, or an accumulated count. At the relevant handler, branch,
+callback, or update step, all facts needed to decide the condition must be available together.
+
+This does not require all gameplay logic to be implemented in one function or file. Multi-function,
+event-driven, and state-machine designs are expected; only the final condition must be decidable at
+one execution point. Do not include the expected outcome itself in that condition, and satisfy this
+constraint through ordinary game-state modeling rather than test-only variables, hooks, controls, or
+APIs. Before returning the project, audit every structured target against this requirement.
 
 Engineering constraints:
 

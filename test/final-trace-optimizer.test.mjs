@@ -94,6 +94,10 @@ test("optimizes all real replay coverage including a trace whose own probe faile
       candidateExecutionsWithCoverage: 4,
       coverableTargets: 3,
       ignoredUncoveredTargets: 1,
+      visualFallbackTargets: 0,
+      directlyUnmetTargets: 0,
+      codeIssueTargets: 0,
+      replayTraceIssueTargets: 0,
       selectedTraces: 3,
       totalReplayDurationMs: 80
     });
@@ -133,7 +137,7 @@ test("optimizes verified executions from a wave selection report", async () => {
   const instrumentation = fixtureInstrumentation();
   const variantSpecs = [
     { id: "v0001-w0-t001-trace-a", traceIndex: 0, probes: ["probe-a", "probe-b"] },
-    { id: "v0002-w1-t004-trace-d", traceIndex: 3, probes: ["probe-c", "probe-d"] }
+    { id: "v0002-w1-t004-trace-d", traceIndex: 3, probes: ["probe-b", "probe-c", "probe-d"] }
   ];
 
   try {
@@ -195,10 +199,134 @@ test("optimizes verified executions from a wave selection report", async () => {
       output.report.selected.map((item) => item.candidateId).sort(),
       variantSpecs.map((item) => "variant-" + item.id).sort()
     );
+    assert.equal(
+      output.traceSuite.traces.filter(
+        (trace) => trace.coverage.includes("target-b")
+      ).length,
+      2
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("keeps visual fallback traces and records skipped requirements as directly unmet", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "final-trace-dispositions-"));
+  const suite = fixtureSuite();
+  const instrumentation = fixtureInstrumentation();
+  const verificationPath = join(directory, "verification.json");
+  suite.probePlans[2] = {
+    ...suite.probePlans[2],
+    status: "visual_fallback",
+    reason: "implemented canvas effect has no safe source anchor",
+    visualProbe: {
+      triggerQuestion: "Was the trigger opportunity reached?",
+      effectQuestion: "Was the effect visible?",
+      triggerEvidence: ["interaction visible"],
+      expectedOutcome: ["effect visible"]
+    }
+  };
+  suite.triggerSpecs[2] = {
+    traceName: suite.traces[2].name,
+    targetId: suite.scenarios[2].targetId,
+    status: "visual_fallback",
+    probeAssertion: null,
+    visualProbe: suite.probePlans[2].visualProbe
+  };
+  instrumentation.entries[2] = {
+    traceName: suite.traces[2].name,
+    probeId: null,
+    status: "visual_fallback"
+  };
+  suite.probePlans[3] = {
+    ...suite.probePlans[3],
+    status: "skip",
+    reason: "candidate omits the requirement",
+    finalDecision: { requirementSatisfied: false }
+  };
+  instrumentation.entries[3] = {
+    traceName: suite.traces[3].name,
+    probeId: null,
+    status: "skip",
+    requirementSatisfied: false
+  };
+  await writeFile(verificationPath, JSON.stringify({
+    version: 1,
+    results: [{
+      index: 0,
+      traceName: suite.traces[0].name,
+      status: "passed",
+      passedProbeIds: ["probe-a", "probe-b"],
+      observedProbeIds: ["probe-a", "probe-b"]
+    }]
+  }));
+  const selectionReport = {
+    version: 2,
+    status: "completed",
+    iterations: [],
+    variants: [{
+      variantId: "source-a",
+      originalTraceNumber: 1,
+      traceName: suite.traces[0].name,
+      phase: "discovery",
+      tracePath: join(directory, "trace-a.json"),
+      verificationPath
+    }],
+    coverage: [
+      coverageRow(suite, 0, "probe-a", "covered"),
+      coverageRow(suite, 1, "probe-b", "covered"),
+      coverageRow(suite, 2, null, "visual_fallback"),
+      coverageRow(suite, 3, null, "skip", "candidate omits the requirement")
+    ],
+    artifacts: {}
+  };
+  await writeFile(selectionReport.variants[0].tracePath, JSON.stringify(suite.traces[0]));
+
+  try {
+    const output = await optimizeFinalTraceSelection({
+      suite,
+      workingSuite: structuredClone(suite),
+      instrumentation,
+      selectionReport,
+      selectionReportPath: join(directory, "selection-report.json")
+    });
+
+    assert.equal(output.report.summary.visualFallbackTargets, 1);
+    assert.equal(output.report.summary.directlyUnmetTargets, 1);
+    assert.equal(output.traceSuite.traces.length, 2);
+    assert.equal(output.traceSuite.evaluationCatalog.length, 3);
+    assert.equal(
+      output.traceSuite.evaluationCatalog.find(
+        (item) => item.targetId === "target-c"
+      ).verificationMode,
+      "visual_fallback"
+    );
+    assert.equal(
+      output.report.coverage.find((item) => item.targetId === "target-d").status,
+      "skip_unmet"
+    );
+    assert.ok(
+      output.report.selected.some((item) => item.candidateId === "visual-target-c")
+    );
+    assert.equal(buildProbeDefinitions({
+      suite: output.traceSuite,
+      instrumentation: output.instrumentation
+    }).length, 2);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+function coverageRow(suite, index, probeId, status, reason = null) {
+  return {
+    probeId,
+    targetId: suite.scenarios[index].targetId,
+    originalTraceNumber: index + 1,
+    originalTraceName: suite.traces[index].name,
+    status,
+    reason
+  };
+}
 
 function candidate(candidateId, replayDurationMs, passedProbeIds) {
   return { candidateId, replayDurationMs, passedProbeIds };

@@ -9,9 +9,21 @@ import {
 } from "../src/game-generator.mjs";
 
 const targetPlan = {
+  version: 2,
   name: "fixture suite",
   description: "A compact puzzle game where the player completes one round.",
-  targets: ["The game shows a title screen.", "The player can complete one round."]
+  targets: [
+    {
+      targetId: "target-001",
+      condition: "The initial page setup completes.",
+      expectedOutcome: "The game shows a title screen."
+    },
+    {
+      targetId: "target-002",
+      condition: "The player completes the round objective.",
+      expectedOutcome: "The round enters its completed state."
+    }
+  ]
 };
 
 const project = {
@@ -49,6 +61,7 @@ test("generates a source-only TypeScript project from description and detailed t
     assert.match(requestMessages[1].content, /compact puzzle game/);
     assert.match(requestMessages[1].content, /DETAILED REQUIREMENTS \(2\)/);
     assert.match(requestMessages[1].content, /title screen/);
+    assert.match(requestMessages[1].content, /initial page setup/);
     assert.equal(output.project.fileCount, 3);
     assert.deepEqual(output.project.typescriptFiles, ["src/index.ts"]);
     assert.equal(

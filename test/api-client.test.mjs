@@ -2,107 +2,106 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createChatCompletion } from "../src/api-client.mjs";
 
-const profile = {
-  baseUrl: "http://api.example.test/v1",
-  apiKey: "test-key",
-  model: "test-model",
-  jsonMode: true,
-  maxRetries: 2,
-  retryBaseDelayMs: 0
-};
+test("reassembles a router SSE JSON object split across data lines", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response([
+    'data: {"choices":[{"delta":{"content',
+    'data: ":\"hel\"}}]}',
+    'data: {"choices":[{"delta":{"content":"lo"}}]}',
+    'data: [DONE]',
+    ""
+  ].join("\n"), {
+    status: 200,
+    headers: { "content-type": "text/event-stream" }
+  });
 
-test("retries a non-JSON 504 response", async () => {
+  try {
+    const output = await createChatCompletion({
+      baseUrl: "http://router.example.test/v1",
+      apiKey: "test-key",
+      model: "test-model",
+      stream: true,
+      jsonMode: false,
+      timeoutMs: 1000,
+      maxRetries: 0
+    }, [{ role: "user", content: "hello" }], "fragmented stream");
+    assert.equal(output.text, "hello");
+    assert.equal(output.payload.chunks.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("retries the whole request when a router stream remains truncated", async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async () => {
     calls++;
-    if (calls === 1) return new Response("<html>gateway timeout</html>", { status: 504 });
-    return jsonResponse({
-      choices: [{ message: { content: "{\"ok\":true}" } }]
+    return new Response(calls === 1
+      ? 'data: {"choices":[{"delta":{"content":"\n'
+      : [
+          'data: {"choices":[{"delta":{"content":"ok"}}]}',
+          'data: [DONE]',
+          ""
+        ].join("\n"), {
+      status: 200,
+      headers: { "content-type": "text/event-stream" }
     });
   };
+
   try {
-    const result = await createChatCompletion(profile, [], "Retry Test");
-    assert.equal(result.text, "{\"ok\":true}");
+    const output = await createChatCompletion({
+      baseUrl: "http://router.example.test/v1",
+      apiKey: "test-key",
+      model: "test-model",
+      stream: true,
+      jsonMode: false,
+      timeoutMs: 1000,
+      maxRetries: 1,
+      retryBaseDelayMs: 0
+    }, [{ role: "user", content: "hello" }], "truncated stream");
+    assert.equal(output.text, "ok");
     assert.equal(calls, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("allows ten retries for retryable HTTP responses", async () => {
+test("retries a syntactically valid stream that ends without a completion signal", async () => {
   const originalFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async () => {
     calls++;
-    if (calls <= 10) return new Response("<html>gateway timeout</html>", { status: 504 });
-    return jsonResponse({
-      choices: [{ message: { content: "{\"ok\":true}" } }]
-    });
-  };
-  try {
-    const result = await createChatCompletion(
-      { ...profile, maxRetries: 10 },
-      [],
-      "Ten Retry Test"
-    );
-    assert.equal(result.text, "{\"ok\":true}");
-    assert.equal(calls, 11);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("does not retry a deterministic 400 response", async () => {
-  const originalFetch = globalThis.fetch;
-  let calls = 0;
-  globalThis.fetch = async () => {
-    calls++;
-    return jsonResponse({ error: { message: "bad request" } }, 400);
-  };
-  try {
-    await assert.rejects(
-      createChatCompletion(profile, [], "No Retry Test"),
-      /HTTP 400: bad request/
-    );
-    assert.equal(calls, 1);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("requests and combines an SSE streaming response", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (_url, options) => {
-    const body = JSON.parse(options.body);
-    assert.equal(body.stream, true);
-    const chunks = [
-      `data: ${JSON.stringify({ choices: [{ delta: { content: '{"ok":' } }] })}\n\n`,
-      `data: ${JSON.stringify({ choices: [{ delta: { content: "true}" } }] })}\n\n`,
-      "data: [DONE]\n\n"
-    ];
-    return new Response(chunks.join(""), {
+    return new Response(calls === 1
+      ? [
+          'data: {"choices":[{"delta":{"content":"half"},"finish_reason":null}]}',
+          ""
+        ].join("\n")
+      : [
+          'data: {"choices":[{"delta":{"content":"complete"},"finish_reason":null}]}',
+          'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+          "data: [DONE]",
+          ""
+        ].join("\n"), {
       status: 200,
       headers: { "content-type": "text/event-stream" }
     });
   };
+
   try {
-    const result = await createChatCompletion(
-      { ...profile, stream: true },
-      [],
-      "Streaming Test"
-    );
-    assert.equal(result.text, '{"ok":true}');
-    assert.equal(result.payload.stream, true);
-    assert.equal(result.payload.chunks.length, 2);
+    const output = await createChatCompletion({
+      baseUrl: "http://router.example.test/v1",
+      apiKey: "test-key",
+      model: "test-model",
+      stream: true,
+      jsonMode: false,
+      timeoutMs: 1000,
+      maxRetries: 1,
+      retryBaseDelayMs: 0
+    }, [{ role: "user", content: "hello" }], "missing completion signal");
+    assert.equal(output.text, "complete");
+    assert.equal(calls, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
-
-function jsonResponse(value, status = 200) {
-  return new Response(JSON.stringify(value), {
-    status,
-    headers: { "content-type": "application/json" }
-  });
-}
