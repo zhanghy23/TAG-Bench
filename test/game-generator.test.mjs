@@ -33,10 +33,15 @@ const project = {
   files: [
     {
       path: "package.json",
-      content: JSON.stringify({ scripts: { build: "node build.mjs" } })
+      content: JSON.stringify({
+        type: "module",
+        scripts: { build: "vite build" },
+        devDependencies: { typescript: "5.6.3", vite: "5.4.21" }
+      })
     },
     { path: "index.html", content: "<canvas id=\"game\"></canvas>" },
-    { path: "src/index.ts", content: "const game: string = 'ready';\nconsole.log(game);\n" }
+    { path: "tsconfig.json", content: JSON.stringify({ compilerOptions: {} }) },
+    { path: "src/main.ts", content: "const game: string = 'ready';\nconsole.log(game);\n" }
   ]
 };
 
@@ -62,11 +67,11 @@ test("generates a source-only TypeScript project from description and detailed t
     assert.match(requestMessages[1].content, /DETAILED REQUIREMENTS \(2\)/);
     assert.match(requestMessages[1].content, /title screen/);
     assert.match(requestMessages[1].content, /initial page setup/);
-    assert.equal(output.project.fileCount, 3);
-    assert.deepEqual(output.project.typescriptFiles, ["src/index.ts"]);
+    assert.equal(output.project.fileCount, 4);
+    assert.deepEqual(output.project.typescriptFiles, ["src/main.ts"]);
     assert.equal(
-      await readFile(join(outputRoot, "src", "index.ts"), "utf8"),
-      project.files[2].content
+      await readFile(join(outputRoot, "src", "main.ts"), "utf8"),
+      project.files[3].content
     );
   } finally {
     await rm(parent, { recursive: true, force: true });
@@ -87,6 +92,42 @@ test("rejects unsafe generated paths and incomplete project contracts", () => {
       files: project.files.filter((file) => !file.path.endsWith(".ts"))
     }),
     /TypeScript source file/
+  );
+  assert.throws(
+    () => validateGeneratedProject({
+      ...project,
+      files: [...project.files, { path: "node_modules/pkg/index.js", content: "" }]
+    }),
+    /forbidden directory/
+  );
+});
+
+test("ignores generated build output when a complete source project is present", () => {
+  const validated = validateGeneratedProject({
+    ...project,
+    files: [
+      ...project.files,
+      { path: "dist/index.html", content: "<script src=\"./assets/app.js\"></script>" },
+      { path: "dist/assets/app.js", content: "globalThis.__built = true;" }
+    ]
+  });
+
+  assert.deepEqual(validated.files, project.files);
+  assert.deepEqual(validated.ignoredBuildFiles, [
+    "dist/index.html",
+    "dist/assets/app.js"
+  ]);
+});
+
+test("build output HTML cannot replace the root source entry", () => {
+  assert.throws(
+    () => validateGeneratedProject({
+      ...project,
+      files: project.files
+        .filter((file) => file.path !== "index.html")
+        .concat({ path: "dist/index.html", content: "<canvas></canvas>" })
+    }),
+    /root index\.html/
   );
 });
 

@@ -8,7 +8,8 @@ import { normalizeTargetDefinitions } from "./target-contract.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = resolve(HERE, "..", "prompts", "game-generator.system.md");
 const MAX_GENERATED_FILES = 200;
-const FORBIDDEN_SEGMENTS = new Set([".git", "dist", "node_modules"]);
+const IGNORED_BUILD_SEGMENTS = new Set(["dist", "build", "out"]);
+const FORBIDDEN_SEGMENTS = new Set([".git", "node_modules"]);
 const FORBIDDEN_FILENAMES = new Set([
   "package-lock.json",
   "pnpm-lock.yaml",
@@ -65,6 +66,7 @@ export async function generateGameProject({
       implementationNotes: project.implementationNotes,
       fileCount: project.files.length,
       files: project.files.map((file) => file.path),
+      ignoredBuildFiles: project.ignoredBuildFiles,
       typescriptFiles: project.files
         .filter((file) => [".ts", ".tsx"].includes(extname(file.path).toLowerCase()))
         .map((file) => file.path)
@@ -96,7 +98,9 @@ export function validateGeneratedProject(value) {
   }
 
   const paths = new Set();
-  const files = value.files.map((file, index) => {
+  const files = [];
+  const ignoredBuildFiles = [];
+  value.files.forEach((file, index) => {
     if (!file || typeof file !== "object" || Array.isArray(file)) {
       throw new Error(`generated project file ${index + 1} must be an object`);
     }
@@ -110,7 +114,11 @@ export function validateGeneratedProject(value) {
     if (file.content.includes("\0")) {
       throw new Error(`generated project file ${path} contains binary data`);
     }
-    return { path, content: file.content };
+    if (isBuildOutputPath(path)) {
+      ignoredBuildFiles.push(path);
+      return;
+    }
+    files.push({ path, content: file.content });
   });
 
   const packageFile = files.find((file) => file.path === "package.json");
@@ -124,14 +132,39 @@ export function validateGeneratedProject(value) {
   if (typeof packageJson?.scripts?.build !== "string" || !packageJson.scripts.build.trim()) {
     throw new Error("generated project package.json must define scripts.build");
   }
+  if (packageJson.type !== "module") {
+    throw new Error('generated project package.json must define "type": "module"');
+  }
+  if (packageJson.scripts.build.trim() !== "vite build") {
+    throw new Error('generated project package.json scripts.build must be exactly "vite build"');
+  }
+  const declaredPackages = {
+    ...(packageJson.dependencies || {}),
+    ...(packageJson.devDependencies || {})
+  };
+  if (declaredPackages.vite !== "5.4.21") {
+    throw new Error('generated project must declare exact Vite version "5.4.21"');
+  }
+  if (declaredPackages.typescript !== "5.6.3") {
+    throw new Error('generated project must declare exact TypeScript version "5.6.3"');
+  }
+  if (Object.keys(declaredPackages).some((name) => name.startsWith("@vitejs/"))) {
+    throw new Error("generated project must not use Vite plugins");
+  }
   if (!files.some((file) => [".ts", ".tsx"].includes(extname(file.path).toLowerCase()))) {
     throw new Error("generated project must include at least one TypeScript source file");
   }
-  if (!files.some((file) => [".htm", ".html"].includes(extname(file.path).toLowerCase()))) {
-    throw new Error("generated project must include at least one HTML file");
+  if (!files.some((file) => file.path === "index.html")) {
+    throw new Error("generated project must include root index.html");
+  }
+  if (!files.some((file) => file.path === "tsconfig.json")) {
+    throw new Error("generated project must include root tsconfig.json");
+  }
+  if (!files.some((file) => file.path === "src/main.ts")) {
+    throw new Error("generated project must include root src/main.ts");
   }
 
-  return { version: 1, name, implementationNotes, files };
+  return { version: 1, name, implementationNotes, files, ignoredBuildFiles };
 }
 
 export async function writeGeneratedProject(outputRoot, files, { force = false } = {}) {
@@ -193,6 +226,10 @@ function normalizeProjectPath(value, index) {
     throw new Error(`generated project file path uses a forbidden lockfile: ${normalized}`);
   }
   return normalized;
+}
+
+function isBuildOutputPath(path) {
+  return path.split("/").some((segment) => IGNORED_BUILD_SEGMENTS.has(segment));
 }
 
 function safeOutputRoot(value) {

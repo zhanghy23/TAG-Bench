@@ -38,13 +38,27 @@ Engineering constraints:
 - Produce a browser-native game that works without a backend.
 - The project must be self-contained and replayable offline after dependencies have been installed. Do not use CDNs, remote images, remote fonts, analytics, network requests, or runtime downloads.
 - Prefer Canvas, DOM, CSS, inline SVG, generated geometry, and Web Audio over binary assets.
-- Provide a root package.json whose `npm run build` command creates a runnable `dist/index.html` and all required local assets beneath `dist/`.
+- Target the benchmark runtime exactly: Node.js 18.20.4, npm 9, TypeScript 5.6.3, and Vite 5.4.21. Do not use Vite 6+, Vite plugins, framework-specific build plugins, packages requiring Node 20+, or a different package manager.
+- Include a complete source-level HTML entry at the exact project-root path `index.html`. It must load `/src/main.ts` as a module and be an input to the Vite build.
+- Include a root `src/main.ts`, a root `tsconfig.json`, and a root `package.json` with `"type": "module"`, a `"build": "vite build"` script, and exact development dependencies `"typescript": "5.6.3"` and `"vite": "5.4.21"`.
+- `npm install` followed by `npm run build` from a new empty directory containing only the returned files must succeed and create a runnable `dist/index.html` with all required local assets beneath `dist/`.
+- Do not return or rely on prebuilt `dist`, `build`, or `out` files. Those directories are build output and will be discarded before installation and compilation.
 - The built game must not require a development server or special URL routing.
 - Use ordinary browser APIs such as Math.random, Date.now, performance.now, timers, and requestAnimationFrame. Do not add a custom random seed, fake clock, benchmark hook, probe, test-only shortcut, autoplay script, or prearranged trace. The evaluation harness will inject determinism later.
 - Keep interaction coordinates and layout stable under a 1280x720 viewport while still adapting reasonably to other viewport sizes.
 - Start audio only after a user gesture, as required by browser autoplay policies.
 - Keep the implementation readable enough for later source instrumentation and repair.
 - Do not mention the reference source, requirements extraction, targets, benchmark, judge, probes, or evaluation machinery in the game UI or source comments.
+
+Benchmark-compatible runtime architecture:
+
+- Create exactly one long-lived game instance from one unique constructor or factory expression in `src/main.ts`, for example `const game = new Game(canvas)`, and start its normal animation loop from that instance.
+- Store every mutable gameplay value that may participate in a requirement condition on that game instance or on objects reachable through stable property paths such as `game.state`, `game.world`, `game.player`, or `game.level`.
+- Do not store such condition-relevant state exclusively in module-scope mutable variables, closures, ECMAScript `#private` fields, WeakMaps, anonymous callback-local variables, or inaccessible framework state.
+- Keep simple condition state writable through JSON-compatible public fields. When condition setup requires constructing entities or transitions, provide ordinary gameplay methods such as `loadLevel`, `startWave`, or `spawnEnemy` on the game instance. These methods must be part of the real game implementation, not test-only shortcuts.
+- A one-shot update of condition state must leave the normal game loop running. The unchanged input, update, collision, transition, scoring, and rendering logic must produce the downstream behavior.
+- Do not add a method that directly forces an expected visual outcome, changes a gameplay rule for testing, fabricates success, invokes an evaluation hook, freezes the game, or requires state to be overridden continuously on later frames.
+- Before returning the project, audit every structured target and confirm internally that its condition-relevant state is reachable from the single game instance while its expected outcome still comes from normal game logic.
 
 Return exactly one JSON object with this schema and no prose outside it:
 
@@ -63,7 +77,7 @@ Return exactly one JSON object with this schema and no prose outside it:
 File-output rules:
 
 - Return every file needed to install, build, and run the game from a new empty directory.
-- Include package.json, at least one HTML file, and at least one .ts or .tsx gameplay source file.
+- Include the exact root files `package.json`, `index.html`, `tsconfig.json`, and `src/main.ts`. An HTML file under any other directory does not satisfy the `index.html` requirement.
 - Use only relative POSIX paths. Do not return absolute paths, `..`, node_modules, dist output, lockfiles, base64 blobs, or binary files.
 - Every file entry must contain the entire file, not a patch, excerpt, placeholder, TODO, or ellipsis.
 - Do not duplicate file paths.
