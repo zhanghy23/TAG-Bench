@@ -516,7 +516,7 @@ export function buildSubmissionTranscodeArgs(inputPath, outputPath) {
   return [
     "-y", "-loglevel", "error", "-i", inputPath,
     "-map", "0:v:0", "-map", "0:a?",
-    "-vf", "scale=640:-2:force_original_aspect_ratio=decrease,fps=12",
+    "-vf", "scale=640:-2:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=12",
     "-c:v", "libx264", "-preset", "fast", "-crf", "30",
     "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "64k", "-ac", "1",

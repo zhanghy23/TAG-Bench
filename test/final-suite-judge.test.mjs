@@ -27,6 +27,16 @@ test("submission transcode preserves an optional audio stream", () => {
   assert.equal(args.includes("aac"), true);
 });
 
+test("submission transcode pads scaled video to even dimensions", () => {
+  const args = buildSubmissionTranscodeArgs("input.webm", "output.mp4");
+  const videoFilter = args[args.indexOf("-vf") + 1];
+
+  assert.equal(
+    videoFilter,
+    "scale=640:-2:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=12"
+  );
+});
+
 test("validates complete binary target decisions", () => {
   const result = {
     version: 1,
