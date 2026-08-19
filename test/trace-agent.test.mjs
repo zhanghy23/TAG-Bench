@@ -7,7 +7,9 @@ import {
   chunk,
   generateTargets,
   generateTrace,
+  loadSavedTraceBatch,
   normalizeProbePlanBatch,
+  normalizeTraceBatchDetailed,
   replanTraceProbes,
   validateProbePlanAnchors
 } from "../src/trace-agent.mjs";
@@ -1026,6 +1028,171 @@ test("fails the command instead of dropping a batch after probe retries are exha
   }
 });
 
+test("regenerates a trace batch once when the first timeline exceeds sixty seconds", async () => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "trace-agent-overflow-repair-"));
+  const originalFetch = globalThis.fetch;
+  const traceAttempts = [];
+  await writeFile(
+    join(sourceRoot, "index.html"),
+    "<script>function fixtureHandler() {}</script><canvas></canvas>",
+    "utf8"
+  );
+  globalThis.fetch = async (_url, options) => {
+    const request = JSON.parse(options.body);
+    const userPrompt = request.messages.at(-1).content;
+    if (userPrompt.includes("Generate exactly one independent replay trace") ||
+        userPrompt.includes("previous Trace batch was rejected")) {
+      traceAttempts.push(userPrompt);
+      const repaired = traceAttempts.length === 2;
+      return modelResponse({
+        version: 2,
+        traces: [fixtureTrace({
+          markerTimeMs: repaired ? 1000 : 60900,
+          observationMs: repaired ? 1200 : 1500
+        })]
+      });
+    }
+    if (userPrompt.includes("classify every trace with exactly one version 6 probe disposition")) {
+      return modelResponse({ version: 6, probePlans: [fixtureProbePlan()] });
+    }
+    assert.fail(`unexpected model prompt: ${userPrompt.slice(0, 120)}`);
+  };
+  try {
+    const calls = [];
+    const output = await generateTrace({
+      profile: traceTestProfile(),
+      sourceRoot,
+      targetPlan: { name: "overflow repair", targets: [fixtureTarget()] },
+      establishDeterminism: fixtureDeterminism,
+      scanSource: () => assert.fail("source scanner must not run for supplied targets"),
+      planTargets: async () => assert.fail("target planner must not run for supplied targets"),
+      onCall: (call) => calls.push(call)
+    });
+    assert.equal(traceAttempts.length, 2);
+    assert.deepEqual(
+      calls.filter((call) => call.stage === "trace-batch").map((call) => call.attemptIndex),
+      [0, 1]
+    );
+    assert.equal(output.traceSuite.traces.length, 1);
+    assert.equal(output.traceSuite.traces[0].traceGeneration, undefined);
+    assert.equal(output.traceSuite.probePlans[0].status, "single_probe");
+  } finally {
+    globalThis.fetch = originalFetch;
+    await rm(sourceRoot, { recursive: true, force: true });
+  }
+});
+
+test("keeps valid traces and identifies only overflowing items in a mixed batch", () => {
+  const targets = [fixtureTarget("target-001"), fixtureTarget("target-002")];
+  const result = normalizeTraceBatchDetailed([
+    fixtureTrace({ targetId: "target-001", markerTimeMs: 1000, observationMs: 1200 }),
+    fixtureTrace({ targetId: "target-002", markerTimeMs: 59900, observationMs: 1500 })
+  ], targets);
+  assert.ok(result.traces[0]);
+  assert.equal(result.traces[1], null);
+  assert.deepEqual(result.failures.map((failure) => failure.targetId), ["target-002"]);
+  assert.match(result.error, /target-002: trigger observation ends at 61400ms/);
+});
+
+test("turns a second overflowing response into aligned replay-trace unmet entries", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "trace-agent-overflow-skip-"));
+  const sourceRoot = join(temp, "source");
+  const outputRoot = join(temp, "instrumented");
+  const originalFetch = globalThis.fetch;
+  let attempts = 0;
+  let recordedPlans = null;
+  await import("node:fs/promises").then(({ mkdir }) => mkdir(sourceRoot));
+  await writeFile(
+    join(sourceRoot, "index.html"),
+    "<script>function fixtureHandler() {}</script><canvas></canvas>",
+    "utf8"
+  );
+  globalThis.fetch = async (_url, options) => {
+    const request = JSON.parse(options.body);
+    const userPrompt = request.messages.at(-1).content;
+    if (userPrompt.includes("Generate exactly one independent replay trace") ||
+        userPrompt.includes("previous Trace batch was rejected")) {
+      attempts++;
+      return modelResponse({
+        version: 2,
+        traces: [fixtureTrace({ markerTimeMs: 60900, observationMs: 1500 })]
+      });
+    }
+    assert.fail("an all-skipped batch must not request probe planning");
+  };
+  try {
+    const output = await generateTrace({
+      profile: traceTestProfile(),
+      sourceRoot,
+      targetPlan: { name: "overflow skip", targets: [fixtureTarget()] },
+      instrumentationOutputRoot: outputRoot,
+      createInstrumentationSession: async () => ({
+        async restoreBatch() {
+          assert.fail("non-resume run must not restore instrumentation");
+        },
+        async instrumentBatch({ plans }) {
+          recordedPlans = plans;
+        },
+        report() {
+          return {
+            summary: { total: 1, instrumented: 0, skipped: 1 },
+            entries: [{
+              targetId: "target-001",
+              traceName: "trace-generation-skipped-target-001",
+              probeId: null,
+              status: "skip",
+              verificationMode: "skip",
+              requirementSatisfied: false,
+              reason: recordedPlans[0].reason
+            }],
+            sites: [],
+            batches: []
+          };
+        }
+      }),
+      establishDeterminism: fixtureDeterminism,
+      scanSource: () => assert.fail("source scanner must not run for supplied targets"),
+      planTargets: async () => assert.fail("target planner must not run for supplied targets")
+    });
+    assert.equal(attempts, 2);
+    assert.equal(output.traceSuite.traces.length, 1);
+    assert.equal(output.traceSuite.scenarios.length, 1);
+    assert.equal(output.traceSuite.probePlans.length, 1);
+    assert.equal(output.traceSuite.triggerSpecs.length, 1);
+    assert.equal(output.instrumentation.entries.length, 1);
+    assert.equal(output.traceSuite.traces[0].traceGeneration.classification, "replay_trace_issue");
+    assert.equal(output.traceSuite.probePlans[0].status, "skip");
+    assert.equal(output.instrumentation.entries[0].status, "skip");
+    assert.match(output.traceSuite.probePlans[0].reason, /remained invalid after 2 attempts/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
+test("treats an invalid resumed trace batch as a cache miss", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "trace-agent-invalid-resume-"));
+  const prefix = join(temp, "trace-suite.json");
+  const target = fixtureTarget();
+  await writeFile(
+    `${prefix}.trace-batch-01.output.json`,
+    JSON.stringify({
+      version: 2,
+      traces: [fixtureTrace({ markerTimeMs: 60900, observationMs: 1500 })]
+    }),
+    "utf8"
+  );
+  try {
+    assert.equal(await loadSavedTraceBatch({
+      prefix,
+      batchIndex: 0,
+      targetBatch: [target]
+    }), null);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
 function traceTestProfile() {
   return {
     baseUrl: "http://api.example.test/v1",
@@ -1035,6 +1202,62 @@ function traceTestProfile() {
     jsonMode: true,
     maxSourceBytes: 10000,
     maxSourceFileBytes: 10000
+  };
+}
+
+function fixtureTarget(targetId = "target-001") {
+  return {
+    targetId,
+    condition: "fixtureHandler is entered",
+    expectedOutcome: "the fixture is visible"
+  };
+}
+
+function fixtureTrace({
+  targetId = "target-001",
+  markerTimeMs = 1000,
+  observationMs = 1200
+} = {}) {
+  return {
+    version: 1,
+    name: "fixture-trace",
+    purpose: "fixtureHandler is entered",
+    coverage: [targetId],
+    timing: {
+      fps: 60,
+      maxDurationMs: markerTimeMs + observationMs,
+      postTriggerObservationMs: observationMs
+    },
+    events: [
+      {
+        t: markerTimeMs,
+        type: "marker",
+        label: "trigger state observation window"
+      }
+    ]
+  };
+}
+
+function fixtureProbePlan() {
+  return {
+    targetId: "target-001",
+    traceName: "fixture-trace",
+    purpose: "fixtureHandler is entered",
+    status: "single_probe",
+    probeTemplate: "function_reached",
+    triggerBoundary: {
+      kind: "lifecycle_entry",
+      description: "fixtureHandler is entered",
+      whyThisProvesTrigger: "function entry proves the trigger state",
+      excludedOutcomes: ["the fixture is visible"]
+    },
+    anchor: {
+      sourceFile: "index.html",
+      symbol: "fixtureHandler",
+      exactSource: "function fixtureHandler() {}"
+    },
+    assertionParameters: null,
+    sourceEvidence: []
   };
 }
 

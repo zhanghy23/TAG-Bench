@@ -10,7 +10,11 @@ import { generateComprehensiveTargetPlan } from "./target-planner.mjs";
 import {
   createLlmProbeInstrumentationSession
 } from "./llm-probe-instrumenter.mjs";
-import { normalizeTraceObservation } from "./trace-observation.mjs";
+import {
+  MAX_TRACE_DURATION_MS,
+  TRIGGER_OBSERVATION_MARKER_LABEL,
+  normalizeTraceObservation
+} from "./trace-observation.mjs";
 import {
   normalizeTargetDefinition,
   normalizeTargetDefinitions
@@ -27,6 +31,7 @@ const INSTRUMENTATION_SKILL_PATH = join(
   "SKILL.md"
 );
 const TRACE_BATCH_SIZE = 10;
+const TRACE_BATCH_MAX_ATTEMPTS = 2;
 const PROBE_PLAN_VERSION = 6;
 const PROBE_PLAN_MAX_ATTEMPTS = 3;
 const VALUE_OPERATORS = new Set(["===", "!==", ">", ">=", "<", "<="]);
@@ -227,43 +232,99 @@ export async function generateTrace({
       "",
       formattedSource
     ].join("\n");
-    const traceMessages = [
+    let traceMessages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: traceUserPrompt }
     ];
-    const traceResponse = await createChatCompletion(
-      profile,
-      traceMessages,
-      `Trace Agent batch ${batchIndex + 1}`
-    );
-    const traceCall = parseCall({
-      stage: "trace-batch",
-      batchIndex,
-      input: {
-        messages: traceMessages,
-        targets: targetBatch,
-        sourceSnapshot: sourceSummary
-      },
-      response: traceResponse,
-      label: `Trace Agent batch ${batchIndex + 1} response`
-    });
-    calls.push(traceCall);
-    if (onCall) await onCall(traceCall);
-    if (traceCall.parseError) {
-      throw new Error(
-        `Trace Agent batch ${batchIndex + 1} failed: ${traceCall.parseError}`
+    let batchTraces = null;
+    let lastTraceError = null;
+    for (let attemptIndex = 0; attemptIndex < TRACE_BATCH_MAX_ATTEMPTS; attemptIndex++) {
+      if (attemptIndex > 0) {
+        console.log(
+          `[trace] regenerating trace batch ${batchIndex + 1}/${batches.length}, ` +
+          `attempt ${attemptIndex + 1}/${TRACE_BATCH_MAX_ATTEMPTS}`
+        );
+      }
+      const traceResponse = await createChatCompletion(
+        profile,
+        traceMessages,
+        attemptIndex === 0
+          ? `Trace Agent batch ${batchIndex + 1}`
+          : `Trace Agent batch ${batchIndex + 1} repair ${attemptIndex}`
+      );
+      const traceCall = parseCall({
+        stage: "trace-batch",
+        batchIndex,
+        attemptIndex,
+        input: {
+          messages: traceMessages,
+          targets: targetBatch,
+          sourceSnapshot: sourceSummary
+        },
+        response: traceResponse,
+        label: `Trace Agent batch ${batchIndex + 1} attempt ${attemptIndex + 1} response`
+      });
+      const normalizedTraceBatch = traceCall.parseError
+        ? failedTraceBatch(targetBatch, traceCall.parseError)
+        : normalizeTraceBatchDetailed(
+            traceList(traceCall.output),
+            targetBatch
+          );
+      traceCall.validationError = normalizedTraceBatch.error;
+      calls.push(traceCall);
+      if (onCall) await onCall(traceCall);
+      if (!normalizedTraceBatch.error) {
+        batchTraces = normalizedTraceBatch.traces;
+        if (attemptIndex > 0) {
+          warnings.push(
+            `Trace Agent batch ${batchIndex + 1} accepted after ${attemptIndex + 1} attempts`
+          );
+        }
+        break;
+      }
+
+      lastTraceError = normalizedTraceBatch.error;
+      console.warn(
+        `[trace] Trace Agent batch ${batchIndex + 1} attempt ${attemptIndex + 1} ` +
+        `rejected: ${lastTraceError}`
+      );
+      if (attemptIndex + 1 < TRACE_BATCH_MAX_ATTEMPTS) {
+        traceMessages = [
+          ...traceMessages,
+          { role: "assistant", content: traceResponse.text },
+          {
+            role: "user",
+            content: traceBatchRepairPrompt({
+              error: lastTraceError,
+              expectedCount: targetBatch.length
+            })
+          }
+        ];
+        continue;
+      }
+
+      batchTraces = traceBatchWithSkippedFailures(
+        normalizedTraceBatch,
+        targetBatch,
+        lastTraceError
+      );
+      const skipped = batchTraces.filter(isTraceGenerationSkipped).length;
+      warnings.push(
+        `Trace Agent batch ${batchIndex + 1} remained invalid after ` +
+        `${TRACE_BATCH_MAX_ATTEMPTS} attempts; marked ${skipped} requirement(s) ` +
+        `as replay/trace unmet`
+      );
+      console.warn(
+        `[trace] Trace Agent batch ${batchIndex + 1} continuing with ` +
+        `${skipped} skipped replay/trace requirement(s)`
       );
     }
-    const normalizedTraceBatch = normalizeTraceBatch(
-      traceList(traceCall.output),
-      targetBatch
-    );
-    if (normalizedTraceBatch.error) {
+    if (!batchTraces) {
       throw new Error(
-        `Trace Agent batch ${batchIndex + 1} failed: ${normalizedTraceBatch.error}`
+        `Trace Agent batch ${batchIndex + 1} failed without a recoverable result: ` +
+        `${lastTraceError || "unknown error"}`
       );
     }
-    const batchTraces = normalizedTraceBatch.traces;
     traces.push(...batchTraces);
     scenarios.push(
       ...targetBatch.map((target, index) =>
@@ -356,6 +417,32 @@ export async function generateTrace({
       );
       continue;
     }
+    if (batchTraces.every(isTraceGenerationSkipped)) {
+      const batchProbePlans = batchTraces.map((trace, index) =>
+        skippedTraceProbePlan(trace, batchScenarios[index])
+      );
+      console.log(
+        `[trace] phase 2/2 skipping probe planning for batch ${batchIndex + 1}/${batches.length}; ` +
+        `all ${batchTraces.length} trace(s) were invalid after regeneration`
+      );
+      if (instrumentationSession) {
+        await instrumentationSession.instrumentBatch({
+          batchIndex,
+          plans: batchProbePlans,
+          traces: batchTraces,
+          scenarios: batchScenarios,
+          probeMessages: [],
+          acceptedProbeResponseText: null
+        });
+      }
+      probePlans.push(...batchProbePlans);
+      triggerSpecs.push(
+        ...batchProbePlans.map((plan, index) =>
+          toLegacyTriggerSpec(plan, batchTraces[index])
+        )
+      );
+      continue;
+    }
     console.log(
       `[trace] phase 2/2 generating probe plans for batch ${batchIndex + 1}/${batches.length} ` +
       `with ${targetBatch.length} trace(s)`
@@ -419,6 +506,11 @@ export async function generateTrace({
         response: probeResponse,
         label: `Probe Plan Agent batch ${batchIndex + 1} attempt ${attemptIndex + 1} response`
       });
+      probeCall.output = injectSkippedTraceProbePlans(
+        probeCall.output,
+        batchScenarios,
+        batchTraces
+      );
       const normalized = probeCall.parseError
         ? { plans: null, error: probeCall.parseError }
         : normalizeProbePlanBatch(
@@ -971,9 +1063,11 @@ export async function loadSavedTraceBatch({ prefix, batchIndex, targetBatch }) {
   if (traceOutput == null) return null;
   const normalizedTraceBatch = normalizeTraceBatch(traceList(traceOutput), targetBatch);
   if (normalizedTraceBatch.error) {
-    throw new Error(
-      `saved Trace Agent batch ${batchIndex + 1} is incompatible: ${normalizedTraceBatch.error}`
+    console.warn(
+      `[trace] saved Trace Agent batch ${batchIndex + 1} is incompatible and will be ` +
+      `regenerated: ${normalizedTraceBatch.error}`
     );
+    return null;
   }
   return { traces: normalizedTraceBatch.traces };
 }
@@ -1052,21 +1146,148 @@ function escapeRegExp(value) {
 }
 
 function normalizeTraceBatch(traces, targets) {
+  const detailed = normalizeTraceBatchDetailed(traces, targets);
+  return detailed.error
+    ? { traces: null, error: detailed.error }
+    : { traces: detailed.traces, error: null };
+}
+
+export function normalizeTraceBatchDetailed(traces, targets) {
   const alignmentError = traceBatchAlignmentError(traces, targets);
-  if (alignmentError) return { traces: null, error: alignmentError };
-  try {
-    return {
-      traces: traces.map((trace) =>
-        normalizeTraceObservation(trace, {
-          required: true,
-          appendWait: true
-        })
-      ),
-      error: null
-    };
-  } catch (error) {
-    return { traces: null, error: error.message };
+  if (alignmentError) return failedTraceBatch(targets, alignmentError);
+  const normalized = [];
+  const failures = [];
+  for (const [index, trace] of traces.entries()) {
+    try {
+      normalized.push(normalizeTraceObservation(trace, {
+        required: true,
+        appendWait: true
+      }));
+    } catch (error) {
+      normalized.push(null);
+      failures.push({
+        index,
+        targetId: targets[index]?.targetId || null,
+        error: error.message
+      });
+    }
   }
+  return {
+    traces: normalized,
+    failures,
+    error: failures.length > 0
+      ? failures.map((failure) =>
+          `${failure.targetId || `trace ${failure.index + 1}`}: ${failure.error}`
+        ).join("; ")
+      : null
+  };
+}
+
+function failedTraceBatch(targets, error) {
+  return {
+    traces: targets.map(() => null),
+    failures: targets.map((target, index) => ({
+      index,
+      targetId: target?.targetId || null,
+      error
+    })),
+    error
+  };
+}
+
+function traceBatchRepairPrompt({ error, expectedCount }) {
+  return [
+    "Your previous Trace batch was rejected by the deterministic validator.",
+    `VALIDATION ERROR: ${error}`,
+    `Return the complete corrected object with exactly ${expectedCount} traces in the original requirement order.`,
+    "Preserve every requirement targetId, trace coverage array, trigger-entry goal, purpose, action semantics, and deterministic seed.",
+    `For every trace, both the complete event timeline and marker time plus timing.postTriggerObservationMs must be at or below ${MAX_TRACE_DURATION_MS}ms.`,
+    "Shorten the source-grounded action plan itself where necessary; do not merely truncate a required outcome or change the requirement.",
+    "Return traces only."
+  ].join("\n");
+}
+
+function traceBatchWithSkippedFailures(result, targets, batchError) {
+  const failures = new Map(
+    (result.failures || []).map((failure) => [failure.index, failure.error])
+  );
+  return targets.map((target, index) => {
+    const trace = result.traces?.[index];
+    if (trace) return trace;
+    return skippedTrace(target, failures.get(index) || batchError);
+  });
+}
+
+function skippedTrace(target, error) {
+  const reason =
+    `Trace generation remained invalid after ${TRACE_BATCH_MAX_ATTEMPTS} attempts: ` +
+    String(error || "unknown validation error");
+  return normalizeTraceObservation({
+    version: 1,
+    name: `trace-generation-skipped-${target.targetId}`,
+    purpose: target.condition || target.targetText,
+    coverage: [target.targetId],
+    timing: {
+      fps: 60,
+      maxDurationMs: 1,
+      postTriggerObservationMs: 1
+    },
+    events: [
+      { t: 0, type: "marker", label: TRIGGER_OBSERVATION_MARKER_LABEL },
+      { t: 1, type: "wait" }
+    ],
+    traceGeneration: {
+      status: "skipped",
+      classification: "replay_trace_issue",
+      attempts: TRACE_BATCH_MAX_ATTEMPTS,
+      reason
+    }
+  }, {
+    required: true,
+    appendWait: true
+  });
+}
+
+function isTraceGenerationSkipped(trace) {
+  return trace?.traceGeneration?.status === "skipped";
+}
+
+function skippedTraceProbePlan(trace, scenario) {
+  const reason = trace?.traceGeneration?.reason ||
+    "Trace generation failed deterministic validation after one regeneration";
+  return {
+    targetId: scenario?.targetId || trace?.coverage?.[0] || null,
+    traceName: trace?.name || null,
+    purpose: trace?.purpose || null,
+    status: "skip",
+    probeTemplate: null,
+    triggerBoundary: null,
+    anchor: null,
+    assertionParameters: null,
+    sourceEvidence: [],
+    implementationEvidence: [],
+    reason,
+    skipReason: reason,
+    failureClassification: "replay_trace_issue",
+    finalDecision: { requirementSatisfied: false },
+    capture: null,
+    assertion: null
+  };
+}
+
+function injectSkippedTraceProbePlans(value, scenarios, traces) {
+  if (!traces.some(isTraceGenerationSkipped)) return value;
+  const plans = probePlanList(value);
+  if (plans.length !== traces.length) return value;
+  return {
+    ...(value && typeof value === "object" && !Array.isArray(value) ? value : {}),
+    version: PROBE_PLAN_VERSION,
+    probePlans: plans.map((plan, index) =>
+      isTraceGenerationSkipped(traces[index])
+        ? skippedTraceProbePlan(traces[index], scenarios[index])
+        : plan
+    )
+  };
 }
 
 function traceBatchAlignmentError(traces, targets) {
@@ -1160,6 +1381,10 @@ export function normalizeProbePlanBatch(value, scenarios, traces) {
         plans: null,
         error: `probe plan ${index + 1} purpose does not match its trace`
       };
+    }
+    if (isTraceGenerationSkipped(traces[index])) {
+      normalizedPlans.push(skippedTraceProbePlan(traces[index], scenarios[index]));
+      continue;
     }
     const normalized = normalizeProbePlan(plan);
     if (normalized.error) {

@@ -36,7 +36,11 @@ function artifactSuffix(call) {
     return `scenario-batch-${String(call.batchIndex + 1).padStart(2, "0")}`;
   }
   if (call.stage === "trace-batch") {
-    return `trace-batch-${String(call.batchIndex + 1).padStart(2, "0")}`;
+    const batch = String(call.batchIndex + 1).padStart(2, "0");
+    const attempt = Number(call.attemptIndex || 0);
+    return attempt === 0
+      ? `trace-batch-${batch}`
+      : `trace-batch-${batch}-repair-${String(attempt).padStart(2, "0")}`;
   }
   if (call.stage === "probe-plan-batch" || call.stage === "trigger-batch") {
     const batch = String(call.batchIndex + 1).padStart(2, "0");

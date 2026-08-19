@@ -38,3 +38,27 @@ test("uses stable distinct artifact names for pruning retries and audit retries"
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("keeps the original trace batch artifacts when writing a repair attempt", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "trace-batch-repair-artifacts-"));
+  const prefix = join(directory, "trace-suite.json");
+  const baseCall = {
+    stage: "trace-batch",
+    batchIndex: 5,
+    input: { fixture: true },
+    output: { version: 2, traces: [] },
+    rawText: '{"version":2,"traces":[]}',
+    rawResponse: { fixture: true }
+  };
+  try {
+    await writeTraceCallArtifacts(prefix, { ...baseCall, attemptIndex: 0 });
+    await writeTraceCallArtifacts(prefix, { ...baseCall, attemptIndex: 1 });
+    const files = await readdir(directory);
+    assert.ok(files.includes("trace-suite.json.trace-batch-06.raw.txt"));
+    assert.ok(files.includes("trace-suite.json.trace-batch-06-repair-01.raw.txt"));
+    assert.ok(files.includes("trace-suite.json.trace-batch-06.output.json"));
+    assert.ok(files.includes("trace-suite.json.trace-batch-06-repair-01.output.json"));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
