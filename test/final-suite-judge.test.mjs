@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import {
   aggregateFinalSuiteJudgments,
   buildSubmissionTranscodeArgs,
+  enrichTargetsWithTriggerTimings,
+  getSubmissionTranscodeProfiles,
   splitIntoBatches,
   validateFinalSuiteJudgeResult
 } from "../src/final-suite-judge.mjs";
@@ -16,6 +18,77 @@ test("final judge prompt treats every trigger condition as already reached", asy
   assert.match(prompt, /Treat trigger-condition entry as authoritative and satisfied by default/);
   assert.match(prompt, /Never re-evaluate the condition from the video/);
   assert.match(prompt, /judge only the listed expected visual effect/i);
+  assert.match(prompt, /approximateVideoTimeSeconds/);
+  assert.match(prompt, /Focus first on `attentionWindowSeconds`/);
+  assert.match(prompt, /does not prove that the expected outcome occurred/);
+});
+
+test("adds a passed probe timestamp and target-specific attention window", () => {
+  const [target] = enrichTargetsWithTriggerTimings(
+    [{
+      targetId: "target-031",
+      probeId: "031:triple-shot-fire",
+      verificationMode: "source_probe",
+      recommendedObservationMs: 1500
+    }],
+    {
+      trace: { target: { startDelayMs: 500 }, timing: { postTriggerObservationMs: 3000 } },
+      durationMs: 6120,
+      verification: {
+        passedProbeIds: ["031:triple-shot-fire"],
+        results: [{
+          probeResults: [{
+            probeId: "031:triple-shot-fire",
+            status: "passed",
+            evaluation: { matchedObservation: { sequence: 326, atMs: 208, value: true } }
+          }]
+        }]
+      }
+    }
+  );
+
+  assert.deepEqual(target.triggerTiming, {
+    status: "confirmed",
+    probeId: "031:triple-shot-fire",
+    recordedProbeTimeMs: 208,
+    videoStartDelayMs: 500,
+    approximateVideoTimeMs: 708,
+    approximateVideoTimeSeconds: 0.71,
+    attentionWindowMs: [208, 2208],
+    attentionWindowSeconds: [0.21, 2.21],
+    toleranceMs: 500,
+    basis: "matched_observation"
+  });
+});
+
+test("omits timing hints for failed probes and visual fallback targets", () => {
+  const targets = enrichTargetsWithTriggerTimings(
+    [
+      { targetId: "target-001", probeId: "001:failed", verificationMode: "source_probe" },
+      { targetId: "target-002", probeId: "002:visual", verificationMode: "visual_fallback" }
+    ],
+    {
+      trace: { target: { startDelayMs: 250 } },
+      durationMs: 2000,
+      verification: {
+        passedProbeIds: [],
+        results: [{
+          probeResults: [{
+            probeId: "001:failed",
+            status: "failed",
+            evaluation: { matchedObservation: null }
+          }, {
+            probeId: "002:visual",
+            status: "passed",
+            evaluation: { matchedObservation: { atMs: 100 } }
+          }]
+        }]
+      }
+    }
+  );
+
+  assert.equal("triggerTiming" in targets[0], false);
+  assert.equal("triggerTiming" in targets[1], false);
 });
 
 test("submission transcode preserves an optional audio stream", () => {
@@ -27,14 +100,39 @@ test("submission transcode preserves an optional audio stream", () => {
   assert.equal(args.includes("aac"), true);
 });
 
-test("submission transcode pads scaled video to even dimensions", () => {
+test("submission transcode preserves native resolution and frame rate first", () => {
   const args = buildSubmissionTranscodeArgs("input.webm", "output.mp4");
+  const videoFilter = args[args.indexOf("-vf") + 1];
+
+  assert.equal(videoFilter, "pad=ceil(iw/2)*2:ceil(ih/2)*2");
+  assert.equal(videoFilter.includes("scale="), false);
+  assert.equal(videoFilter.includes("fps="), false);
+  assert.equal(args[args.indexOf("-crf") + 1], "23");
+});
+
+test("submission transcode applies explicit fallback limits", () => {
+  const args = buildSubmissionTranscodeArgs(
+    "input.webm",
+    "output.mp4",
+    { name: "fallback", crf: 30, maxWidth: 960, maxFps: 18 }
+  );
   const videoFilter = args[args.indexOf("-vf") + 1];
 
   assert.equal(
     videoFilter,
-    "scale=640:-2:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=12"
+    "scale='trunc(min(iw\\,960)/2)*2':-2,pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=18"
   );
+  assert.equal(args[args.indexOf("-crf") + 1], "30");
+});
+
+test("submission transcode fallback ladder lowers parameters gradually", () => {
+  assert.deepEqual(getSubmissionTranscodeProfiles(), [
+    { name: "native-quality", crf: 23, maxWidth: null, maxFps: null },
+    { name: "native-compact", crf: 30, maxWidth: null, maxFps: null },
+    { name: "width-960", crf: 30, maxWidth: 960, maxFps: null },
+    { name: "width-960-fps-18", crf: 30, maxWidth: 960, maxFps: 18 },
+    { name: "width-640-fps-12", crf: 30, maxWidth: 640, maxFps: 12 }
+  ]);
 });
 
 test("validates complete binary target decisions", () => {

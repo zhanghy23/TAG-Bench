@@ -12,6 +12,14 @@ const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "final-suite-judge.system.md");
 const DEFAULT_MAX_SUBMISSION_VIDEO_BYTES = 2.5 * 1024 * 1024;
+const SUBMISSION_TRANSCODE_CACHE_VERSION = 1;
+const SUBMISSION_TRANSCODE_PROFILES = Object.freeze([
+  Object.freeze({ name: "native-quality", crf: 23, maxWidth: null, maxFps: null }),
+  Object.freeze({ name: "native-compact", crf: 30, maxWidth: null, maxFps: null }),
+  Object.freeze({ name: "width-960", crf: 30, maxWidth: 960, maxFps: null }),
+  Object.freeze({ name: "width-960-fps-18", crf: 30, maxWidth: 960, maxFps: 18 }),
+  Object.freeze({ name: "width-640-fps-12", crf: 30, maxWidth: 640, maxFps: 12 })
+]);
 
 export async function judgeFinalTraceSuite({
   profile,
@@ -36,7 +44,8 @@ export async function judgeFinalTraceSuite({
 
   for (const [index, trace] of suite.traces.entries()) {
     const stem = `${String(index + 1).padStart(2, "0")}-${safeName(trace.name)}`;
-    const assignedTargets = (trace.coverage || []).map((targetId) => {
+    const selection = selectedByName.get(trace.name);
+    const baseAssignedTargets = (trace.coverage || []).map((targetId) => {
       const entry = catalog.get(targetId);
       if (!entry) throw new Error(`trace ${trace.name} references unknown target ${targetId}`);
       return compactTarget(entry);
@@ -45,7 +54,7 @@ export async function judgeFinalTraceSuite({
     if (resume && await exists(resultPath)) {
       const saved = validateFinalSuiteJudgeResult(
         await readJson(resultPath),
-        assignedTargets.map((target) => target.targetId)
+        baseAssignedTargets.map((target) => target.targetId)
       );
       results.push(saved);
       onProgress({ type: "resumed", index, total: suite.traces.length, trace, result: saved });
@@ -69,7 +78,12 @@ export async function judgeFinalTraceSuite({
       throw new Error(`${stem} MP4 is ${videoMetadata.size} bytes, above judge.maxVideoBytes=${maxBytes}`);
     }
 
-    const selection = selectedByName.get(trace.name);
+    const verification = await readSelectionVerification(selection);
+    const assignedTargets = enrichTargetsWithTriggerTimings(baseAssignedTargets, {
+      verification,
+      trace,
+      durationMs
+    });
     const targetBatches = splitIntoBatches(
       assignedTargets,
       Number(profile.maxTargetsPerVideoCall || 12)
@@ -81,6 +95,11 @@ export async function judgeFinalTraceSuite({
       purpose: trace.purpose || "",
       assignedTargetCount: assignedTargets.length,
       assignedTargets,
+      triggerTimingHints: {
+        available: assignedTargets.filter((target) => target.triggerTiming).length,
+        assigned: assignedTargets.length,
+        note: "Approximate focus hints derived from passed source probes; they do not prove the expected outcome."
+      },
       replay: {
         durationMs,
         plannedDurationMs: selection?.replayDurationMs ?? null,
@@ -138,6 +157,7 @@ export async function judgeFinalTraceSuite({
                 text: [
                   "Evaluate this final selected replay.",
                   "The harness has already established that every assigned target's trigger condition was reached. Do not re-judge trigger entry; judge only the expected downstream effect.",
+                  "When a target includes triggerTiming, focus first on its approximateVideoTimeSeconds and attentionWindowSeconds (allowing the stated tolerance). The timing only identifies where to look and is not evidence that the expected outcome occurred.",
                   audioAvailable
                     ? "Judge every assigned target independently from visible and audible replay evidence."
                     : "Judge every assigned target independently from visible replay evidence; this file has no audio stream.",
@@ -453,15 +473,162 @@ function compactTarget(entry) {
   const scenario = entry.scenario || {};
   return {
     targetId: entry.targetId,
+    probeId: entry.probeId || null,
     requirement: scenario.originalTarget || entry.purpose || "",
     condition: scenario.targetCondition || scenario.triggerState?.description || "",
     triggerState: scenario.triggerState?.description || "",
     expectedOutcome: scenario.expectedOutcome?.description || "",
+    recommendedObservationMs: positiveNumberOrNull(
+      scenario.observationPlan?.recommendedDurationMs
+    ),
     verificationMode: entry.verificationMode || "source_probe",
     visualProbe: entry.verificationMode === "visual_fallback"
       ? entry.visualProbe || null
       : null
   };
+}
+
+async function readSelectionVerification(selection) {
+  if (!selection?.verificationPath) return null;
+  try {
+    return await readJson(selection.verificationPath);
+  } catch {
+    return null;
+  }
+}
+
+export function enrichTargetsWithTriggerTimings(
+  targets,
+  { verification, trace, durationMs }
+) {
+  const timingsByProbeId = indexPassedProbeTimings(verification);
+  const videoDurationMs = positiveNumberOrNull(durationMs);
+  const videoStartDelayMs = nonNegativeNumber(trace?.target?.startDelayMs, 0);
+  const traceObservationMs = positiveNumberOrNull(
+    trace?.timing?.postTriggerObservationMs
+  );
+
+  return targets.map((target) => {
+    if (!target?.probeId || target.verificationMode === "visual_fallback") {
+      return { ...target };
+    }
+    const probeTiming = timingsByProbeId.get(target.probeId);
+    if (!probeTiming) return { ...target };
+
+    const approximateVideoTimeMs = clamp(
+      Math.round(probeTiming.atMs + videoStartDelayMs),
+      0,
+      videoDurationMs
+    );
+    const requestedObservationMs = target.recommendedObservationMs ||
+      traceObservationMs || 2000;
+    const observationMs = Math.max(1500, Math.min(12000, requestedObservationMs));
+    const attentionStartMs = Math.max(0, approximateVideoTimeMs - 500);
+    const attentionEndMs = clamp(
+      approximateVideoTimeMs + observationMs,
+      attentionStartMs,
+      videoDurationMs
+    );
+
+    return {
+      ...target,
+      triggerTiming: {
+        status: "confirmed",
+        probeId: target.probeId,
+        recordedProbeTimeMs: Math.round(probeTiming.atMs),
+        videoStartDelayMs,
+        approximateVideoTimeMs,
+        approximateVideoTimeSeconds: round(approximateVideoTimeMs / 1000, 2),
+        attentionWindowMs: [attentionStartMs, attentionEndMs],
+        attentionWindowSeconds: [
+          round(attentionStartMs / 1000, 2),
+          round(attentionEndMs / 1000, 2)
+        ],
+        toleranceMs: 500,
+        basis: probeTiming.basis
+      }
+    };
+  });
+}
+
+function indexPassedProbeTimings(verification) {
+  const timings = new Map();
+  const passedProbeIds = new Set(
+    Array.isArray(verification?.passedProbeIds) ? verification.passedProbeIds : []
+  );
+  for (const traceResult of verification?.results || []) {
+    addPassedProbeTiming(timings, traceResult, traceResult?.record, passedProbeIds);
+    for (const probeResult of traceResult?.probeResults || []) {
+      addPassedProbeTiming(
+        timings,
+        probeResult,
+        traceResult?.probeRecords?.[probeResult?.probeId],
+        passedProbeIds
+      );
+    }
+  }
+  return timings;
+}
+
+function addPassedProbeTiming(timings, result, record, passedProbeIds) {
+  const probeId = result?.probeId;
+  if (!probeId) return;
+  if (result.status !== "passed" && !passedProbeIds.has(probeId)) return;
+  const timing = matchedProbeTiming(result, record);
+  if (!timing) return;
+  const existing = timings.get(probeId);
+  if (!existing || timing.atMs < existing.atMs) {
+    timings.set(probeId, timing);
+  }
+}
+
+function matchedProbeTiming(result, record) {
+  const evaluation = result?.evaluation || {};
+  const directCandidates = [
+    [evaluation.matchedObservation?.atMs, "matched_observation"],
+    [evaluation.matchedTransition?.atMs, "matched_transition"],
+    [evaluation.matchedTransition?.to?.atMs, "matched_transition_to"],
+    [evaluation.matchedTransition?.after?.atMs, "matched_transition_after"]
+  ];
+  for (const [value, basis] of directCandidates) {
+    const atMs = nonNegativeNumber(value, null);
+    if (atMs !== null) return { atMs, basis };
+  }
+
+  const observations = Array.isArray(record?.observations) ? record.observations : [];
+  if (evaluation.matchedSequence !== null && evaluation.matchedSequence !== undefined) {
+    const matched = observations.find(
+      (observation) => observation?.sequence === evaluation.matchedSequence
+    );
+    const atMs = nonNegativeNumber(matched?.atMs, null);
+    if (atMs !== null) return { atMs, basis: "matched_sequence" };
+  }
+  const firstObservedAtMs = observations
+    .map((observation) => nonNegativeNumber(observation?.atMs, null))
+    .filter((value) => value !== null)
+    .sort((a, b) => a - b)[0];
+  return firstObservedAtMs === undefined
+    ? null
+    : { atMs: firstObservedAtMs, basis: "first_passed_probe_observation" };
+}
+
+function positiveNumberOrNull(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : null;
+}
+
+function nonNegativeNumber(value, fallback) {
+  if (value === null || value === undefined || value === "") return fallback;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : fallback;
+}
+
+function clamp(value, minimum, maximum = null) {
+  const lowerBounded = Math.max(Number(minimum), Number(value));
+  return maximum === null || !Number.isFinite(Number(maximum))
+    ? lowerBounded
+    : Math.min(Number(maximum), lowerBounded);
 }
 
 function unique(values) {
@@ -477,47 +644,103 @@ async function findReplayVideo(videoDir, stem) {
 }
 
 async function ensureMp4(inputPath, outputPath, maxSubmissionBytes) {
+  const inputMetadata = await stat(inputPath);
   if (
     extname(inputPath).toLowerCase() === ".mp4" &&
-    (await stat(inputPath)).size <= maxSubmissionBytes
+    inputMetadata.size <= maxSubmissionBytes
   ) {
     return inputPath;
   }
-  if (await exists(outputPath)) {
-    const [inputMetadata, outputMetadata] = await Promise.all([
-      stat(inputPath),
-      stat(outputPath)
-    ]);
-    if (
-      outputMetadata.size <= maxSubmissionBytes &&
-      outputMetadata.mtimeMs >= inputMetadata.mtimeMs
-    ) {
+
+  const cachePath = `${outputPath}.transcode.json`;
+  if (await hasReusableSubmissionTranscode({
+    outputPath,
+    cachePath,
+    inputMetadata,
+    maxSubmissionBytes
+  })) {
+    return outputPath;
+  }
+
+  await mkdir(dirname(outputPath), { recursive: true });
+  const attempts = [];
+  for (const transcodeProfile of SUBMISSION_TRANSCODE_PROFILES) {
+    try {
+      await execFileAsync(
+        "ffmpeg",
+        buildSubmissionTranscodeArgs(inputPath, outputPath, transcodeProfile),
+        { maxBuffer: 10 * 1024 * 1024 }
+      );
+    } catch (error) {
+      throw new Error(
+        `ffmpeg failed for ${inputPath} using ${transcodeProfile.name}: ${error.stderr || error.message}`
+      );
+    }
+
+    const outputBytes = (await stat(outputPath)).size;
+    attempts.push(`${transcodeProfile.name}=${outputBytes}`);
+    if (outputBytes <= maxSubmissionBytes) {
+      await writeJson(cachePath, {
+        version: SUBMISSION_TRANSCODE_CACHE_VERSION,
+        inputSizeBytes: inputMetadata.size,
+        inputMtimeMs: inputMetadata.mtimeMs,
+        maxSubmissionBytes,
+        profile: transcodeProfile,
+        outputSizeBytes: outputBytes
+      });
       return outputPath;
     }
   }
-  await mkdir(dirname(outputPath), { recursive: true });
-  try {
-    await execFileAsync("ffmpeg", buildSubmissionTranscodeArgs(inputPath, outputPath), {
-      maxBuffer: 10 * 1024 * 1024
-    });
-  } catch (error) {
-    throw new Error(`ffmpeg failed for ${inputPath}: ${error.stderr || error.message}`);
-  }
-  const outputBytes = (await stat(outputPath)).size;
-  if (outputBytes > maxSubmissionBytes) {
-    throw new Error(
-      `compressed MP4 ${outputPath} is ${outputBytes} bytes, above submission limit ${maxSubmissionBytes}`
-    );
-  }
-  return outputPath;
+
+  throw new Error(
+    `compressed MP4 ${outputPath} remains above submission limit ${maxSubmissionBytes} after adaptive attempts: ${attempts.join(", ")}`
+  );
 }
 
-export function buildSubmissionTranscodeArgs(inputPath, outputPath) {
+async function hasReusableSubmissionTranscode({
+  outputPath,
+  cachePath,
+  inputMetadata,
+  maxSubmissionBytes
+}) {
+  if (!(await exists(outputPath)) || !(await exists(cachePath))) return false;
+  let cache;
+  try {
+    cache = await readJson(cachePath);
+  } catch {
+    return false;
+  }
+  const outputMetadata = await stat(outputPath);
+  return cache?.version === SUBMISSION_TRANSCODE_CACHE_VERSION &&
+    Number(cache.inputSizeBytes) === inputMetadata.size &&
+    Number(cache.inputMtimeMs) === inputMetadata.mtimeMs &&
+    Number(cache.maxSubmissionBytes) === maxSubmissionBytes &&
+    outputMetadata.size <= maxSubmissionBytes;
+}
+
+export function getSubmissionTranscodeProfiles() {
+  return SUBMISSION_TRANSCODE_PROFILES.map((profile) => ({ ...profile }));
+}
+
+export function buildSubmissionTranscodeArgs(
+  inputPath,
+  outputPath,
+  transcodeProfile = SUBMISSION_TRANSCODE_PROFILES[0]
+) {
+  const filters = [];
+  if (Number(transcodeProfile.maxWidth) > 0) {
+    filters.push(`scale='trunc(min(iw\\,${Number(transcodeProfile.maxWidth)})/2)*2':-2`);
+  }
+  filters.push("pad=ceil(iw/2)*2:ceil(ih/2)*2");
+  if (Number(transcodeProfile.maxFps) > 0) {
+    filters.push(`fps=${Number(transcodeProfile.maxFps)}`);
+  }
+
   return [
     "-y", "-loglevel", "error", "-i", inputPath,
     "-map", "0:v:0", "-map", "0:a?",
-    "-vf", "scale=640:-2:force_original_aspect_ratio=decrease,pad=ceil(iw/2)*2:ceil(ih/2)*2,fps=12",
-    "-c:v", "libx264", "-preset", "fast", "-crf", "30",
+    "-vf", filters.join(","),
+    "-c:v", "libx264", "-preset", "fast", "-crf", String(transcodeProfile.crf),
     "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "64k", "-ac", "1",
     "-movflags", "+faststart",
