@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeJson } from "./files.mjs";
 import { prepareGameRoot } from "./game-preparer.mjs";
+import { replayTimingSidecarPath } from "./replay-timing.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPLAYER = join(HERE, "replayer.mjs");
@@ -51,6 +52,7 @@ export async function replayTraceInput(options) {
       coverage: input.coverage || [],
       trace: resolve(options.trace),
       video: options.video ? resolve(options.video) : null,
+      timing: options.video ? replayTimingSidecarPath(resolve(options.video)) : null,
       screenshot: options.screenshot ? resolve(options.screenshot) : null
     }];
   }
@@ -116,6 +118,7 @@ export async function replayTraceInput(options) {
       coverage: trace.coverage,
       trace: tracePath,
       video: videoPath,
+      timing: replayTimingSidecarPath(videoPath),
       screenshot: screenshotPath,
       executionContext
     });

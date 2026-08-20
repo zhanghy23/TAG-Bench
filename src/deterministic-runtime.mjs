@@ -150,7 +150,9 @@ export class VirtualTimeline {
     frameStepped = false,
     paced = false,
     timeScale = 1,
-    frameMs = 1000 / 60
+    frameMs = 1000 / 60,
+    virtualOffsetMs = 0,
+    onAdvance = null
   } = {}) {
     this.page = page;
     this.elapsedMs = 0;
@@ -158,6 +160,12 @@ export class VirtualTimeline {
     this.paced = paced;
     this.timeScale = timeScale;
     this.frameMs = frameMs;
+    this.virtualOffsetMs = Number(virtualOffsetMs) || 0;
+    this.onAdvance = typeof onAdvance === "function" ? onAdvance : null;
+  }
+
+  get virtualTimeMs() {
+    return this.virtualOffsetMs + this.elapsedMs;
   }
 
   async advanceTo(targetMs) {
@@ -173,6 +181,11 @@ export class VirtualTimeline {
       await this.page.clock.runFor(step);
       this.elapsedMs += step;
       remaining -= step;
+      this.onAdvance?.({
+        virtualTimeMs: this.virtualTimeMs,
+        timelineElapsedMs: this.elapsedMs,
+        stepMs: step
+      });
       if (this.paced) await realSleep(step / this.timeScale);
     }
   }

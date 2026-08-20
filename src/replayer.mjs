@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFile, mkdir, rm } from "node:fs/promises";
+import { readFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
@@ -23,6 +23,11 @@ import {
   traceObservation,
   traceTimelineEndMs
 } from "./trace-observation.mjs";
+import {
+  createReplayTimingRecorder,
+  probeMediaDurationMs,
+  replayTimingSidecarPath
+} from "./replay-timing.mjs";
 
 function usage() {
   console.log(`Usage:
@@ -177,6 +182,9 @@ async function main() {
   let pageVideoStartMs;
   let pageAudioStartMs;
   let capturedAudio;
+  let replayTimingRecorder;
+  let replayComplete = false;
+  let lastVirtualTimeMs = 0;
 
   if (args.recordAudio) {
     await installPageAudioCapture(context, () => {
@@ -190,7 +198,16 @@ async function main() {
     }
 
     pageVideoStartMs = performance.now();
+    if (videoOutputPath) {
+      replayTimingRecorder = createReplayTimingRecorder({
+        now: () => performance.now(),
+        recordingStartMs: pageVideoStartMs,
+        frameDurationMs: 1000 / Number(trace.timing?.fps || 60)
+      });
+      replayTimingRecorder.record(0, "recording_requested");
+    }
     page = await context.newPage();
+    replayTimingRecorder?.record(0, "page_created");
     await installDeterministicRuntime({
       context,
       page,
@@ -217,19 +234,33 @@ async function main() {
     if (args.showPointer) {
       await installReplayPointer(page);
     }
+    replayTimingRecorder?.record(0, "replay_ready");
+    const recordTimingAnchor = ({ virtualTimeMs, reason = "timeline_advance" }) => {
+      lastVirtualTimeMs = Number(virtualTimeMs) || 0;
+      replayTimingRecorder?.record(lastVirtualTimeMs, reason);
+    };
     const timelineOptions = {
       wallClockPaced: Boolean(videoOutputPath || args.headed),
-      timeScale: args.timeScale
+      timeScale: args.timeScale,
+      onAdvance: ({ virtualTimeMs }) => recordTimingAnchor({ virtualTimeMs })
     };
-    if (trace.target?.startDelayMs) {
-      const startupTimeline = createTraceTimeline(page, trace, timelineOptions);
-      await startupTimeline.advanceBy(Number(trace.target.startDelayMs));
+    const startDelayMs = Number(trace.target?.startDelayMs || 0);
+    if (startDelayMs > 0) {
+      const startupTimeline = createTraceTimeline(page, trace, {
+        ...timelineOptions,
+        virtualOffsetMs: 0
+      });
+      await startupTimeline.advanceBy(startDelayMs);
     }
 
     await replayEvents(page, trace, {
-      timeline: createTraceTimeline(page, trace, timelineOptions),
+      timeline: createTraceTimeline(page, trace, {
+        ...timelineOptions,
+        virtualOffsetMs: startDelayMs
+      }),
       outputDir,
-      strict: args.strict
+      strict: args.strict,
+      onTimingAnchor: recordTimingAnchor
     });
 
     if (args.screenshot) {
@@ -237,6 +268,8 @@ async function main() {
       await mkdir(dirname(out), { recursive: true });
       await page.screenshot({ path: out, fullPage: false });
     }
+    replayTimingRecorder?.record(lastVirtualTimeMs, "replay_complete");
+    replayComplete = true;
   } finally {
     try {
       if (args.recordAudio && page) {
@@ -276,6 +309,18 @@ async function main() {
         await rm(audioOutputPath, { force: true });
       }
       if (video && videoOutputPath) {
+        const durationMs = await probeMediaDurationMs(videoOutputPath);
+        const timingArtifact = replayTimingRecorder && replayComplete
+          ? replayTimingRecorder.build({ videoDurationMs: durationMs })
+          : null;
+        if (timingArtifact) {
+          const timingPath = replayTimingSidecarPath(videoOutputPath);
+          await writeFile(timingPath, `${JSON.stringify(timingArtifact, null, 2)}\n`);
+          console.log(`[replay] timing: ${timingPath} (${timingArtifact.samples.length} anchors)`);
+        }
+        if (replayTimingRecorder && !replayComplete) {
+          console.warn("[replay] timing sidecar omitted because replay did not complete");
+        }
         console.log(`[replay] video: ${videoOutputPath}`);
       }
     } finally {
@@ -301,7 +346,9 @@ export function getRandomSeed(trace) {
 
 export function createTraceTimeline(page, trace, {
   wallClockPaced = false,
-  timeScale = 1
+  timeScale = 1,
+  virtualOffsetMs = 0,
+  onAdvance = null
 } = {}) {
   const fps = Number(trace.timing?.fps || 60);
   if (!Number.isFinite(fps) || fps <= 0) {
@@ -311,7 +358,9 @@ export function createTraceTimeline(page, trace, {
     frameStepped: true,
     paced: wallClockPaced,
     timeScale,
-    frameMs: 1000 / fps
+    frameMs: 1000 / fps,
+    virtualOffsetMs,
+    onAdvance
   });
 }
 
@@ -326,12 +375,20 @@ export async function replayEvents(page, trace, options) {
   let pointer = { x: 0, y: 0 };
   for (const ev of events) {
     await options.timeline.advanceTo(ev.t);
+    options.onTimingAnchor?.({
+      virtualTimeMs: options.timeline.virtualTimeMs,
+      reason: `event_before:${ev.type}`
+    });
     try {
       pointer = await dispatchEvent(page, trace, ev, pointer, options);
     } catch (err) {
       if (options.strict) throw err;
       console.warn(`[replay] skipped event at ${ev.t}ms: ${err.message}`);
     }
+    options.onTimingAnchor?.({
+      virtualTimeMs: options.timeline.virtualTimeMs,
+      reason: `event_after:${ev.type}`
+    });
   }
   const observation = traceObservation(trace);
   if (observation) {

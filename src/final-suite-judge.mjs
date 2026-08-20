@@ -7,6 +7,11 @@ import { createChatCompletion } from "./api-client.mjs";
 import { probeMediaStreams } from "./audio-capture.mjs";
 import { extractJsonObject } from "./contracts.mjs";
 import { readJson, writeJson, writeText } from "./files.mjs";
+import {
+  mapReplayVirtualTimeToVideoMs,
+  readReplayTimingArtifact,
+  replayTimingSidecarPath
+} from "./replay-timing.mjs";
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -62,6 +67,7 @@ export async function judgeFinalTraceSuite({
     }
 
     const inputVideo = await findReplayVideo(absoluteVideoDir, stem);
+    const replayTiming = await readReplayTimingArtifact(inputVideo);
     const mp4Path = join(absoluteRunDir, "mp4", `${stem}.mp4`);
     const submittedVideo = await ensureMp4(
       inputVideo,
@@ -82,7 +88,8 @@ export async function judgeFinalTraceSuite({
     const assignedTargets = enrichTargetsWithTriggerTimings(baseAssignedTargets, {
       verification,
       trace,
-      durationMs
+      durationMs,
+      replayTiming
     });
     const targetBatches = splitIntoBatches(
       assignedTargets,
@@ -98,7 +105,11 @@ export async function judgeFinalTraceSuite({
       triggerTimingHints: {
         available: assignedTargets.filter((target) => target.triggerTiming).length,
         assigned: assignedTargets.length,
-        note: "Approximate focus hints derived from passed source probes; they do not prove the expected outcome."
+        mapping: replayTiming ? "recorded_piecewise" : "unavailable",
+        sidecar: replayTiming ? replayTimingSidecarPath(inputVideo) : null,
+        note: replayTiming
+          ? "Focus hints map the browser virtual clock onto recorded video wall time; they do not prove the expected outcome."
+          : "No valid recording-time sidecar is available, so no timing hints are emitted."
       },
       replay: {
         durationMs,
@@ -157,7 +168,7 @@ export async function judgeFinalTraceSuite({
                 text: [
                   "Evaluate this final selected replay.",
                   "The harness has already established that every assigned target's trigger condition was reached. Do not re-judge trigger entry; judge only the expected downstream effect.",
-                  "When a target includes triggerTiming, focus first on its approximateVideoTimeSeconds and attentionWindowSeconds (allowing the stated tolerance). The timing only identifies where to look and is not evidence that the expected outcome occurred.",
+                  "When a target includes triggerTiming, focus first on its mapped approximateVideoTimeSeconds and attentionWindowSeconds (allowing the stated frame-level tolerance). The timing only identifies where to look and is not evidence that the expected outcome occurred. If the expected effect is absent there, inspect the rest of the replay before returning fail.",
                   audioAvailable
                     ? "Judge every assigned target independently from visible and audible replay evidence."
                     : "Judge every assigned target independently from visible replay evidence; this file has no audio stream.",
@@ -499,11 +510,10 @@ async function readSelectionVerification(selection) {
 
 export function enrichTargetsWithTriggerTimings(
   targets,
-  { verification, trace, durationMs }
+  { verification, trace, durationMs, replayTiming }
 ) {
   const timingsByProbeId = indexPassedProbeTimings(verification);
   const videoDurationMs = positiveNumberOrNull(durationMs);
-  const videoStartDelayMs = nonNegativeNumber(trace?.target?.startDelayMs, 0);
   const traceObservationMs = positiveNumberOrNull(
     trace?.timing?.postTriggerObservationMs
   );
@@ -514,20 +524,36 @@ export function enrichTargetsWithTriggerTimings(
     }
     const probeTiming = timingsByProbeId.get(target.probeId);
     if (!probeTiming) return { ...target };
+    if (!replayTiming || videoDurationMs === null) return { ...target };
 
-    const approximateVideoTimeMs = clamp(
-      Math.round(probeTiming.atMs + videoStartDelayMs),
-      0,
-      videoDurationMs
+    const approximateVideoTimeMs = mapReplayVirtualTimeToVideoMs(
+      replayTiming,
+      probeTiming.atMs,
+      { submittedVideoDurationMs: videoDurationMs }
     );
+    if (approximateVideoTimeMs === null) return { ...target };
     const requestedObservationMs = target.recommendedObservationMs ||
       traceObservationMs || 2000;
     const observationMs = Math.max(1500, Math.min(12000, requestedObservationMs));
-    const attentionStartMs = Math.max(0, approximateVideoTimeMs - 500);
+    const mappedAttentionStartMs = mapReplayVirtualTimeToVideoMs(
+      replayTiming,
+      Math.max(0, probeTiming.atMs - 500),
+      { submittedVideoDurationMs: videoDurationMs }
+    );
+    const mappedAttentionEndMs = mapReplayVirtualTimeToVideoMs(
+      replayTiming,
+      probeTiming.atMs + observationMs,
+      { submittedVideoDurationMs: videoDurationMs }
+    );
+    const attentionStartMs = mappedAttentionStartMs ?? Math.max(0, approximateVideoTimeMs - 500);
     const attentionEndMs = clamp(
-      approximateVideoTimeMs + observationMs,
+      mappedAttentionEndMs ?? approximateVideoTimeMs + observationMs,
       attentionStartMs,
       videoDurationMs
+    );
+    const toleranceMs = Math.max(
+      80,
+      Math.ceil(Number(replayTiming.video?.frameDurationMs || 0) * 2)
     );
 
     return {
@@ -536,7 +562,6 @@ export function enrichTargetsWithTriggerTimings(
         status: "confirmed",
         probeId: target.probeId,
         recordedProbeTimeMs: Math.round(probeTiming.atMs),
-        videoStartDelayMs,
         approximateVideoTimeMs,
         approximateVideoTimeSeconds: round(approximateVideoTimeMs / 1000, 2),
         attentionWindowMs: [attentionStartMs, attentionEndMs],
@@ -544,8 +569,10 @@ export function enrichTargetsWithTriggerTimings(
           round(attentionStartMs / 1000, 2),
           round(attentionEndMs / 1000, 2)
         ],
-        toleranceMs: 500,
-        basis: probeTiming.basis
+        toleranceMs,
+        basis: probeTiming.basis,
+        mapping: "recorded_piecewise",
+        mappingVersion: replayTiming.version
       }
     };
   });

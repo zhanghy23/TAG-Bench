@@ -68,6 +68,7 @@ test("replays every Trace Suite item and writes inherited determinism", async ()
     });
 
     assert.equal(artifacts.length, 1);
+    assert.equal(artifacts[0].timing, `${artifacts[0].video}.timing.json`);
     const splitTrace = JSON.parse(await readFile(artifacts[0].trace, "utf8"));
     assert.equal(splitTrace.determinism.probeSeed, "suite-seed");
   } finally {

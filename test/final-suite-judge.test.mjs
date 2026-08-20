@@ -20,10 +20,11 @@ test("final judge prompt treats every trigger condition as already reached", asy
   assert.match(prompt, /judge only the listed expected visual effect/i);
   assert.match(prompt, /approximateVideoTimeSeconds/);
   assert.match(prompt, /Focus first on `attentionWindowSeconds`/);
-  assert.match(prompt, /does not prove that the expected outcome occurred/);
+  assert.match(prompt, /does not prove that the expected outcome\s+occurred/);
+  assert.match(prompt, /inspect the rest of the replay/i);
 });
 
-test("adds a passed probe timestamp and target-specific attention window", () => {
+test("maps a passed probe timestamp through the exact replay timing sidecar", () => {
   const [target] = enrichTargetsWithTriggerTimings(
     [{
       targetId: "target-031",
@@ -34,6 +35,17 @@ test("adds a passed probe timestamp and target-specific attention window", () =>
     {
       trace: { target: { startDelayMs: 500 }, timing: { postTriggerObservationMs: 3000 } },
       durationMs: 6120,
+      replayTiming: {
+        version: 1,
+        complete: true,
+        clock: "browser_virtual_to_recording_wall",
+        video: { durationMs: 6120, frameDurationMs: 16.667 },
+        samples: [
+          { pageVirtualMs: 0, videoWallMs: 1000, reason: "replay_ready" },
+          { pageVirtualMs: 208, videoWallMs: 3200, reason: "probe_frame" },
+          { pageVirtualMs: 2208, videoWallMs: 6000, reason: "observation_end" }
+        ]
+      },
       verification: {
         passedProbeIds: ["031:triple-shot-fire"],
         results: [{
@@ -51,14 +63,37 @@ test("adds a passed probe timestamp and target-specific attention window", () =>
     status: "confirmed",
     probeId: "031:triple-shot-fire",
     recordedProbeTimeMs: 208,
-    videoStartDelayMs: 500,
-    approximateVideoTimeMs: 708,
-    approximateVideoTimeSeconds: 0.71,
-    attentionWindowMs: [208, 2208],
-    attentionWindowSeconds: [0.21, 2.21],
-    toleranceMs: 500,
-    basis: "matched_observation"
+    approximateVideoTimeMs: 3200,
+    approximateVideoTimeSeconds: 3.2,
+    attentionWindowMs: [1000, 5300],
+    attentionWindowSeconds: [1, 5.3],
+    toleranceMs: 80,
+    basis: "matched_observation",
+    mapping: "recorded_piecewise",
+    mappingVersion: 1
   });
+});
+
+test("does not invent a timing hint for a legacy replay without a sidecar", () => {
+  const [target] = enrichTargetsWithTriggerTimings(
+    [{ targetId: "target-031", probeId: "031:triple-shot-fire" }],
+    {
+      trace: { target: { startDelayMs: 500 } },
+      durationMs: 6120,
+      verification: {
+        passedProbeIds: ["031:triple-shot-fire"],
+        results: [{
+          probeResults: [{
+            probeId: "031:triple-shot-fire",
+            status: "passed",
+            evaluation: { matchedObservation: { atMs: 208 } }
+          }]
+        }]
+      }
+    }
+  );
+
+  assert.equal("triggerTiming" in target, false);
 });
 
 test("omits timing hints for failed probes and visual fallback targets", () => {

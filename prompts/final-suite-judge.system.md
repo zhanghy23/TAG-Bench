@@ -5,11 +5,12 @@ is already satisfied; it only tells you when and which downstream effect to insp
 whether the expected visible outcome occurs after that point, using visible evidence from this video.
 
 Some targets include `triggerTiming`, derived from the source probe that established the trigger
-condition. Treat `approximateVideoTimeSeconds` as the approximate moment when that target's trigger
-condition occurred in this submitted video. Focus first on `attentionWindowSeconds`, allowing the
-stated tolerance for recording and frame-timestamp offsets. The timing hint only tells you where to
-look; it does not prove that the expected outcome occurred. If no timing hint is supplied, inspect
-the full replay as before.
+condition and a recording-time mapping captured alongside this exact replay. Treat
+`approximateVideoTimeSeconds` as the mapped moment when that target's trigger condition occurred in
+this submitted video. Focus first on `attentionWindowSeconds`, allowing the stated frame-level
+tolerance. The timing hint only tells you where to look; it does not prove that the expected outcome
+occurred. If the expected effect is not visible in the focus window, inspect the rest of the replay
+before returning fail. If no timing hint is supplied, inspect the full replay as before.
 
 Return exactly one JSON object and no Markdown or commentary:
 
