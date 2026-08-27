@@ -28,6 +28,11 @@ import {
   probeMediaDurationMs,
   replayTimingSidecarPath
 } from "./replay-timing.mjs";
+import {
+  installTriggerProbeRuntime,
+  readTriggerProbeSnapshot
+} from "./trigger-probe-runtime.mjs";
+import { REPLAY_PROBE_EVIDENCE_VERSION } from "./replay-probe-evidence.mjs";
 
 function usage() {
   console.log(`Usage:
@@ -49,6 +54,9 @@ Options:
   --video-dir <dir>           Record browser video to this directory.
   --record-audio              Capture page audio and mux it into the replay video.
   --show-pointer              Draw a non-interactive replay cursor and drag trail.
+  --probe-config <file>       Install Probe assertions for this exact recorded replay.
+  --probe-output <file>       Write the exact replay's Probe snapshot sidecar.
+  --skip-screenshot-events    Preserve event timing without taking in-page screenshots.
   --no-build                  Do not automatically install/build a non-runnable source root.
   --strict                    Fail on unknown events instead of warning.
   --help                      Show this help.
@@ -86,6 +94,9 @@ function parseArgs(argv) {
     else if (a === "--video-dir") args.videoDir = next();
     else if (a === "--record-audio") args.recordAudio = true;
     else if (a === "--show-pointer") args.showPointer = true;
+    else if (a === "--probe-config") args.probeConfig = next();
+    else if (a === "--probe-output") args.probeOutput = next();
+    else if (a === "--skip-screenshot-events") args.skipScreenshotEvents = true;
     else if (a === "--no-build") args.noBuild = true;
     else if (a === "--strict") args.strict = true;
     else throw new Error(`unknown argument: ${a}`);
@@ -109,6 +120,12 @@ async function main() {
 
   const trace = JSON.parse(await readFile(args.trace, "utf8"));
   validateTrace(trace);
+  const probeConfig = args.probeConfig
+    ? JSON.parse(await readFile(resolve(args.probeConfig), "utf8"))
+    : null;
+  if (probeConfig && !args.probeOutput) {
+    throw new Error("--probe-config requires --probe-output");
+  }
 
   let server;
   let url = args.url || trace.target?.url;
@@ -215,6 +232,12 @@ async function main() {
       fixedEpochMs,
       adapterInitScript: trace.determinism?.adapterInitScript
     });
+    if (probeConfig) {
+      const assertionsByProbeId = Object.fromEntries(
+        (probeConfig.probes || []).map((item) => [item.probeId, item.assertion])
+      );
+      await installTriggerProbeRuntime(context, { assertionsByProbeId });
+    }
     console.log(
       `[replay] deterministic runtime seed=${JSON.stringify(String(randomSeed))} ` +
       `epoch=${fixedEpochMs}`
@@ -260,8 +283,25 @@ async function main() {
       }),
       outputDir,
       strict: args.strict,
+      skipScreenshotEvents: Boolean(args.skipScreenshotEvents),
       onTimingAnchor: recordTimingAnchor
     });
+
+    if (probeConfig) {
+      const snapshot = await readTriggerProbeSnapshot(page);
+      const probeOutput = resolve(args.probeOutput);
+      await mkdir(dirname(probeOutput), { recursive: true });
+      await writeFile(probeOutput, `${JSON.stringify({
+        version: REPLAY_PROBE_EVIDENCE_VERSION,
+        complete: true,
+        traceName: trace.name,
+        replayExecutionId: probeConfig.replayExecutionId || null,
+        videoPath: videoOutputPath || null,
+        capturedAtVirtualMs: lastVirtualTimeMs,
+        snapshot
+      }, null, 2)}\n`);
+      console.log(`[replay] probes: ${probeOutput} (${Object.keys(snapshot.records || {}).length} observed)`);
+    }
 
     if (args.screenshot) {
       const out = resolveMaybe(outputDir, args.screenshot);
@@ -397,6 +437,10 @@ export async function replayEvents(page, trace, options) {
       `through ${observation.endTimeMs}ms`
     );
     await options.timeline.advanceTo(observation.endTimeMs);
+    options.onTimingAnchor?.({
+      virtualTimeMs: options.timeline.virtualTimeMs,
+      reason: "observation_end"
+    });
   }
 }
 
@@ -421,6 +465,7 @@ async function dispatchEvent(page, trace, ev, pointer, options) {
       console.log(`[marker ${ev.t}ms] ${ev.label || ""}`);
       return pointer;
     case "screenshot": {
+      if (options.skipScreenshotEvents) return pointer;
       const out = resolveMaybe(options.outputDir, ev.path || `screenshot-${Math.round(ev.t)}.png`);
       await mkdir(dirname(out), { recursive: true });
       await page.screenshot({ path: out, fullPage: false });

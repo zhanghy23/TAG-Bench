@@ -38,6 +38,19 @@ test("forwards optional page audio capture", () => {
   assert.equal(args.includes("--record-audio"), true);
 });
 
+test("forwards exact-replay Probe capture and disables screenshot events", () => {
+  const args = buildReplayArgs({
+    trace: "trace.json",
+    probeConfig: "probe-config.json",
+    probeOutput: "replay.webm.probes.json",
+    skipScreenshotEvents: true
+  });
+
+  assert.notEqual(args.indexOf("--probe-config"), -1);
+  assert.notEqual(args.indexOf("--probe-output"), -1);
+  assert.equal(args.includes("--skip-screenshot-events"), true);
+});
+
 test("replays every Trace Suite item and writes inherited determinism", async () => {
   const root = await mkdtemp(join(tmpdir(), "replay-stage-"));
   try {
@@ -69,6 +82,7 @@ test("replays every Trace Suite item and writes inherited determinism", async ()
 
     assert.equal(artifacts.length, 1);
     assert.equal(artifacts[0].timing, `${artifacts[0].video}.timing.json`);
+    assert.equal(artifacts[0].screenshot, null);
     const splitTrace = JSON.parse(await readFile(artifacts[0].trace, "utf8"));
     assert.equal(splitTrace.determinism.probeSeed, "suite-seed");
   } finally {

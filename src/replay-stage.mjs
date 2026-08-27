@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { writeJson } from "./files.mjs";
 import { prepareGameRoot } from "./game-preparer.mjs";
 import { replayTimingSidecarPath } from "./replay-timing.mjs";
+import { replayProbeEvidencePath } from "./replay-probe-evidence.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPLAYER = join(HERE, "replayer.mjs");
@@ -35,6 +36,9 @@ export function buildReplayArgs(options) {
   if (options.headed) args.push("--headed");
   if (options.recordAudio) args.push("--record-audio");
   if (options.showPointer) args.push("--show-pointer");
+  if (options.probeConfig) args.push("--probe-config", resolve(options.probeConfig));
+  if (options.probeOutput) args.push("--probe-output", resolve(options.probeOutput));
+  if (options.skipScreenshotEvents) args.push("--skip-screenshot-events");
   if (options.noBuild) args.push("--no-build");
   args.push("--strict");
   return args;
@@ -67,6 +71,9 @@ export async function replayTraceInput(options) {
   const videoDir = resolve(options.videoDir || join(outputDir, "replays"));
   const screenshotDir = resolve(options.screenshotDir || videoDir);
   const artifacts = [];
+  const catalog = new Map(
+    (suite.evaluationCatalog || []).map((entry) => [entry.targetId, entry])
+  );
   let runtimeRoot = options.root;
   if (options.root) {
     const prepared = await prepareGameRoot({
@@ -81,7 +88,8 @@ export async function replayTraceInput(options) {
     const stem = `${String(index + 1).padStart(2, "0")}-${safeName(trace.name)}`;
     const tracePath = join(traceDir, `${stem}.trace.json`);
     const videoPath = join(videoDir, `${stem}.webm`);
-    const screenshotPath = join(screenshotDir, `${stem}.png`);
+    const probeEvidencePath = replayProbeEvidencePath(videoPath);
+    const probeConfigPath = join(traceDir, `${stem}.probe-config.json`);
     const traceWithDeterminism = suite.determinism && !trace.determinism
       ? { ...trace, determinism: suite.determinism }
       : trace;
@@ -100,13 +108,32 @@ export async function replayTraceInput(options) {
       });
       traceRuntimeRoot = prepared.runtimeRoot;
     }
+    const replayProbes = (trace.coverage || [])
+      .map((targetId) => catalog.get(targetId))
+      .filter((entry) => entry?.verificationMode !== "visual_fallback" && entry?.probeId && entry?.assertion)
+      .map((entry) => ({
+        targetId: entry.targetId,
+        probeId: entry.probeId,
+        assertion: entry.assertion
+      }));
+    const hasReplayProbes = replayProbes.length > 0;
+    if (hasReplayProbes) {
+      await writeJson(probeConfigPath, {
+        version: 1,
+        replayExecutionId: `${suite.name || "suite"}:${index + 1}:${trace.name}`,
+        probes: replayProbes
+      });
+    }
     await writeJson(tracePath, traceWithDeterminism);
     await replayTrace({
       ...options,
       trace: tracePath,
       root: traceRuntimeRoot,
       video: videoPath,
-      screenshot: screenshotPath,
+      screenshot: undefined,
+      probeConfig: hasReplayProbes ? probeConfigPath : undefined,
+      probeOutput: hasReplayProbes ? probeEvidencePath : undefined,
+      skipScreenshotEvents: true,
       videoDir: undefined,
       screenshotDir: undefined,
       noBuild: Boolean(traceRuntimeRoot)
@@ -119,7 +146,8 @@ export async function replayTraceInput(options) {
       trace: tracePath,
       video: videoPath,
       timing: replayTimingSidecarPath(videoPath),
-      screenshot: screenshotPath,
+      probeEvidence: hasReplayProbes ? probeEvidencePath : null,
+      screenshot: null,
       executionContext
     });
   }

@@ -78,6 +78,7 @@ export function triggerProbeInitScript({
         if (!evaluation.passed && item.count >= Number(assertion.minimumCount || 1)) {
           evaluation.passed = true;
           evaluation.matchedObservation = observation;
+          evaluation.matchedSequence = observation.sequence;
         }
         return;
       }
@@ -93,6 +94,7 @@ export function triggerProbeInitScript({
         ) {
           evaluation.passed = true;
           evaluation.matchedObservation = observation;
+          evaluation.matchedSequence = observation.sequence;
         }
         return;
       }
@@ -109,6 +111,7 @@ export function triggerProbeInitScript({
         ) {
           evaluation.passed = true;
           evaluation.matchedObservation = observation;
+          evaluation.matchedSequence = observation.sequence;
         }
         return;
       }
@@ -130,7 +133,12 @@ export function triggerProbeInitScript({
             compareTransition(transition, assertion)
           ) {
             evaluation.passed = true;
-            evaluation.matchedTransition = transition;
+            evaluation.matchedTransition = {
+              ...transition,
+              afterObservation: observation
+            };
+            evaluation.matchedObservation = observation;
+            evaluation.matchedSequence = observation.sequence;
           }
         }
       }

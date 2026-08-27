@@ -31,14 +31,19 @@ const DEFAULT_CONFIG = {
   judge: {
     baseUrl: "https://api.openai.com/v1",
     apiKeyEnv: "VLM_JUDGE_API_KEY",
-    model: "",
+    model: "gpt-5.6-sol",
     temperature: 0,
     maxTokens: 6000,
     maxRetries: 30,
     retryBaseDelayMs: 1500,
     timeoutMs: 180000,
     jsonMode: true,
-    maxVideoBytes: 50 * 1024 * 1024
+    maxVideoBytes: 50 * 1024 * 1024,
+    maxTargetsPerVideoCall: 1,
+    maxTargetFrames: 48,
+    maxTargetFrameBytes: 8 * 1024 * 1024,
+    targetDenseFps: 30,
+    targetTailFps: 10
   }
 };
 

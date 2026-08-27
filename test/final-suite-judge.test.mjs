@@ -10,18 +10,16 @@ import {
   validateFinalSuiteJudgeResult
 } from "../src/final-suite-judge.mjs";
 
-test("final judge prompt treats every trigger condition as already reached", async () => {
+test("final image judge prompt uses exact PTS labels from the same replay", async () => {
   const prompt = await readFile(
     new URL("../prompts/final-suite-judge.system.md", import.meta.url),
     "utf8"
   );
-  assert.match(prompt, /Treat trigger-condition entry as authoritative and satisfied by default/);
-  assert.match(prompt, /Never re-evaluate the condition from the video/);
-  assert.match(prompt, /judge only the listed expected visual effect/i);
-  assert.match(prompt, /approximateVideoTimeSeconds/);
-  assert.match(prompt, /Focus first on `attentionWindowSeconds`/);
-  assert.match(prompt, /does not prove that the expected outcome\s+occurred/);
-  assert.match(prompt, /inspect the rest of the replay/i);
+  assert.match(prompt, /source Probe in this exact replay/);
+  assert.match(prompt, /actual decoded video presentation timestamp/);
+  assert.match(prompt, /Never infer time from image index/);
+  assert.match(prompt, /extracted after replay completed/);
+  assert.match(prompt, /evidenceFrameIndices/);
 });
 
 test("maps a passed probe timestamp through the exact replay timing sidecar", () => {

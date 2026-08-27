@@ -5,8 +5,8 @@ A source-grounded evaluation harness for browser-native HTML games:
 ```text
 mature game source -> overall game description + comprehensive detailed targets
 detailed targets + generated game source -> scenario/trace/probe conversation -> trace-suite.json
-trace suite + local game -> Playwright replay/record -> one WebM per trace
-each WebM + rubric -> VLM Judge API -> one result per trace
+trace suite + instrumented local game -> Playwright replay/record + same-run Probe sidecars
+confirmed Probe time -> offline high-density decoded frames -> GPT-5.6-sol visual verdict
 ```
 
 ![Source-derived browser game benchmark pipeline](docs/figures/source-derived-browser-game-benchmark.png)
@@ -54,7 +54,8 @@ Game source snapshots live under `games/<game-id>/source/`. The collection now i
 - Node.js 18 or newer.
 - Playwright installed in this project with `npm install`.
 - A trace model exposed through an OpenAI-compatible `/chat/completions` API.
-- A video-capable VLM whose chat API accepts a `video_url` content item containing a base64 data URL.
+- GPT-5.6-sol (or an explicitly compatible route) whose chat API accepts ordered
+  `image_url` content items. The final Judge does not submit video directly.
 
 The API key is read from environment variables and is never required in the checked-in config.
 
@@ -73,7 +74,7 @@ export GAME_GENERATOR_MODEL="..."
 export GAME_GENERATOR_BASE_URL="https://your-endpoint/v1"
 
 export VLM_JUDGE_API_KEY="..."
-export VLM_JUDGE_MODEL="..."
+export VLM_JUDGE_MODEL="gpt-5.6-sol"
 export VLM_JUDGE_BASE_URL="https://your-endpoint/v1"
 
 npm install

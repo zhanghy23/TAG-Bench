@@ -26,7 +26,9 @@ const SUBMISSION_TRANSCODE_PROFILES = Object.freeze([
   Object.freeze({ name: "width-640-fps-12", crf: 30, maxWidth: 640, maxFps: 12 })
 ]);
 
-export async function judgeFinalTraceSuite({
+export { judgeFinalTraceSuite } from "./image-final-suite-judge.mjs";
+
+async function judgeFinalTraceSuiteVideoLegacy({
   profile,
   suite,
   selectionReport,
@@ -294,7 +296,14 @@ export function aggregateFinalSuiteJudgments({ suite, selectionReport, results }
       summary: result.summary
     };
   });
-  const expectedEvaluated = new Set(suite.evaluationCatalog.map((entry) => entry.targetId));
+  const dynamicCoverageTargetIds = new Set(
+    allTargetRows.filter((row) => isDynamicTarget(row)).map((row) => row.targetId)
+  );
+  const expectedEvaluated = new Set(
+    suite.evaluationCatalog
+      .map((entry) => entry.targetId)
+      .filter((targetId) => !dynamicCoverageTargetIds.has(targetId))
+  );
   for (const targetId of expectedEvaluated) {
     if (!judgmentsByTarget.has(targetId)) {
       throw new Error(`final report is missing judged target ${targetId}`);
