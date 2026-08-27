@@ -45,7 +45,7 @@ export async function judgeFinalTraceSuiteImageReview({
   onProgress = () => {}
 }) {
   validateInputs(suite, selectionReport);
-  assertImageJudgeModel(profile.model);
+  validateImageReviewModel(profile.model);
   const absoluteVideoDir = resolve(videoDir);
   const absoluteRunDir = resolve(runDir);
   const systemPrompt = await readFile(SYSTEM_PROMPT_PATH, "utf8");
@@ -424,11 +424,12 @@ function validateInputs(suite, selectionReport) {
   }
 }
 
-function assertImageJudgeModel(model) {
-  const value = String(model || "").trim().toLowerCase();
-  if (value !== "gpt-5.6-sol" && !value.endsWith("/gpt-5.6-sol")) {
-    throw new Error(`v8.3 final Judge requires gpt-5.6-sol, received ${JSON.stringify(model)}`);
+export function validateImageReviewModel(model) {
+  const value = String(model || "").trim();
+  if (!value) {
+    throw new Error("v8.3 image review requires a configured model");
   }
+  return value;
 }
 
 async function findReplayVideo(videoDir, stem) {

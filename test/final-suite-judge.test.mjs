@@ -11,6 +11,20 @@ import {
   splitIntoBatches,
   validateFinalSuiteJudgeResult
 } from "../src/final-suite-judge.mjs";
+import { validateImageReviewModel } from "../src/image-final-suite-judge.mjs";
+
+test("image review accepts any explicitly configured model", () => {
+  assert.equal(validateImageReviewModel("gpt-5.6-sol"), "gpt-5.6-sol");
+  assert.equal(validateImageReviewModel("seed-2.0-pro"), "seed-2.0-pro");
+  assert.equal(
+    validateImageReviewModel("router/custom-vision-model"),
+    "router/custom-vision-model"
+  );
+  assert.throws(
+    () => validateImageReviewModel("  "),
+    /requires a configured model/
+  );
+});
 
 test("hybrid prompts use full video first and exact-PTS images only for review", async () => {
   const [videoPrompt, imagePrompt] = await Promise.all([
