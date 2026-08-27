@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  buildTargetImageParts,
   buildExtractionArgs,
   selectTargetFrameIndices
 } from "../src/target-frame-evidence.mjs";
@@ -40,6 +44,26 @@ test("frame extraction selects source frame indices and does not add an FPS filt
 
   assert.match(filter, /eq\(n\\,3\)/);
   assert.equal(filter.includes("fps="), false);
+});
+
+test("image payload uses the high-detail value accepted by configurable judge models", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "target-frame-evidence-"));
+  const path = join(directory, "frame.jpg");
+  try {
+    await writeFile(path, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    const parts = await buildTargetImageParts({
+      frames: [{
+        imageIndex: 1,
+        timestampMs: 1200,
+        deltaFromTriggerMs: 0,
+        path
+      }]
+    });
+    assert.equal(parts[1].type, "image_url");
+    assert.equal(parts[1].image_url.detail, "xhigh");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("uses a passed Probe timestamp captured in the exact final replay", () => {
@@ -119,7 +143,7 @@ test("does not emit a trigger timing when the exact replay Probe failed", () => 
   assert.equal("triggerTiming" in target, false);
 });
 
-test("requires image-index and PTS citations from GPT-5.6-sol", () => {
+test("requires image-index and PTS citations from the image review model", () => {
   const valid = {
     version: 2,
     targetResults: [{

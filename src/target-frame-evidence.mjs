@@ -170,7 +170,7 @@ export async function buildTargetImageParts(evidence) {
       type: "image_url",
       image_url: {
         url: `data:image/jpeg;base64,${image.toString("base64")}`,
-        detail: "original"
+        detail: "xhigh"
       }
     });
   }
