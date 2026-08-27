@@ -38,7 +38,7 @@
     "maxVideoBytes": 52428800,
     "maxTargetsPerVideoCall": 1,
     "maxTargetFrames": 48,
-    "maxTargetFrameBytes": 8388608,
+    "maxTargetFrameBytes": 2250000,
     "targetDenseFps": 30,
     "targetTailFps": 10
   }

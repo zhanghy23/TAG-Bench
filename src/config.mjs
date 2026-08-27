@@ -41,7 +41,7 @@ const DEFAULT_CONFIG = {
     maxVideoBytes: 50 * 1024 * 1024,
     maxTargetsPerVideoCall: 1,
     maxTargetFrames: 48,
-    maxTargetFrameBytes: 8 * 1024 * 1024,
+    maxTargetFrameBytes: 2_250_000,
     targetDenseFps: 30,
     targetTailFps: 10
   }

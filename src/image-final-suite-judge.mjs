@@ -162,7 +162,10 @@ export async function judgeFinalTraceSuite({
         triggerTimeMs: target.triggerTiming.videoTimeMs,
         attentionWindowMs: target.triggerTiming.attentionWindowMs,
         maxFrames: Number(profile.maxTargetFrames || 48),
-        maxTotalBytes: Number(profile.maxTargetFrameBytes || DEFAULT_MAX_TARGET_FRAME_BYTES),
+        maxTotalBytes: Math.min(
+          Number(profile.maxTargetFrameBytes || DEFAULT_MAX_TARGET_FRAME_BYTES),
+          DEFAULT_MAX_TARGET_FRAME_BYTES
+        ),
         denseFps: Number(profile.targetDenseFps || 30),
         tailFps: Number(profile.targetTailFps || 10)
       });
