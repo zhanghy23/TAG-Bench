@@ -5,9 +5,11 @@ export async function createChatCompletion(profile, messages, label) {
   const body = {
     model: profile.model,
     messages,
-    temperature: Number(profile.temperature ?? 0),
     max_tokens: Number(profile.maxTokens || 6000)
   };
+  if (profile.temperature !== undefined && profile.temperature !== null) {
+    body.temperature = Number(profile.temperature);
+  }
   if (profile.jsonMode !== false) {
     body.response_format = { type: "json_object" };
   }

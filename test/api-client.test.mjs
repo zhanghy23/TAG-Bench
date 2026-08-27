@@ -105,3 +105,30 @@ test("retries a syntactically valid stream that ends without a completion signal
     globalThis.fetch = originalFetch;
   }
 });
+
+test("omits temperature when the profile leaves it undefined", async () => {
+  const originalFetch = globalThis.fetch;
+  let requestBody;
+  globalThis.fetch = async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    return Response.json({
+      choices: [{ message: { content: "ok" } }]
+    });
+  };
+
+  try {
+    const output = await createChatCompletion({
+      baseUrl: "http://router.example.test/v1",
+      apiKey: "test-key",
+      model: "gpt-5.6-sol",
+      temperature: undefined,
+      jsonMode: false,
+      timeoutMs: 1000,
+      maxRetries: 0
+    }, [{ role: "user", content: "hello" }], "default temperature");
+    assert.equal(output.text, "ok");
+    assert.equal(Object.hasOwn(requestBody, "temperature"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
