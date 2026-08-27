@@ -5,7 +5,7 @@ const DEFAULT_CONFIG = {
   traceAgent: {
     baseUrl: "https://api.openai.com/v1",
     apiKeyEnv: "TRACE_AGENT_API_KEY",
-    model: "",
+    model: "seed-2.0-pro",
     temperature: 0.1,
     maxTokens: 12000,
     maxRetries: 30,
@@ -31,7 +31,8 @@ const DEFAULT_CONFIG = {
   judge: {
     baseUrl: "https://api.openai.com/v1",
     apiKeyEnv: "VLM_JUDGE_API_KEY",
-    model: "gpt-5.6-sol",
+    model: "",
+    imageReviewModel: "gpt-5.6-sol",
     temperature: 0,
     maxTokens: 6000,
     maxRetries: 30,
@@ -39,7 +40,7 @@ const DEFAULT_CONFIG = {
     timeoutMs: 180000,
     jsonMode: true,
     maxVideoBytes: 50 * 1024 * 1024,
-    maxTargetsPerVideoCall: 1,
+    maxTargetsPerVideoCall: 12,
     maxTargetFrames: 48,
     maxTargetFrameBytes: 2_250_000,
     targetDenseFps: 30,
@@ -58,7 +59,8 @@ const ENV_OVERRIDES = {
   },
   judge: {
     baseUrl: "VLM_JUDGE_BASE_URL",
-    model: "VLM_JUDGE_MODEL"
+    model: "VLM_JUDGE_MODEL",
+    imageReviewModel: "VLM_IMAGE_REVIEW_MODEL"
   }
 };
 

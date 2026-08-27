@@ -28,7 +28,8 @@
   "judge": {
     "baseUrl": "https://api.openai.com/v1",
     "apiKeyEnv": "VLM_JUDGE_API_KEY",
-    "model": "gpt-5.6-sol",
+    "model": "seed-2.0-pro",
+    "imageReviewModel": "gpt-5.6-sol",
     "temperature": 0,
     "maxTokens": 6000,
     "maxRetries": 30,
@@ -36,7 +37,7 @@
     "timeoutMs": 180000,
     "jsonMode": true,
     "maxVideoBytes": 52428800,
-    "maxTargetsPerVideoCall": 1,
+    "maxTargetsPerVideoCall": 12,
     "maxTargetFrames": 48,
     "maxTargetFrameBytes": 2250000,
     "targetDenseFps": 30,

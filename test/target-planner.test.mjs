@@ -24,6 +24,8 @@ test("target generation prompts require video-visible expected outcomes", async 
     assert.match(prompt, /directly judgeable\s+from the rendered game video/);
     assert.match(prompt, /implementation-only/);
     assert.match(prompt, /audio-only/);
+    assert.match(prompt, /concrete visible evidence/);
+    assert.match(prompt, /baseline, observation interval, threshold, and tolerance/);
   }
 });
 
@@ -86,6 +88,11 @@ test("uses one multi-round history and returns an uncapped structured Target Pla
   assert.ok(requests.some((request) =>
     request.messages.at(-1).content.includes(
       "Audit every expectedOutcome for direct visibility in rendered gameplay video"
+    )
+  ));
+  assert.ok(requests.some((request) =>
+    request.messages.at(-1).content.includes(
+      "never vague degree/comparison language"
     )
   ));
   assert.equal(calls.length, 13);

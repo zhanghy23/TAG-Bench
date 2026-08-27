@@ -4,22 +4,82 @@ import { readFile } from "node:fs/promises";
 import {
   aggregateFinalSuiteJudgments,
   buildSubmissionTranscodeArgs,
+  collectImageReviewTargets,
   enrichTargetsWithTriggerTimings,
   getSubmissionTranscodeProfiles,
+  mergeVideoAndImageReviewResults,
   splitIntoBatches,
   validateFinalSuiteJudgeResult
 } from "../src/final-suite-judge.mjs";
 
-test("final image judge prompt uses exact PTS labels from the same replay", async () => {
-  const prompt = await readFile(
-    new URL("../prompts/final-suite-judge.system.md", import.meta.url),
-    "utf8"
-  );
-  assert.match(prompt, /source Probe in this exact replay/);
-  assert.match(prompt, /actual decoded video presentation timestamp/);
-  assert.match(prompt, /Never infer time from image index/);
-  assert.match(prompt, /extracted after replay completed/);
-  assert.match(prompt, /evidenceFrameIndices/);
+test("hybrid prompts use full video first and exact-PTS images only for review", async () => {
+  const [videoPrompt, imagePrompt] = await Promise.all([
+    readFile(new URL("../prompts/final-suite-judge.system.md", import.meta.url), "utf8"),
+    readFile(new URL("../prompts/final-suite-image-review.system.md", import.meta.url), "utf8")
+  ]);
+  assert.match(videoPrompt, /one MP4 gameplay replay/);
+  assert.match(videoPrompt, /approximateVideoTimeSeconds/);
+  assert.match(imagePrompt, /primary full-video judge did not find sufficient evidence/);
+  assert.match(imagePrompt, /actual decoded video presentation timestamp/);
+  assert.match(imagePrompt, /Never infer time from image index/);
+  assert.match(imagePrompt, /extracted after replay completed/);
+  assert.match(imagePrompt, /evidenceFrameIndices/);
+});
+
+test("reviews only targets that failed across all primary-video judgments", () => {
+  const targetIdsByTrace = collectImageReviewTargets({
+    targets: { failedTargetIds: ["target-001"] }
+  }, [{
+    traceName: "trace-a",
+    targetResults: [
+      { targetId: "target-001", status: "fail" },
+      { targetId: "target-002", status: "fail" }
+    ]
+  }, {
+    traceName: "trace-b",
+    targetResults: [
+      { targetId: "target-001", status: "fail" },
+      { targetId: "target-002", status: "pass" }
+    ]
+  }]);
+
+  assert.deepEqual(targetIdsByTrace, {
+    "trace-a": ["target-001"],
+    "trace-b": ["target-001"]
+  });
+});
+
+test("hybrid verdict passes when either video or failed-target image review passes", () => {
+  const merged = mergeVideoAndImageReviewResults([{
+    traceIndex: 1,
+    traceName: "trace-a",
+    videoPath: "/tmp/a.mp4",
+    summary: "video summary",
+    targetResults: [
+      {
+        targetId: "target-001", status: "fail", startMs: 100, endMs: 300,
+        evidence: "video missed it", confidence: 0.7
+      },
+      {
+        targetId: "target-002", status: "pass", startMs: 0, endMs: 100,
+        evidence: "video shows it", confidence: 0.9
+      }
+    ]
+  }], [{
+    traceName: "trace-a",
+    targetResults: [{
+      targetId: "target-001", status: "pass", startMs: 180, endMs: 220,
+      evidenceFrameIndices: [4], evidenceFrameTimesMs: [200],
+      evidence: "dense image shows it", confidence: 0.95
+    }]
+  }], { requestedTargetIds: new Set(["target-001"]) });
+
+  assert.equal(merged[0].targetResults[0].status, "pass");
+  assert.equal(merged[0].targetResults[0].decisionSource, "image_review");
+  assert.equal(merged[0].targetResults[0].primaryVideoJudgment.status, "fail");
+  assert.equal(merged[0].targetResults[0].imageReviewJudgment.status, "pass");
+  assert.equal(merged[0].targetResults[1].status, "pass");
+  assert.equal(merged[0].targetResults[1].decisionSource, "primary_video");
 });
 
 test("maps a passed probe timestamp through the exact replay timing sidecar", () => {

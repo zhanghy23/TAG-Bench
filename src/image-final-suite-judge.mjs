@@ -24,17 +24,23 @@ import { traceObservation } from "./trace-observation.mjs";
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "final-suite-judge.system.md");
+const SYSTEM_PROMPT_PATH = join(
+  HERE,
+  "..",
+  "prompts",
+  "final-suite-image-review.system.md"
+);
 // The router's JSON body includes base64 overhead. Keep encoded JPEG payloads
 // below ~3 MB while preserving the selected frame sequence and native size.
 const DEFAULT_MAX_TARGET_FRAME_BYTES = 2_250_000;
 
-export async function judgeFinalTraceSuite({
+export async function judgeFinalTraceSuiteImageReview({
   profile,
   suite,
   selectionReport,
   videoDir,
   runDir,
+  targetIdsByTrace = null,
   resume = false,
   onProgress = () => {}
 }) {
@@ -53,11 +59,15 @@ export async function judgeFinalTraceSuite({
   for (const [index, trace] of suite.traces.entries()) {
     const stem = `${String(index + 1).padStart(2, "0")}-${safeName(trace.name)}`;
     const selection = selectedByName.get(trace.name);
-    const baseTargets = (trace.coverage || []).map((targetId) => {
+    const requestedTargetIds = targetIdsForTrace(targetIdsByTrace, trace.name);
+    const baseTargets = (trace.coverage || []).filter(
+      (targetId) => requestedTargetIds === null || requestedTargetIds.has(targetId)
+    ).map((targetId) => {
       const entry = catalog.get(targetId);
       if (!entry) throw new Error(`trace ${trace.name} references unknown target ${targetId}`);
       return compactTarget(entry);
     });
+    if (baseTargets.length === 0) continue;
     const inputVideo = await findReplayVideo(absoluteVideoDir, stem);
     const [replayTiming, probeEvidence, durationMs] = await Promise.all([
       readReplayTimingArtifact(inputVideo),
@@ -259,12 +269,7 @@ export async function judgeFinalTraceSuite({
     onProgress({ type: "completed", index, total: suite.traces.length, trace, result: validated });
   }
 
-  const { aggregateFinalSuiteJudgments } = await import("./final-suite-judge.mjs");
-  return aggregateFinalSuiteJudgments({
-    suite,
-    selectionReport: effectiveSelectionReport,
-    results
-  });
+  return { results, selectionReport: effectiveSelectionReport };
 }
 
 export function enrichSameReplayTargetTiming(target, {
@@ -312,6 +317,8 @@ export function enrichSameReplayTargetTiming(target, {
       replayVirtualTimeMs: Math.round(virtualTriggerMs),
       videoTimeMs,
       videoTimeSeconds: round(videoTimeMs / 1000, 3),
+      approximateVideoTimeMs: videoTimeMs,
+      approximateVideoTimeSeconds: round(videoTimeMs / 1000, 3),
       attentionWindowMs: [Math.round(startMs), Math.round(Math.min(durationMs, endMs))],
       attentionWindowSeconds: [
         round(startMs / 1000, 3),
@@ -319,9 +326,21 @@ export function enrichSameReplayTargetTiming(target, {
       ],
       basis,
       mapping: "same_replay_probe_recorded_piecewise",
-      mappingVersion: replayTiming.version
+      mappingVersion: replayTiming.version,
+      toleranceMs: Math.max(
+        80,
+        Math.ceil(Number(replayTiming.video?.frameDurationMs || 0) * 2)
+      )
     }
   };
+}
+
+function targetIdsForTrace(targetIdsByTrace, traceName) {
+  if (targetIdsByTrace === null || targetIdsByTrace === undefined) return null;
+  const values = targetIdsByTrace instanceof Map
+    ? targetIdsByTrace.get(traceName)
+    : targetIdsByTrace[traceName];
+  return new Set(Array.isArray(values) ? values : values instanceof Set ? values : []);
 }
 
 export function validateImageJudgeResult(result, expectedTargetIds) {

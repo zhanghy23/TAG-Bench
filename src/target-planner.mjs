@@ -65,6 +65,7 @@ export async function generateComprehensiveTargetPlan({
         "ROUND TYPE: REQUIREMENT EXTRACTION",
         "Extract every distinct, externally observable validation target explicitly supported by the original game-generation requirements.",
         "Every expectedOutcome must be directly visible in rendered gameplay video; omit hidden state, code-only effects, storage/log/data changes, and audio-only effects.",
+        "Write concrete visible evidence, never vague degree/comparison language. If a quantity is essential, state its visible baseline, observation interval, threshold, and tolerance; otherwise omit it.",
         "Do not infer source-only mechanics in this round. Do not impose a target-count limit.",
         'Return exactly {"targets":[{"condition":"one atomic trigger opportunity","expectedOutcome":"the direct result to judge"}]}.',
         "",
@@ -99,6 +100,7 @@ export async function generateComprehensiveTargetPlan({
         "Review the complete inventory for this category in this single round.",
         "Infer every distinct externally observable behavior supported by the surrounding source.",
         "Return only targets whose expectedOutcome is directly visible in rendered gameplay video; never use implementation-only or audio-only effects.",
+        "Expected outcomes must be concrete visible states or transitions, not vague comparisons. Quantities require an explicit visible baseline, interval, threshold, and tolerance.",
         "Return every NEW target for this category, including zero if all behavior is already covered or the inventory is empty.",
         "Do not impose a target-count limit and do not return candidate IDs as targets.",
         'Return exactly {"targets":[{"condition":"one atomic trigger opportunity","expectedOutcome":"the direct result to judge"}]}.',
@@ -146,6 +148,7 @@ export async function generateComprehensiveTargetPlan({
       "Split a target if it contains multiple independently triggerable behaviors.",
       "Merge direct visible effects only when they share the same trigger condition.",
       "Audit every expectedOutcome for direct visibility in rendered gameplay video. Remove targets with only hidden, implementation-only, data/storage/log, or audio-only effects.",
+      "Audit every expectedOutcome for concrete visual wording. Remove vague comparisons, or ground an essential quantity with a visible baseline, interval, threshold, and tolerance.",
       hasRequirements
         ? "Preserve every materially distinct requirement-derived or source-derived behavior."
         : "Preserve every materially distinct source-derived behavior.",

@@ -35,6 +35,15 @@ target set. If source evidence exposes only a non-visual code effect and no sour
 consequence, do not emit a target for it. When a visible consequence exists, state that consequence
 instead of the internal mechanism.
 
+Write every `expectedOutcome` as concrete visible evidence, not an impression. Do not use
+unbounded comparative or degree language such as "more", "less", "faster", "slower", "larger",
+"smaller", "obvious", "significant", "roughly", "a lot", or "nearly". Replace it with a directly
+observable state or transition. When a source-supported quantity is essential, name the visible
+baseline, observation interval, threshold, and tolerance, for example "the health bar loses
+at least one third of its pre-hit visible length within 1 second." Prefer proportions of a named
+visible object; use pixel distances only when the presentation resolution is fixed by the target.
+If no concrete visual criterion can be grounded in requirements or source, do not emit the target.
+
 Every condition must also be single-point observable in source execution. When the condition becomes
 true, there must be one natural runtime source location where the complete condition can be decided
 from the current execution context and persistent semantic state available there. A later system
@@ -111,6 +120,9 @@ Rules:
 - Ground every condition and expected outcome in supplied requirements or source evidence.
 - Audit every expected outcome for direct video visibility. Omit implementation-only and audio-only
   effects rather than asking a later VLM to infer them.
+- Audit every expected outcome for concrete visual wording. Remove vague degree/comparison claims,
+  or rewrite an essential quantity with an explicit visible baseline, interval, threshold, and
+  tolerance. Omit it when no such source-grounded criterion exists.
 - Return only new targets during intermediate rounds. Use conversation history and target memory to
   avoid repeats. Prior evidence may be replaced by a compact completion record after review.
 - Split every multi-condition item before returning it, including broad global claims whose branches

@@ -26,6 +26,14 @@ audio-only effects are invalid outcomes. When a raw target mixes a visible core 
 non-visual details, simplify it to the visible result. When it has no source-supported visible
 result at all, approve its deletion rather than preserving or rewriting it speculatively.
 
+Every final `expectedOutcome` must also state concrete visible evidence rather than a subjective
+degree or comparison. Reject unbounded words such as "more", "less", "faster", "slower", "larger",
+"smaller", "obvious", "significant", "roughly", "a lot", or "nearly". Simplify to a categorical
+visible state when possible. If an essential source-supported quantity remains, require a named
+visible baseline, observation interval, threshold, and tolerance; prefer proportions and use pixels
+only for a fixed-resolution presentation. Approve deletion when no source-grounded concrete visual
+criterion can be written.
+
 Every retained, simplified, merged, or replacement condition must be single-point observable in
 source execution: once it becomes true, one natural runtime source location must contain enough
 current context and persistent semantic state to decide the complete condition. Do not approve or
@@ -218,3 +226,5 @@ conditions without importing its expected result, approve its deletion with reas
 `benchmark_unsupported_noncore` rather than preserving it or inventing a misleading condition.
 Also reject any retained, merged, simplified, or replacement target whose expected outcome is not
 directly visible in rendered gameplay video; approve deletion when no visible result exists.
+Also reject vague degree/comparison wording. Require an explicit visible baseline, observation
+interval, threshold, and tolerance for every essential quantitative expected outcome.

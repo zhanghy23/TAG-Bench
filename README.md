@@ -54,8 +54,9 @@ Game source snapshots live under `games/<game-id>/source/`. The collection now i
 - Node.js 18 or newer.
 - Playwright installed in this project with `npm install`.
 - A trace model exposed through an OpenAI-compatible `/chat/completions` API.
+- A video-capable primary VLM route using the v8.1 MP4 prompt contract.
 - GPT-5.6-sol (or an explicitly compatible route) whose chat API accepts ordered
-  `image_url` content items. The final Judge does not submit video directly.
+  `image_url` content items for second-pass review of primary-video failures.
 
 The API key is read from environment variables and is never required in the checked-in config.
 
@@ -74,7 +75,8 @@ export GAME_GENERATOR_MODEL="..."
 export GAME_GENERATOR_BASE_URL="https://your-endpoint/v1"
 
 export VLM_JUDGE_API_KEY="..."
-export VLM_JUDGE_MODEL="gpt-5.6-sol"
+export VLM_JUDGE_MODEL="seed-2.0-pro"
+export VLM_IMAGE_REVIEW_MODEL="gpt-5.6-sol"
 export VLM_JUDGE_BASE_URL="https://your-endpoint/v1"
 
 npm install
@@ -447,19 +449,23 @@ the Playwright WebM. The replay fails loudly if the requested final file has no
 audio stream. Temporary visual-only and audio-only files are removed after a
 successful mux.
 
-`judge-final-suite` converts WebM replays to H.264/AAC MP4 before submission,
-because the selected video judge must accept MP4. It preserves an optional audio
-stream and records audio codec metadata in each judge input. A passed source
-probe authoritatively establishes trigger-state entry but does not make the
-expected outcome pass; the judge evaluates only the subsequent visible or
-audible result. Every target/video pair receives a binary VLM pass/fail
-decision, and target-level aggregation uses logical OR across videos. The final
+`judge-final-suite` first converts WebM replays to H.264/AAC MP4 and submits the
+full video with the v8.1 prompt. It preserves an optional audio stream and records
+audio codec metadata in each judge input. Only targets that fail across every
+primary-video judgment receive a second pass: GPT-5.6-sol reviews target-specific
+images selected from the same replay by exact decoded-frame PTS around the Probe
+time. A target passes when either the primary video judgment or its image review
+passes; both raw judgments and the decision source remain in the report. A passed
+source probe authoritatively establishes trigger-state entry but does not make the
+expected outcome pass; either judge evaluates only the subsequent visible result.
+Target-level aggregation also uses logical OR across videos. The final
 score is `passed / all requirements * 100`. A separate dynamic addition uses
 the deduplicated union of `composite_required` targets and Wave 2
 `replay_trace_issue` targets that did not already pass. Both values are reported
 to two decimals as `base (+dynamic)`; no visual-quality score is computed.
-Per-video inputs, raw responses, normalized results, and converted MP4s are kept
-under `--run-dir`; `--resume` reuses already validated per-video results.
+Primary artifacts are kept under `--run-dir/video-primary`, image-review artifacts
+under `--run-dir/image-review`, and merged results under `--run-dir/results`.
+`--resume` reuses already validated artifacts from both stages.
 To avoid router timeouts from large structured responses, one video is evaluated
 in sequential batches of at most 12 targets. Each batch is persisted under
 `--run-dir/batches`, so `--resume` also continues inside a partially judged video.
@@ -524,13 +530,13 @@ npm run smoke
 
 ## Current Boundary
 
-Direct video payload syntax is not identical across every VLM provider. This MVP uses the common OpenAI-compatible content shape:
+Direct video payload syntax is not identical across every VLM provider. The primary pass uses the common OpenAI-compatible content shape:
 
 ```json
 {
   "type": "video_url",
-  "video_url": { "url": "data:video/webm;base64,..." }
+  "video_url": { "url": "data:video/mp4;base64,..." }
 }
 ```
 
-If a selected judge API only accepts uploaded file IDs, remote object URLs, or sampled images, add a provider adapter in `src/vlm-judge.mjs`; the rest of the pipeline and judge contract can stay unchanged.
+The fallback review uses ordered `image_url` items. If a selected primary judge only accepts uploaded file IDs or remote object URLs, add a provider adapter while preserving the two-stage decision contract.

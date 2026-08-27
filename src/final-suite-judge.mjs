@@ -12,6 +12,14 @@ import {
   readReplayTimingArtifact,
   replayTimingSidecarPath
 } from "./replay-timing.mjs";
+import {
+  readReplayProbeEvidence,
+  replayProbeEvidencePath
+} from "./replay-probe-evidence.mjs";
+import {
+  enrichSameReplayTargetTiming,
+  judgeFinalTraceSuiteImageReview
+} from "./image-final-suite-judge.mjs";
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -26,9 +34,86 @@ const SUBMISSION_TRANSCODE_PROFILES = Object.freeze([
   Object.freeze({ name: "width-640-fps-12", crf: 30, maxWidth: 640, maxFps: 12 })
 ]);
 
-export { judgeFinalTraceSuite } from "./image-final-suite-judge.mjs";
+export async function judgeFinalTraceSuite({
+  profile,
+  suite,
+  selectionReport,
+  videoDir,
+  runDir,
+  resume = false,
+  onProgress = () => {}
+}) {
+  const absoluteRunDir = resolve(runDir);
+  const primary = await judgeFinalTraceSuiteVideoPrimary({
+    profile,
+    suite,
+    selectionReport,
+    videoDir,
+    runDir: join(absoluteRunDir, "video-primary"),
+    resume,
+    onProgress: stageProgress(onProgress, "video_primary")
+  });
+  const primaryReport = aggregateFinalSuiteJudgments({
+    suite,
+    selectionReport: primary.selectionReport,
+    results: primary.results
+  });
+  const targetIdsByTrace = collectImageReviewTargets(primaryReport, primary.results);
+  const requestedTargetIds = new Set(Object.values(targetIdsByTrace).flat());
 
-async function judgeFinalTraceSuiteVideoLegacy({
+  let reviewResults = [];
+  if (requestedTargetIds.size > 0) {
+    const imageReview = await judgeFinalTraceSuiteImageReview({
+      profile: {
+        ...profile,
+        model: profile.imageReviewModel || "gpt-5.6-sol"
+      },
+      suite,
+      selectionReport: primary.selectionReport,
+      videoDir,
+      runDir: join(absoluteRunDir, "image-review"),
+      targetIdsByTrace,
+      resume,
+      onProgress: stageProgress(onProgress, "image_review")
+    });
+    reviewResults = imageReview.results;
+  }
+
+  const results = mergeVideoAndImageReviewResults(primary.results, reviewResults, {
+    requestedTargetIds
+  });
+  for (const result of results) {
+    const stem = `${String(result.traceIndex).padStart(2, "0")}-${safeName(result.traceName)}`;
+    await writeJson(join(absoluteRunDir, "results", `${stem}.judge.json`), result);
+  }
+  const report = aggregateFinalSuiteJudgments({
+    suite,
+    selectionReport: primary.selectionReport,
+    results
+  });
+  const upgradedTargetIds = report.targets.passedTargetIds.filter(
+    (targetId) => requestedTargetIds.has(targetId)
+  );
+  report.model = profile.model;
+  report.review = {
+    strategy: "full_video_primary_then_failed_target_image_review_or",
+    decisionRule: "video_pass_or_image_review_pass",
+    primaryModel: profile.model,
+    imageReviewModel: profile.imageReviewModel || "gpt-5.6-sol",
+    primaryFailedTargetCount: requestedTargetIds.size,
+    imageReviewTraceTargetCount: Object.values(targetIdsByTrace)
+      .reduce((sum, targetIds) => sum + targetIds.length, 0),
+    upgradedTargetCount: upgradedTargetIds.length,
+    upgradedTargetIds,
+    remainingFailedTargetIds: [...requestedTargetIds]
+      .filter((targetId) => !upgradedTargetIds.includes(targetId))
+      .sort()
+  };
+  await writeJson(join(absoluteRunDir, "review-summary.json"), report.review);
+  return report;
+}
+
+async function judgeFinalTraceSuiteVideoPrimary({
   profile,
   suite,
   selectionReport,
@@ -47,6 +132,7 @@ async function judgeFinalTraceSuiteVideoLegacy({
   const selectedByName = new Map(
     selectionReport.selected.map((entry) => [entry.outputTraceName, entry])
   );
+  const effectiveSelectionReport = structuredClone(selectionReport);
   const results = [];
 
   for (const [index, trace] of suite.traces.entries()) {
@@ -57,19 +143,14 @@ async function judgeFinalTraceSuiteVideoLegacy({
       if (!entry) throw new Error(`trace ${trace.name} references unknown target ${targetId}`);
       return compactTarget(entry);
     });
-    const resultPath = join(absoluteRunDir, "results", `${stem}.judge.json`);
-    if (resume && await exists(resultPath)) {
-      const saved = validateFinalSuiteJudgeResult(
-        await readJson(resultPath),
-        baseAssignedTargets.map((target) => target.targetId)
-      );
-      results.push(saved);
-      onProgress({ type: "resumed", index, total: suite.traces.length, trace, result: saved });
-      continue;
-    }
-
     const inputVideo = await findReplayVideo(absoluteVideoDir, stem);
-    const replayTiming = await readReplayTimingArtifact(inputVideo);
+    const [replayTiming, probeEvidence] = await Promise.all([
+      readReplayTimingArtifact(inputVideo),
+      readReplayProbeEvidence(inputVideo)
+    ]);
+    if (!replayTiming) {
+      throw new Error(`missing exact replay timing sidecar ${replayTimingSidecarPath(inputVideo)}`);
+    }
     const mp4Path = join(absoluteRunDir, "mp4", `${stem}.mp4`);
     const submittedVideo = await ensureMp4(
       inputVideo,
@@ -86,13 +167,46 @@ async function judgeFinalTraceSuiteVideoLegacy({
       throw new Error(`${stem} MP4 is ${videoMetadata.size} bytes, above judge.maxVideoBytes=${maxBytes}`);
     }
 
-    const verification = await readSelectionVerification(selection);
-    const assignedTargets = enrichTargetsWithTriggerTimings(baseAssignedTargets, {
-      verification,
-      trace,
-      durationMs,
-      replayTiming
-    });
+    const assignedTargets = [];
+    for (const target of baseAssignedTargets) {
+      const enriched = enrichSameReplayTargetTiming(target, {
+        trace,
+        replayTiming,
+        probeEvidence,
+        durationMs
+      });
+      if (enriched.triggerTiming) {
+        assignedTargets.push(enriched);
+      } else {
+        markReplayTraceIssue(
+          effectiveSelectionReport,
+          target.targetId,
+          target.verificationMode === "visual_fallback"
+            ? "The final replay has no valid observation marker timing for video evidence."
+            : "The source Probe did not pass again in this exact final replay, so no VLM outcome verdict was requested."
+        );
+      }
+    }
+    const resultPath = join(absoluteRunDir, "results", `${stem}.judge.json`);
+    if (resume && await exists(resultPath)) {
+      const saved = validateFinalSuiteJudgeResult(
+        await readJson(resultPath),
+        assignedTargets.map((target) => target.targetId)
+      );
+      results.push(saved);
+      onProgress({ type: "resumed", index, total: suite.traces.length, trace, result: saved });
+      continue;
+    }
+    if (assignedTargets.length === 0) {
+      onProgress({
+        type: "completed",
+        index,
+        total: suite.traces.length,
+        trace,
+        result: { targetResults: [] }
+      });
+      continue;
+    }
     const targetBatches = splitIntoBatches(
       assignedTargets,
       Number(profile.maxTargetsPerVideoCall || 12)
@@ -107,11 +221,10 @@ async function judgeFinalTraceSuiteVideoLegacy({
       triggerTimingHints: {
         available: assignedTargets.filter((target) => target.triggerTiming).length,
         assigned: assignedTargets.length,
-        mapping: replayTiming ? "recorded_piecewise" : "unavailable",
-        sidecar: replayTiming ? replayTimingSidecarPath(inputVideo) : null,
-        note: replayTiming
-          ? "Focus hints map the browser virtual clock onto recorded video wall time; they do not prove the expected outcome."
-          : "No valid recording-time sidecar is available, so no timing hints are emitted."
+        mapping: "same_replay_probe_recorded_piecewise",
+        timingSidecar: replayTimingSidecarPath(inputVideo),
+        probeEvidenceSidecar: replayProbeEvidencePath(inputVideo),
+        note: "Focus hints use Probe evidence captured in this exact replay and map the browser virtual clock onto recorded video wall time; they do not prove the expected outcome."
       },
       replay: {
         durationMs,
@@ -208,13 +321,102 @@ async function judgeFinalTraceSuiteVideoLegacy({
     validated.videoPath = submittedVideo;
     validated.videoDurationMs = durationMs;
     validated.audioAvailable = audioAvailable;
+    validated.mediaTransport = "full_video_primary";
     validated.plannedDurationMs = selection?.replayDurationMs ?? null;
     await writeJson(resultPath, validated);
     results.push(validated);
     onProgress({ type: "completed", index, total: suite.traces.length, trace, result: validated });
   }
 
-  return aggregateFinalSuiteJudgments({ suite, selectionReport, results });
+  return { results, selectionReport: effectiveSelectionReport };
+}
+
+export function collectImageReviewTargets(primaryReport, primaryResults) {
+  const failedTargetIds = new Set(primaryReport?.targets?.failedTargetIds || []);
+  const targetIdsByTrace = {};
+  for (const result of primaryResults || []) {
+    const targetIds = (result.targetResults || [])
+      .filter((target) => target.status === "fail" && failedTargetIds.has(target.targetId))
+      .map((target) => target.targetId);
+    if (targetIds.length > 0) targetIdsByTrace[result.traceName] = targetIds;
+  }
+  return targetIdsByTrace;
+}
+
+export function mergeVideoAndImageReviewResults(
+  primaryResults,
+  imageReviewResults,
+  { requestedTargetIds = new Set() } = {}
+) {
+  const reviewByTraceAndTarget = new Map();
+  for (const result of imageReviewResults || []) {
+    for (const target of result.targetResults || []) {
+      reviewByTraceAndTarget.set(`${result.traceName}\u0000${target.targetId}`, target);
+    }
+  }
+
+  return (primaryResults || []).map((result) => {
+    const targetResults = result.targetResults.map((primaryTarget) => {
+      const primaryVideoJudgment = { ...primaryTarget };
+      if (primaryTarget.status === "pass" || !requestedTargetIds.has(primaryTarget.targetId)) {
+        return {
+          ...primaryTarget,
+          decisionSource: "primary_video",
+          decisionRule: "video_pass_or_image_review_pass",
+          primaryVideoJudgment,
+          imageReviewJudgment: null
+        };
+      }
+      const imageReviewJudgment = reviewByTraceAndTarget.get(
+        `${result.traceName}\u0000${primaryTarget.targetId}`
+      );
+      if (!imageReviewJudgment) {
+        throw new Error(
+          `missing image review for primary failure ${result.traceName}/${primaryTarget.targetId}`
+        );
+      }
+      const passedOnReview = imageReviewJudgment.status === "pass";
+      return {
+        ...primaryTarget,
+        ...(passedOnReview
+          ? {
+              status: "pass",
+              startMs: imageReviewJudgment.startMs,
+              endMs: imageReviewJudgment.endMs,
+              evidence: imageReviewJudgment.evidence,
+              confidence: imageReviewJudgment.confidence,
+              evidenceFrameIndices: imageReviewJudgment.evidenceFrameIndices,
+              evidenceFrameTimesMs: imageReviewJudgment.evidenceFrameTimesMs
+            }
+          : {
+              evidence: [
+                `Primary video: ${primaryTarget.evidence}`,
+                `Image review: ${imageReviewJudgment.evidence}`
+              ].join(" "),
+              confidence: Math.max(
+                Number(primaryTarget.confidence || 0),
+                Number(imageReviewJudgment.confidence || 0)
+              )
+            }),
+        decisionSource: passedOnReview ? "image_review" : "video_and_image_review",
+        decisionRule: "video_pass_or_image_review_pass",
+        primaryVideoJudgment,
+        imageReviewJudgment: { ...imageReviewJudgment }
+      };
+    });
+    return {
+      ...result,
+      mediaTransport: "full_video_then_failed_target_image_review",
+      targetResults,
+      summary: `${result.summary} Image recheck applied to ${targetResults.filter(
+        (target) => target.imageReviewJudgment
+      ).length} primary-video failure(s).`
+    };
+  });
+}
+
+function stageProgress(onProgress, judgeStage) {
+  return (event) => onProgress({ ...event, judgeStage });
 }
 
 export function validateFinalSuiteJudgeResult(result, expectedTargetIds) {
@@ -506,6 +708,19 @@ function compactTarget(entry) {
       ? entry.visualProbe || null
       : null
   };
+}
+
+function markReplayTraceIssue(selectionReport, targetId, reason) {
+  for (const row of selectionReport.coverage || []) {
+    if (row.targetId !== targetId) continue;
+    row.status = "replay_trace_issue";
+    row.requirementSatisfied = false;
+    row.reason = reason;
+    row.failureClassification = {
+      classification: "replay_trace_issue",
+      reason
+    };
+  }
 }
 
 async function readSelectionVerification(selection) {
