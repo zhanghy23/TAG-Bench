@@ -25,6 +25,9 @@ import { traceObservation } from "./trace-observation.mjs";
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "final-suite-judge.system.md");
+// The router's JSON body includes base64 overhead. Keep encoded JPEG payloads
+// below ~3 MB while preserving the selected frame sequence and native size.
+const DEFAULT_MAX_TARGET_FRAME_BYTES = 2_250_000;
 
 export async function judgeFinalTraceSuite({
   profile,
@@ -159,7 +162,7 @@ export async function judgeFinalTraceSuite({
         triggerTimeMs: target.triggerTiming.videoTimeMs,
         attentionWindowMs: target.triggerTiming.attentionWindowMs,
         maxFrames: Number(profile.maxTargetFrames || 48),
-        maxTotalBytes: Number(profile.maxTargetFrameBytes || 8 * 1024 * 1024),
+        maxTotalBytes: Number(profile.maxTargetFrameBytes || DEFAULT_MAX_TARGET_FRAME_BYTES),
         denseFps: Number(profile.targetDenseFps || 30),
         tailFps: Number(profile.targetTailFps || 10)
       });
