@@ -906,6 +906,22 @@ function planningPrompt({
       "downstream effect. The harness resets probes before injection, rebuilds, requires the target " +
       "probe, requires the unchanged game to schedule its own animation frame after injection, " +
       "and rejects runtime errors. The harness health timer does not count as a game frame.",
+    "Preserve the original game's lifecycle and runtime invariants. Every injected call or write " +
+      "must be the minimum source-grounded predecessor state required by the authoritative trigger. " +
+      "Do not flip an existing false boolean to true, or true to false, merely to bypass a guard, " +
+      "start a loop, suppress a terminal state, enable an unavailable feature, or force the probe. " +
+      "A boolean may change only when that exact field value is explicitly part of the trigger " +
+      "condition and source evidence proves that normal gameplay can produce it. Never change fixed " +
+      "configuration flags, feature gates, pause/running/game-over/win flags, scheduler state, random " +
+      "behavior, timers, or safety guards unless the authoritative trigger itself requires that " +
+      "specific predecessor value. A source-constant or deliberately fixed false flag must never be " +
+      "changed to true. If the trigger cannot be reached without weakening one of these " +
+      "invariants, return stateBootstrap.mode ineligible instead of constructing a fixture.",
+    "The injected state must remain compatible with the unchanged update, render, input, animation, " +
+      "collision, modal, navigation, and reload paths. It must not create impossible combinations, " +
+      "disable normal frame progression, repeatedly reapply state, or make the game unhealthy after " +
+      "injection. List protected lifecycle/configuration fields and normal execution paths in " +
+      "forbiddenChanges, and leave them untouched.",
     "Use anchorMode wrap_expression for a unique constructor/factory expression returning the " +
       "game instance. Use after_statement when a unique initialization statement leaves an " +
       "in-scope side-effect-free game reference. The harness preserves that statement verbatim.",

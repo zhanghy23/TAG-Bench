@@ -583,6 +583,7 @@ test("executes a direct trigger-condition fixture once with a full observation w
       milestones: []
     };
     const responses = [plan];
+    const completionInputs = [];
     let preparedInput;
     const executedInputs = [];
     const result = await repairFailedTraces({
@@ -615,7 +616,8 @@ test("executes a direct trigger-condition fixture once with a full observation w
       },
       outputDir: join(root, "repair"),
       maxRounds: 3,
-      createCompletion: async () => {
+      createCompletion: async (_profile, messages) => {
+        completionInputs.push(structuredClone(messages));
         const value = responses.shift();
         return {
           text: JSON.stringify(value),
@@ -647,6 +649,15 @@ test("executes a direct trigger-condition fixture once with a full observation w
     });
 
     assert.equal(preparedInput.stateBootstrap.fixtureId, "level-9-active");
+    const planningContent = completionInputs[0][1].content;
+    const planningPrompt = Array.isArray(planningContent)
+      ? planningContent.find((item) => item.type === "text")?.text
+      : planningContent;
+    assert.match(planningPrompt, /Do not flip an existing false boolean to true/);
+    assert.match(planningPrompt, /return stateBootstrap\.mode ineligible/);
+    assert.match(planningPrompt, /fixed false flag must never be changed to true/);
+    assert.match(planningPrompt, /normal frame progression/);
+    assert.match(planningPrompt, /protected lifecycle\/configuration fields/);
     assert.equal(executedInputs.length, 1);
     assert.equal(executedInputs[0].runtimeRoot, join(root, "fixture-source", "dist"));
     assert.deepEqual(executedInputs[0].trace.events, [

@@ -4,6 +4,11 @@ Each target supplies its authoritative `condition` separately from `expectedOutc
 
 Some targets include `triggerTiming`, derived from the source probe that established the trigger condition and a recording-time mapping captured alongside this exact replay. Treat `approximateVideoTimeSeconds` as the mapped moment when that target's trigger condition occurred in this submitted video. Focus first on `attentionWindowSeconds`, allowing the stated frame-level tolerance. The timing hint only tells you where to look; it does not prove that the expected outcome occurred. If the expected effect is not visible in the focus window, inspect the rest of the replay before returning fail. If no timing hint is supplied, inspect the full replay as before.
 
+The request metadata contains `visualQualityAssessment.required`. When it is `true`, also
+score the entire replay's visual presentation using the separately supplied Final Replay
+Visual Quality Rubric. This score is independent of target pass/fail decisions: inspect the
+whole replay, not only target attention windows. When it is `false`, omit `visualQuality`.
+
 Return exactly one JSON object and no Markdown or commentary:
 
 {
@@ -18,6 +23,18 @@ Return exactly one JSON object and no Markdown or commentary:
       "confidence": 0.9
     }
   ],
+  "visualQuality": {
+    "rubricVersion": 1,
+    "technicalPresentation": {
+      "score": 50,
+      "evidence": "Concise visible evidence for technical integrity and fluidity."
+    },
+    "renderingStyle": {
+      "score": 40,
+      "evidence": "Concise visible evidence for aesthetic coherence and style."
+    },
+    "totalScore": 90
+  },
   "summary": "Concise overall conclusion for this replay."
 }
 
@@ -31,5 +48,11 @@ Target rules:
 6. If legacy metadata contains `visual_fallback`, `triggerQuestion`, or `triggerEvidence`, still assume the trigger condition was reached. Judge only the listed expected visual effect; do not issue a trigger verdict.
 7. Use approximate millisecond ranges. For missing evidence, give the closest relevant observation window.
 8. Keep each target evidence concise so all targets fit in the response. Do not expose chain-of-thought.
+9. When `visualQualityAssessment.required` is true, return `visualQuality` exactly once. Each
+   dimension score must be one of 10, 20, 30, 40, or 50, and `totalScore` must equal their sum.
+   Score only the visible replay using the supplied rubric and give concise evidence for both
+   dimensions. Do not let target pass/fail counts influence the visual score.
+10. When `visualQualityAssessment.required` is false, omit `visualQuality`; another batch for
+    this same replay is responsible for its one visual score.
 
-Before returning, silently verify that the JSON is valid, every supplied target appears exactly once, and all confidence values are between 0 and 1.
+Before returning, silently verify that the JSON is valid, every supplied target appears exactly once, all confidence values are between 0 and 1, and any required visual-quality score follows the five-band rubric.

@@ -3,13 +3,15 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   aggregateFinalSuiteJudgments,
+  aggregateVideoVisualQuality,
   buildSubmissionTranscodeArgs,
   collectImageReviewTargets,
   enrichTargetsWithTriggerTimings,
   getSubmissionTranscodeProfiles,
   mergeVideoAndImageReviewResults,
   splitIntoBatches,
-  validateFinalSuiteJudgeResult
+  validateFinalSuiteJudgeResult,
+  validateVideoVisualQuality
 } from "../src/final-suite-judge.mjs";
 import { validateImageReviewModel } from "../src/image-final-suite-judge.mjs";
 
@@ -27,9 +29,10 @@ test("image review accepts any explicitly configured model", () => {
 });
 
 test("hybrid prompts use full video first and exact-PTS images only for review", async () => {
-  const [videoPrompt, imagePrompt] = await Promise.all([
+  const [videoPrompt, imagePrompt, visualQualityRubric] = await Promise.all([
     readFile(new URL("../prompts/final-suite-judge.system.md", import.meta.url), "utf8"),
-    readFile(new URL("../prompts/final-suite-image-review.system.md", import.meta.url), "utf8")
+    readFile(new URL("../prompts/final-suite-image-review.system.md", import.meta.url), "utf8"),
+    readFile(new URL("../rubrics/final-video-visual-quality.md", import.meta.url), "utf8")
   ]);
   assert.match(videoPrompt, /one MP4 gameplay replay/);
   assert.match(videoPrompt, /approximateVideoTimeSeconds/);
@@ -38,6 +41,12 @@ test("hybrid prompts use full video first and exact-PTS images only for review",
   assert.match(imagePrompt, /Never infer time from image index/);
   assert.match(imagePrompt, /extracted after replay completed/);
   assert.match(imagePrompt, /evidenceFrameIndices/);
+  assert.match(videoPrompt, /visualQualityAssessment\.required/);
+  assert.match(videoPrompt, /technicalPresentation/);
+  assert.match(videoPrompt, /renderingStyle/);
+  assert.match(visualQualityRubric, /Technical presentation and visual integrity/);
+  assert.match(visualQualityRubric, /Rendering style and aesthetic execution/);
+  assert.match(visualQualityRubric, /10.*20.*30.*40.*50/s);
 });
 
 test("reviews only targets that failed across all primary-video judgments", () => {
@@ -258,6 +267,45 @@ test("validates complete binary target decisions", () => {
   );
 });
 
+test("requires and validates one five-band visual-quality rating when requested", () => {
+  const result = {
+    version: 1,
+    targetResults: [],
+    visualQuality: {
+      rubricVersion: 1,
+      technicalPresentation: { score: 50, evidence: "clean and fluid" },
+      renderingStyle: { score: 40, evidence: "coherent with minor generic areas" },
+      totalScore: 90
+    },
+    summary: "visual-only replay assessment"
+  };
+  assert.equal(
+    validateFinalSuiteJudgeResult(result, [], { requireVisualQuality: true }),
+    result
+  );
+  assert.equal(validateVideoVisualQuality(result.visualQuality), result.visualQuality);
+  assert.throws(
+    () => validateFinalSuiteJudgeResult(
+      { version: 1, targetResults: [], summary: "missing visual score" },
+      [],
+      { requireVisualQuality: true }
+    ),
+    /visualQuality is required/
+  );
+  assert.throws(
+    () => validateVideoVisualQuality({
+      ...result.visualQuality,
+      technicalPresentation: { score: 35, evidence: "invalid intermediate score" },
+      totalScore: 75
+    }),
+    /must be one of 10, 20, 30, 40, 50/
+  );
+  assert.throws(
+    () => validateVideoVisualQuality({ ...result.visualQuality, totalScore: 80 }),
+    /must equal the two dimension scores/
+  );
+});
+
 test("splits one video's targets into bounded sequential API calls", () => {
   const batches = splitIntoBatches(Array.from({ length: 44 }, (_, index) => index), 12);
   assert.deepEqual(batches.map((batch) => batch.length), [12, 12, 12, 8]);
@@ -311,6 +359,72 @@ test("aggregates repeated target judgments with cross-video OR", () => {
     2
   );
   assert.equal("visualQuality" in report, false);
+});
+
+test("averages one visual-quality rating per replay without weighting by targets", () => {
+  const visualA = {
+    rubricVersion: 1,
+    technicalPresentation: { score: 50, evidence: "clean" },
+    renderingStyle: { score: 40, evidence: "coherent" },
+    totalScore: 90
+  };
+  const visualB = {
+    rubricVersion: 1,
+    technicalPresentation: { score: 20, evidence: "frequent clipping" },
+    renderingStyle: { score: 30, evidence: "serviceable" },
+    totalScore: 50
+  };
+  const results = [{
+    traceIndex: 1,
+    traceName: "many-targets",
+    videoPath: "/tmp/a.mp4",
+    videoDurationMs: 1000,
+    targetResults: [{ targetId: "target-001", status: "pass", evidence: "shown" }],
+    visualQuality: visualA,
+    summary: "first"
+  }, {
+    traceIndex: 2,
+    traceName: "no-targets",
+    videoPath: "/tmp/b.mp4",
+    videoDurationMs: 1000,
+    targetResults: [],
+    visualQuality: visualB,
+    summary: "second"
+  }];
+  assert.deepEqual(aggregateVideoVisualQuality(results), {
+    version: 1,
+    rubricVersion: 1,
+    aggregation: "unweighted_mean_across_judged_replay_videos",
+    videosScored: 2,
+    maximumScore: 100,
+    technicalPresentationAverage: 35,
+    renderingStyleAverage: 35,
+    score: 70
+  });
+
+  const report = aggregateFinalSuiteJudgments({
+    suite: { evaluationCatalog: [{ targetId: "target-001" }] },
+    selectionReport: { coverage: [{ targetId: "target-001", status: "covered" }] },
+    results
+  });
+  assert.equal(report.summary.visualQualityScore, 70);
+  assert.equal(report.score.visualQuality, 70);
+  assert.equal(report.visualQuality.score, 70);
+  assert.deepEqual(report.videos.map((video) => video.visualQualityScore), [90, 50]);
+});
+
+test("rejects partial visual-quality coverage across replay videos", () => {
+  assert.throws(
+    () => aggregateVideoVisualQuality([{
+      visualQuality: {
+        rubricVersion: 1,
+        technicalPresentation: { score: 50, evidence: "clean" },
+        renderingStyle: { score: 50, evidence: "polished" },
+        totalScore: 100
+      }
+    }, {}]),
+    /must be present for every judged replay video/
+  );
 });
 
 test("records skipped requirements as failures without a VLM call", () => {

@@ -24,6 +24,13 @@ import {
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SYSTEM_PROMPT_PATH = join(HERE, "..", "prompts", "final-suite-judge.system.md");
+const VISUAL_QUALITY_RUBRIC_PATH = join(
+  HERE,
+  "..",
+  "rubrics",
+  "final-video-visual-quality.md"
+);
+const VISUAL_QUALITY_SCORE_BANDS = Object.freeze([10, 20, 30, 40, 50]);
 const DEFAULT_MAX_SUBMISSION_VIDEO_BYTES = 2.5 * 1024 * 1024;
 const SUBMISSION_TRANSCODE_CACHE_VERSION = 1;
 const SUBMISSION_TRANSCODE_PROFILES = Object.freeze([
@@ -33,6 +40,18 @@ const SUBMISSION_TRANSCODE_PROFILES = Object.freeze([
   Object.freeze({ name: "width-960-fps-18", crf: 30, maxWidth: 960, maxFps: 18 }),
   Object.freeze({ name: "width-640-fps-12", crf: 30, maxWidth: 640, maxFps: 12 })
 ]);
+
+async function loadFinalSuiteSystemPrompt() {
+  const [judgePrompt, visualQualityRubric] = await Promise.all([
+    readFile(SYSTEM_PROMPT_PATH, "utf8"),
+    readFile(VISUAL_QUALITY_RUBRIC_PATH, "utf8")
+  ]);
+  return [
+    judgePrompt.trim(),
+    "SEPARATE FULL-REPLAY VISUAL-QUALITY RUBRIC (apply only when visualQualityAssessment.required is true):",
+    visualQualityRubric.trim()
+  ].join("\n\n");
+}
 
 export async function judgeFinalTraceSuite({
   profile,
@@ -125,7 +144,7 @@ async function judgeFinalTraceSuiteVideoPrimary({
   validateInputs(suite, selectionReport);
   const absoluteVideoDir = resolve(videoDir);
   const absoluteRunDir = resolve(runDir);
-  const systemPrompt = await readFile(SYSTEM_PROMPT_PATH, "utf8");
+  const systemPrompt = await loadFinalSuiteSystemPrompt();
   const catalog = new Map(
     suite.evaluationCatalog.map((entry) => [entry.targetId, entry])
   );
@@ -189,28 +208,32 @@ async function judgeFinalTraceSuiteVideoPrimary({
     }
     const resultPath = join(absoluteRunDir, "results", `${stem}.judge.json`);
     if (resume && await exists(resultPath)) {
-      const saved = validateFinalSuiteJudgeResult(
-        await readJson(resultPath),
-        assignedTargets.map((target) => target.targetId)
-      );
-      results.push(saved);
-      onProgress({ type: "resumed", index, total: suite.traces.length, trace, result: saved });
-      continue;
+      try {
+        const saved = validateFinalSuiteJudgeResult(
+          await readJson(resultPath),
+          assignedTargets.map((target) => target.targetId),
+          { requireVisualQuality: true }
+        );
+        results.push(saved);
+        onProgress({ type: "resumed", index, total: suite.traces.length, trace, result: saved });
+        continue;
+      } catch (error) {
+        onProgress({
+          type: "invalid_cache",
+          index,
+          total: suite.traces.length,
+          trace,
+          path: resultPath,
+          reason: error.message
+        });
+      }
     }
-    if (assignedTargets.length === 0) {
-      onProgress({
-        type: "completed",
-        index,
-        total: suite.traces.length,
-        trace,
-        result: { targetResults: [] }
-      });
-      continue;
-    }
-    const targetBatches = splitIntoBatches(
-      assignedTargets,
-      Number(profile.maxTargetsPerVideoCall || 12)
-    );
+    const targetBatches = assignedTargets.length > 0
+      ? splitIntoBatches(
+          assignedTargets,
+          Number(profile.maxTargetsPerVideoCall || 12)
+        )
+      : [[]];
     const requestMetadata = {
       version: 1,
       traceIndex: index + 1,
@@ -244,22 +267,50 @@ async function judgeFinalTraceSuiteVideoPrimary({
     const batchResults = [];
     for (const [batchIndex, batchTargets] of targetBatches.entries()) {
       const batchNumber = batchIndex + 1;
+      const requireVisualQuality = batchIndex === 0;
       const batchSuffix = `batch-${String(batchNumber).padStart(2, "0")}`;
       const batchResultPath = join(absoluteRunDir, "batches", `${stem}.${batchSuffix}.judge.json`);
       if (resume && await exists(batchResultPath)) {
-        batchResults.push(validateFinalSuiteJudgeResult(
-          await readJson(batchResultPath),
-          batchTargets.map((target) => target.targetId)
-        ));
-        onProgress({ type: "resumed_batch", index, total: suite.traces.length, trace, batchIndex, batchCount: targetBatches.length });
-        continue;
+        try {
+          batchResults.push(validateFinalSuiteJudgeResult(
+            await readJson(batchResultPath),
+            batchTargets.map((target) => target.targetId),
+            { requireVisualQuality }
+          ));
+          onProgress({ type: "resumed_batch", index, total: suite.traces.length, trace, batchIndex, batchCount: targetBatches.length });
+          continue;
+        } catch (error) {
+          onProgress({
+            type: "invalid_batch_cache",
+            index,
+            total: suite.traces.length,
+            trace,
+            batchIndex,
+            batchCount: targetBatches.length,
+            path: batchResultPath,
+            reason: error.message
+          });
+        }
       }
 
       const batchMetadata = {
         ...requestMetadata,
         assignedTargetCount: batchTargets.length,
         assignedTargets: batchTargets,
-        batch: { index: batchNumber, count: targetBatches.length, allVideoTargets: assignedTargets.length }
+        batch: { index: batchNumber, count: targetBatches.length, allVideoTargets: assignedTargets.length },
+        visualQualityAssessment: {
+          required: requireVisualQuality,
+          rubricVersion: 1,
+          scoreBands: VISUAL_QUALITY_SCORE_BANDS,
+          aggregation: "one_rating_per_replay_then_unweighted_game_mean",
+          requirementContext: requireVisualQuality
+            ? baseAssignedTargets.map((target) => ({
+                targetId: target.targetId,
+                requirement: target.requirement,
+                expectedOutcome: target.expectedOutcome
+              }))
+            : []
+        }
       };
       await writeJson(join(absoluteRunDir, "inputs", `${stem}.${batchSuffix}.input.json`), batchMetadata);
       onProgress({ type: "judging_batch", index, total: suite.traces.length, trace, batchIndex, batchCount: targetBatches.length, targetCount: batchTargets.length });
@@ -287,6 +338,9 @@ async function judgeFinalTraceSuiteVideoPrimary({
                   audioAvailable
                     ? "Judge every assigned target independently from visible and audible replay evidence."
                     : "Judge every assigned target independently from visible replay evidence; this file has no audio stream.",
+                  requireVisualQuality
+                    ? "Also inspect the complete replay and score its technical visual presentation and rendering style exactly once using the supplied visual-quality rubric. This score is independent of target pass/fail decisions."
+                    : "Do not return visualQuality in this batch; this replay was already scored in its first target batch.",
                   JSON.stringify(batchMetadata, null, 2)
                 ].join("\n\n")
               },
@@ -305,7 +359,8 @@ async function judgeFinalTraceSuiteVideoPrimary({
       await writeJson(join(absoluteRunDir, "raw", `${stem}.${batchSuffix}.response.json`), response.payload);
       const batchResult = validateFinalSuiteJudgeResult(
         extractJsonObject(response.text, `Final Suite VLM Judge ${trace.name} ${batchSuffix}`),
-        batchTargets.map((target) => target.targetId)
+        batchTargets.map((target) => target.targetId),
+        { requireVisualQuality }
       );
       await writeJson(batchResultPath, batchResult);
       batchResults.push(batchResult);
@@ -314,8 +369,9 @@ async function judgeFinalTraceSuiteVideoPrimary({
     const validated = validateFinalSuiteJudgeResult({
       version: 1,
       targetResults: batchResults.flatMap((result) => result.targetResults),
-      summary: batchResults.map((result) => result.summary).join(" ")
-    }, assignedTargets.map((target) => target.targetId));
+      summary: batchResults.map((result) => result.summary).join(" "),
+      visualQuality: batchResults[0].visualQuality
+    }, assignedTargets.map((target) => target.targetId), { requireVisualQuality: true });
     validated.traceIndex = index + 1;
     validated.traceName = trace.name;
     validated.videoPath = submittedVideo;
@@ -419,7 +475,11 @@ function stageProgress(onProgress, judgeStage) {
   return (event) => onProgress({ ...event, judgeStage });
 }
 
-export function validateFinalSuiteJudgeResult(result, expectedTargetIds) {
+export function validateFinalSuiteJudgeResult(
+  result,
+  expectedTargetIds,
+  { requireVisualQuality = false } = {}
+) {
   if (!result || typeof result !== "object" || Array.isArray(result)) {
     throw new Error("final suite judge result must be an object");
   }
@@ -456,7 +516,47 @@ export function validateFinalSuiteJudgeResult(result, expectedTargetIds) {
   if (typeof result.summary !== "string" || !result.summary.trim()) {
     throw new Error("final suite judge summary is required");
   }
+  if (requireVisualQuality && !result.visualQuality) {
+    throw new Error("final suite judge visualQuality is required for this replay");
+  }
+  if (result.visualQuality) {
+    validateVideoVisualQuality(result.visualQuality);
+  }
   return result;
+}
+
+export function validateVideoVisualQuality(visualQuality) {
+  if (!visualQuality || typeof visualQuality !== "object" || Array.isArray(visualQuality)) {
+    throw new Error("visualQuality must be an object");
+  }
+  if (visualQuality.rubricVersion !== 1) {
+    throw new Error("visualQuality.rubricVersion must be 1");
+  }
+  const dimensions = [
+    ["technicalPresentation", visualQuality.technicalPresentation],
+    ["renderingStyle", visualQuality.renderingStyle]
+  ];
+  for (const [name, dimension] of dimensions) {
+    if (!dimension || typeof dimension !== "object" || Array.isArray(dimension)) {
+      throw new Error(`visualQuality.${name} must be an object`);
+    }
+    if (!VISUAL_QUALITY_SCORE_BANDS.includes(Number(dimension.score))) {
+      throw new Error(
+        `visualQuality.${name}.score must be one of ${VISUAL_QUALITY_SCORE_BANDS.join(", ")}`
+      );
+    }
+    if (typeof dimension.evidence !== "string" || !dimension.evidence.trim()) {
+      throw new Error(`visualQuality.${name}.evidence is required`);
+    }
+  }
+  const expectedTotal = Number(visualQuality.technicalPresentation.score) +
+    Number(visualQuality.renderingStyle.score);
+  if (Number(visualQuality.totalScore) !== expectedTotal) {
+    throw new Error(
+      `visualQuality.totalScore must equal the two dimension scores (${expectedTotal})`
+    );
+  }
+  return visualQuality;
 }
 
 export function splitIntoBatches(items, requestedSize = 12) {
@@ -474,6 +574,7 @@ export function splitIntoBatches(items, requestedSize = 12) {
 export function aggregateFinalSuiteJudgments({ suite, selectionReport, results }) {
   const allTargetRows = Array.isArray(selectionReport.coverage) ? selectionReport.coverage : [];
   const judgmentsByTarget = new Map();
+  const visualQuality = aggregateVideoVisualQuality(results);
   const perVideo = results.map((result) => {
     for (const target of result.targetResults) {
       if (!judgmentsByTarget.has(target.targetId)) {
@@ -495,7 +596,13 @@ export function aggregateFinalSuiteJudgments({ suite, selectionReport, results }
       targetsJudged: result.targetResults.length,
       targetsPassed: passed,
       targetsFailed: result.targetResults.length - passed,
-      summary: result.summary
+      summary: result.summary,
+      ...(result.visualQuality
+        ? {
+            visualQuality: result.visualQuality,
+            visualQualityScore: Number(result.visualQuality.totalScore)
+          }
+        : {})
     };
   });
   const dynamicCoverageTargetIds = new Set(
@@ -624,7 +731,8 @@ export function aggregateFinalSuiteJudgments({ suite, selectionReport, results }
       ignoredUncoveredTargets: statusCounts.ignored_uncovered || 0,
       excludedTargets: statusCounts.excluded || 0,
       judgedVideos: perVideo.length,
-      totalVideoDurationMs: totalDurationMs
+      totalVideoDurationMs: totalDurationMs,
+      ...(visualQuality ? { visualQualityScore: visualQuality.score } : {})
     },
     score: {
       denominator: sourceTargets,
@@ -633,7 +741,8 @@ export function aggregateFinalSuiteJudgments({ suite, selectionReport, results }
       base: baseScore,
       dynamicAddition: dynamicScore,
       potential: potentialScore,
-      display: `${baseScore.toFixed(2)} (+${dynamicScore.toFixed(2)})`
+      display: `${baseScore.toFixed(2)} (+${dynamicScore.toFixed(2)})`,
+      ...(visualQuality ? { visualQuality: visualQuality.score } : {})
     },
     targets: {
       passedTargetIds,
@@ -644,7 +753,41 @@ export function aggregateFinalSuiteJudgments({ suite, selectionReport, results }
         .map((row) => ({ targetId: row.targetId, status: row.status, reason: row.reason || null })),
       results: targetResults
     },
-    videos: perVideo
+    videos: perVideo,
+    ...(visualQuality ? { visualQuality } : {})
+  };
+}
+
+export function aggregateVideoVisualQuality(results) {
+  const ratings = (results || [])
+    .map((result) => result.visualQuality)
+    .filter(Boolean);
+  if (ratings.length === 0) return null;
+  if (ratings.length !== (results || []).length) {
+    throw new Error("visual quality must be present for every judged replay video");
+  }
+  for (const rating of ratings) validateVideoVisualQuality(rating);
+  return {
+    version: 1,
+    rubricVersion: 1,
+    aggregation: "unweighted_mean_across_judged_replay_videos",
+    videosScored: ratings.length,
+    maximumScore: 100,
+    technicalPresentationAverage: round(
+      ratings.reduce((sum, rating) => sum + Number(rating.technicalPresentation.score), 0) /
+        ratings.length,
+      2
+    ),
+    renderingStyleAverage: round(
+      ratings.reduce((sum, rating) => sum + Number(rating.renderingStyle.score), 0) /
+        ratings.length,
+      2
+    ),
+    score: round(
+      ratings.reduce((sum, rating) => sum + Number(rating.totalScore), 0) /
+        ratings.length,
+      2
+    )
   };
 }
 
