@@ -30,7 +30,8 @@ const VISUAL_QUALITY_RUBRIC_PATH = join(
   "rubrics",
   "final-video-visual-quality.md"
 );
-const VISUAL_QUALITY_SCORE_BANDS = Object.freeze([10, 20, 30, 40, 50]);
+const VISUAL_QUALITY_RUBRIC_VERSION = 2;
+const VISUAL_QUALITY_SCORE_RANGE = Object.freeze({ minimum: 0, maximum: 50 });
 const DEFAULT_MAX_SUBMISSION_VIDEO_BYTES = 2.5 * 1024 * 1024;
 const SUBMISSION_TRANSCODE_CACHE_VERSION = 1;
 const SUBMISSION_TRANSCODE_PROFILES = Object.freeze([
@@ -300,8 +301,12 @@ async function judgeFinalTraceSuiteVideoPrimary({
         batch: { index: batchNumber, count: targetBatches.length, allVideoTargets: assignedTargets.length },
         visualQualityAssessment: {
           required: requireVisualQuality,
-          rubricVersion: 1,
-          scoreBands: VISUAL_QUALITY_SCORE_BANDS,
+          rubricVersion: VISUAL_QUALITY_RUBRIC_VERSION,
+          scoreRange: {
+            ...VISUAL_QUALITY_SCORE_RANGE,
+            integer: true,
+            quantized: false
+          },
           aggregation: "one_rating_per_replay_then_unweighted_game_mean",
           requirementContext: requireVisualQuality
             ? baseAssignedTargets.map((target) => ({
@@ -529,8 +534,10 @@ export function validateVideoVisualQuality(visualQuality) {
   if (!visualQuality || typeof visualQuality !== "object" || Array.isArray(visualQuality)) {
     throw new Error("visualQuality must be an object");
   }
-  if (visualQuality.rubricVersion !== 1) {
-    throw new Error("visualQuality.rubricVersion must be 1");
+  if (visualQuality.rubricVersion !== VISUAL_QUALITY_RUBRIC_VERSION) {
+    throw new Error(
+      `visualQuality.rubricVersion must be ${VISUAL_QUALITY_RUBRIC_VERSION}`
+    );
   }
   const dimensions = [
     ["technicalPresentation", visualQuality.technicalPresentation],
@@ -540,9 +547,15 @@ export function validateVideoVisualQuality(visualQuality) {
     if (!dimension || typeof dimension !== "object" || Array.isArray(dimension)) {
       throw new Error(`visualQuality.${name} must be an object`);
     }
-    if (!VISUAL_QUALITY_SCORE_BANDS.includes(Number(dimension.score))) {
+    const score = Number(dimension.score);
+    if (
+      !Number.isInteger(score) ||
+      score < VISUAL_QUALITY_SCORE_RANGE.minimum ||
+      score > VISUAL_QUALITY_SCORE_RANGE.maximum
+    ) {
       throw new Error(
-        `visualQuality.${name}.score must be one of ${VISUAL_QUALITY_SCORE_BANDS.join(", ")}`
+        `visualQuality.${name}.score must be an integer in ` +
+        `${VISUAL_QUALITY_SCORE_RANGE.minimum}..${VISUAL_QUALITY_SCORE_RANGE.maximum}`
       );
     }
     if (typeof dimension.evidence !== "string" || !dimension.evidence.trim()) {
@@ -769,7 +782,7 @@ export function aggregateVideoVisualQuality(results) {
   for (const rating of ratings) validateVideoVisualQuality(rating);
   return {
     version: 1,
-    rubricVersion: 1,
+    rubricVersion: VISUAL_QUALITY_RUBRIC_VERSION,
     aggregation: "unweighted_mean_across_judged_replay_videos",
     videosScored: ratings.length,
     maximumScore: 100,

@@ -24,16 +24,16 @@ Return exactly one JSON object and no Markdown or commentary:
     }
   ],
   "visualQuality": {
-    "rubricVersion": 1,
+    "rubricVersion": 2,
     "technicalPresentation": {
-      "score": 50,
+      "score": 47,
       "evidence": "Concise visible evidence for technical integrity and fluidity."
     },
     "renderingStyle": {
-      "score": 40,
+      "score": 36,
       "evidence": "Concise visible evidence for aesthetic coherence and style."
     },
-    "totalScore": 90
+    "totalScore": 83
   },
   "summary": "Concise overall conclusion for this replay."
 }
@@ -49,10 +49,12 @@ Target rules:
 7. Use approximate millisecond ranges. For missing evidence, give the closest relevant observation window.
 8. Keep each target evidence concise so all targets fit in the response. Do not expose chain-of-thought.
 9. When `visualQualityAssessment.required` is true, return `visualQuality` exactly once. Each
-   dimension score must be one of 10, 20, 30, 40, or 50, and `totalScore` must equal their sum.
-   Score only the visible replay using the supplied rubric and give concise evidence for both
-   dimensions. Do not let target pass/fail counts influence the visual score.
+   dimension score must be an integer from 0 through 50, and `totalScore` must equal their sum.
+   Use the precise integer supported by the visible evidence; scores are not restricted to
+   multiples of 10 and must not be rounded to fixed bands. Score only the visible replay using
+   the supplied rubric and give concise evidence for both dimensions. Do not let target
+   pass/fail counts influence the visual score.
 10. When `visualQualityAssessment.required` is false, omit `visualQuality`; another batch for
     this same replay is responsible for its one visual score.
 
-Before returning, silently verify that the JSON is valid, every supplied target appears exactly once, all confidence values are between 0 and 1, and any required visual-quality score follows the five-band rubric.
+Before returning, silently verify that the JSON is valid, every supplied target appears exactly once, all confidence values are between 0 and 1, and each required visual-quality dimension is an integer from 0 through 50 without fixed-band quantization.

@@ -46,7 +46,9 @@ test("hybrid prompts use full video first and exact-PTS images only for review",
   assert.match(videoPrompt, /renderingStyle/);
   assert.match(visualQualityRubric, /Technical presentation and visual integrity/);
   assert.match(visualQualityRubric, /Rendering style and aesthetic execution/);
-  assert.match(visualQualityRubric, /10.*20.*30.*40.*50/s);
+  assert.match(visualQualityRubric, /any integer from `0` to\s*`50`/);
+  assert.match(visualQualityRubric, /Do not quantize scores to\s*multiples of 10/);
+  assert.doesNotMatch(visualQualityRubric, /exactly one of/);
 });
 
 test("reviews only targets that failed across all primary-video judgments", () => {
@@ -267,15 +269,15 @@ test("validates complete binary target decisions", () => {
   );
 });
 
-test("requires and validates one five-band visual-quality rating when requested", () => {
+test("requires and validates one fine-grained visual-quality rating when requested", () => {
   const result = {
     version: 1,
     targetResults: [],
     visualQuality: {
-      rubricVersion: 1,
-      technicalPresentation: { score: 50, evidence: "clean and fluid" },
-      renderingStyle: { score: 40, evidence: "coherent with minor generic areas" },
-      totalScore: 90
+      rubricVersion: 2,
+      technicalPresentation: { score: 47, evidence: "clean and fluid" },
+      renderingStyle: { score: 36, evidence: "coherent with minor generic areas" },
+      totalScore: 83
     },
     summary: "visual-only replay assessment"
   };
@@ -292,14 +294,21 @@ test("requires and validates one five-band visual-quality rating when requested"
     ),
     /visualQuality is required/
   );
-  assert.throws(
-    () => validateVideoVisualQuality({
-      ...result.visualQuality,
-      technicalPresentation: { score: 35, evidence: "invalid intermediate score" },
-      totalScore: 75
-    }),
-    /must be one of 10, 20, 30, 40, 50/
-  );
+  assert.equal(validateVideoVisualQuality({
+    ...result.visualQuality,
+    technicalPresentation: { score: 35, evidence: "valid intermediate score" },
+    totalScore: 71
+  }).technicalPresentation.score, 35);
+  for (const score of [-1, 35.5, 51]) {
+    assert.throws(
+      () => validateVideoVisualQuality({
+        ...result.visualQuality,
+        technicalPresentation: { score, evidence: "invalid score" },
+        totalScore: score + 36
+      }),
+      /must be an integer in 0\.\.50/
+    );
+  }
   assert.throws(
     () => validateVideoVisualQuality({ ...result.visualQuality, totalScore: 80 }),
     /must equal the two dimension scores/
@@ -363,16 +372,16 @@ test("aggregates repeated target judgments with cross-video OR", () => {
 
 test("averages one visual-quality rating per replay without weighting by targets", () => {
   const visualA = {
-    rubricVersion: 1,
-    technicalPresentation: { score: 50, evidence: "clean" },
-    renderingStyle: { score: 40, evidence: "coherent" },
-    totalScore: 90
+    rubricVersion: 2,
+    technicalPresentation: { score: 47, evidence: "clean" },
+    renderingStyle: { score: 36, evidence: "coherent" },
+    totalScore: 83
   };
   const visualB = {
-    rubricVersion: 1,
-    technicalPresentation: { score: 20, evidence: "frequent clipping" },
-    renderingStyle: { score: 30, evidence: "serviceable" },
-    totalScore: 50
+    rubricVersion: 2,
+    technicalPresentation: { score: 22, evidence: "frequent clipping" },
+    renderingStyle: { score: 31, evidence: "serviceable" },
+    totalScore: 53
   };
   const results = [{
     traceIndex: 1,
@@ -393,13 +402,13 @@ test("averages one visual-quality rating per replay without weighting by targets
   }];
   assert.deepEqual(aggregateVideoVisualQuality(results), {
     version: 1,
-    rubricVersion: 1,
+    rubricVersion: 2,
     aggregation: "unweighted_mean_across_judged_replay_videos",
     videosScored: 2,
     maximumScore: 100,
-    technicalPresentationAverage: 35,
-    renderingStyleAverage: 35,
-    score: 70
+    technicalPresentationAverage: 34.5,
+    renderingStyleAverage: 33.5,
+    score: 68
   });
 
   const report = aggregateFinalSuiteJudgments({
@@ -407,17 +416,17 @@ test("averages one visual-quality rating per replay without weighting by targets
     selectionReport: { coverage: [{ targetId: "target-001", status: "covered" }] },
     results
   });
-  assert.equal(report.summary.visualQualityScore, 70);
-  assert.equal(report.score.visualQuality, 70);
-  assert.equal(report.visualQuality.score, 70);
-  assert.deepEqual(report.videos.map((video) => video.visualQualityScore), [90, 50]);
+  assert.equal(report.summary.visualQualityScore, 68);
+  assert.equal(report.score.visualQuality, 68);
+  assert.equal(report.visualQuality.score, 68);
+  assert.deepEqual(report.videos.map((video) => video.visualQualityScore), [83, 53]);
 });
 
 test("rejects partial visual-quality coverage across replay videos", () => {
   assert.throws(
     () => aggregateVideoVisualQuality([{
       visualQuality: {
-        rubricVersion: 1,
+        rubricVersion: 2,
         technicalPresentation: { score: 50, evidence: "clean" },
         renderingStyle: { score: 50, evidence: "polished" },
         totalScore: 100

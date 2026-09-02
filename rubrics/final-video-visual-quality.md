@@ -1,9 +1,10 @@
-# Final Replay Visual Quality Rubric v1
+# Final Replay Visual Quality Rubric v2
 
 Score the submitted gameplay replay independently of target pass/fail decisions. Use only
-visible evidence from the entire replay. Score both dimensions with exactly one of
-`10`, `20`, `30`, `40`, or `50`; do not use intermediate values. The total is the sum of
-the two dimensions and therefore ranges from 20 to 100.
+visible evidence from the entire replay. Score each dimension with any integer from `0` to
+`50`, choosing the value that best matches the observed quality. Do not quantize scores to
+multiples of 10 or round them to fixed bands. The total is the sum of the two dimensions and
+therefore ranges from 0 to 100.
 
 Judge an intentional minimalist, pixel-art, low-poly, or retro style on its own coherence
 and execution. Do not penalize a style merely because it is not realistic. When explicit
@@ -12,38 +13,31 @@ the rendering-style dimension.
 
 ## Technical presentation and visual integrity (maximum 50)
 
-This dimension covers clipping or geometry intersection, broken layering, illegible or
-blurred rendering, unstable layout, flicker, animation judder, visibly low frame fluidity,
-compression damage, and other defects that impair the gameplay image.
+Judge whether the rendered image is technically clean, stable, and readable. Look for visible
+clipping or geometry intersection, z-fighting, broken depth/layering, missing or corrupted
+assets, unintended blank/transparent regions, obvious render artifacts, cropped or overlapping
+UI, illegible text, unstable layout, flicker, animation judder, and visibly poor motion
+fluidity. Do not score hidden implementation quality or whether gameplay requirements passed.
 
-- **50** — Clean and stable throughout: no visible clipping/intersection defects, broken
-  layering, distracting artifacts, illegibility, blur, flicker, or motion-fluidity issue.
-- **40** — Strong presentation with only a minor, localized, or very brief defect that does
-  not materially reduce readability or understanding of gameplay.
-- **30** — Functional but visibly imperfect: one recurring or several noticeable defects,
-  moderate blur/judder, or occasional clipping/layering problems; gameplay remains clear.
-- **20** — Poor presentation: frequent or serious visual defects, unclear elements, unstable
-  layout, or choppy motion materially interfere with understanding the game.
-- **10** — Severely broken or persistently unreadable: pervasive clipping/layering failures,
-  extreme blur/artifacts, major instability, or motion problems make the replay hard to use.
+A score near 50 means the replay stays clean and stable with no meaningful visible defect. A
+score near 0 means the image is persistently broken, unreadable, or dominated by severe visual
+bugs. For every intermediate integer, weigh the severity, frequency, duration, affected screen
+area, and impact on gameplay readability of the defects actually visible in the replay.
 
 ## Rendering style and aesthetic execution (maximum 50)
 
-This dimension covers visual coherence, composition and hierarchy, color and typography,
-asset consistency, genre-appropriate appeal, polish, and fidelity to explicit visual/style
+Judge how well the game realizes its intended visual requirements and whether it has a coherent,
+appealing, and expressive presentation. Consider art-direction consistency, composition and
+visual hierarchy, color and typography, asset consistency, animation and effects, feedback and
+readability, genre fit, polish, distinctiveness, and fidelity to explicit visual/style
 requirements when provided.
 
-- **50** — Highly coherent, polished, distinctive, and appealing for its intended genre;
-  composition, colors, typography, and assets work together and explicit style requirements
-  are met exceptionally well.
-- **40** — Coherent and attractive with good polish; only minor generic, inconsistent, or
-  under-refined areas keep it from feeling exceptional.
-- **30** — Serviceable and understandable but ordinary or uneven; recognizable style with
-  limited polish, hierarchy, asset consistency, or visual personality.
-- **20** — Weak or inconsistent aesthetic execution; crude composition/assets, poor hierarchy
-  or color/typography choices, or a clear mismatch with the intended genre/style.
-- **10** — Severely incoherent or visually unappealing; little usable style direction, major
-  presentation conflicts, or fundamental mismatch with explicit visual requirements.
+A score near 50 means the intended look is fulfilled exceptionally well with strong coherence,
+polish, and artistic expression. A score near 0 means there is little usable visual direction,
+the presentation is severely incoherent, or it fundamentally misses explicit visual
+requirements. Use every intermediate integer to reflect the precise degree of requirement
+fidelity, coherence, craft, polish, and visual personality shown in the replay.
 
-For each dimension, cite concise visible evidence supporting the selected band. Do not infer
-source-code quality, hidden state, or implementation technique.
+For each dimension, cite concise visible evidence supporting the exact score. Do not infer
+source-code quality, hidden state, or implementation technique, and do not use target pass/fail
+counts as a scoring shortcut.
