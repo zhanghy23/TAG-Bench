@@ -107,8 +107,11 @@ export async function createLlmProbeInstrumentationSession({
   }
 
   function commitBatch(batchIndex, batchEntries, activeEntries) {
+    const instrumentedEntries = activeEntries.filter(
+      (entry) => entry.status === "pending"
+    );
     const touchedSiteKeys = new Set();
-    for (const entry of activeEntries) {
+    for (const entry of instrumentedEntries) {
       entry.status = "instrumented";
       entry.reason = null;
       entry.instrumentation = {
@@ -147,8 +150,8 @@ export async function createLlmProbeInstrumentationSession({
     batches.push({
       batchIndex,
       total: batchEntries.length,
-      instrumented: activeEntries.length,
-      skipped: batchEntries.length - activeEntries.length
+      instrumented: instrumentedEntries.length,
+      skipped: batchEntries.length - instrumentedEntries.length
     });
   }
 
@@ -372,14 +375,22 @@ export async function createLlmProbeInstrumentationSession({
               `attempt ${attemptIndex + 1} rejected remaining edits: ${lastError}`
             );
           }
+          if (!completed) {
+            await publishSourceFiles(stageRoot, instrumentedRoot, touchedSourceFiles);
+            downgradePendingEntriesToCompositeRequired({
+              activeEntries,
+              pendingRequests,
+              attempts: MAX_ATTEMPTS,
+              reason: lastError
+            });
+            console.warn(
+              `[trace] Probe Instrumentation Agent batch ${batchIndex + 1} ` +
+              `could not produce valid edits for ${pendingRequests.length} probe(s) after ` +
+              `${MAX_ATTEMPTS} attempts; continuing with composite_required fallback`
+            );
+          }
         } finally {
           await rm(stageTemp, { recursive: true, force: true });
-        }
-        if (!completed) {
-          throw new Error(
-            `Probe Instrumentation Agent batch ${batchIndex + 1} failed after ` +
-            `${MAX_ATTEMPTS} attempts: ${lastError}`
-          );
         }
 
       }
@@ -1383,6 +1394,41 @@ function nonSourceEntryStatus(plan) {
   if (plan?.status === "visual_fallback") return "visual_fallback";
   if (plan?.status === "skip") return "skip";
   return "skipped";
+}
+
+function downgradePendingEntriesToCompositeRequired({
+  activeEntries,
+  pendingRequests,
+  attempts,
+  reason
+}) {
+  const pendingProbeIds = new Set(
+    pendingRequests.map((request) => request.probeId)
+  );
+  for (const entry of activeEntries) {
+    if (!pendingProbeIds.has(entry.probeId)) continue;
+    const failedProbeId = entry.probeId;
+    const failureReason = reason || "probe instrumentation did not return a valid edit";
+    entry.status = "composite_required";
+    entry.verificationMode = "composite_required";
+    entry.requirementSatisfied = null;
+    entry.reason =
+      `single-probe instrumentation did not produce a valid edit after ${attempts} attempts: ` +
+      failureReason;
+    entry.instrumentationFallback = {
+      from: "single_probe",
+      attempts,
+      failedProbeId,
+      reason: failureReason
+    };
+    entry.probeId = null;
+    entry.anchor = null;
+    entry.probeTemplate = null;
+    entry.assertion = null;
+    entry.siteKey = null;
+    entry.siteKeys = [];
+    entry.probes = [];
+  }
 }
 
 function probesForPlan(plan, probeId) {

@@ -61,6 +61,30 @@ test("preserves visual fallback and direct unmet classifications", () => {
   assert.equal(skipPlan.summary.unmetRequirementTraces, 1);
 });
 
+test("preserves an instrumentation fallback as composite_required dynamic coverage", () => {
+  const fallbackFixture = fixture();
+  fallbackFixture.suite.probePlans[3] = {
+    ...fallbackFixture.suite.probePlans[3],
+    status: "single_probe"
+  };
+  fallbackFixture.instrumentation.entries[3] = {
+    traceName: "excluded-d",
+    probeId: null,
+    status: "composite_required",
+    verificationMode: "composite_required",
+    reason: "single-probe instrumentation failed after 3 attempts"
+  };
+
+  const plan = createAdaptiveSelectionPlan(
+    fallbackFixture.suite,
+    fallbackFixture.instrumentation
+  );
+
+  assert.equal(plan.excluded[0].status, "composite_required");
+  assert.equal(plan.excluded[0].verificationMode, "composite_required");
+  assert.equal(plan.excluded[0].probeId, null);
+});
+
 test("selects hardest uncovered traces, repairs only their own failure, and skips covered traces", async () => {
   const directory = await mkdtemp(join(tmpdir(), "adaptive-selection-"));
   const { suite, instrumentation } = fixture();

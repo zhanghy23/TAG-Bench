@@ -139,6 +139,81 @@ test("does not send a composite-required plan to instrumentation", async () => {
   }
 });
 
+test("falls back unresolved edits to composite_required and preserves accepted edits", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "llm-probe-composite-fallback-"));
+  const sourceRoot = join(temp, "game");
+  const outputRoot = join(temp, "instrumented");
+  await import("node:fs/promises").then(({ mkdir }) => mkdir(sourceRoot));
+  await writeFile(
+    join(sourceRoot, "game.js"),
+    "function activate() {\n  first();\n  second();\n}\n",
+    "utf8"
+  );
+  let callCount = 0;
+  try {
+    const session = await createLlmProbeInstrumentationSession({
+      profile: { maxSourceFileBytes: 10000 },
+      sourceRoot,
+      outputRoot,
+      systemPrompt: "instrument probes",
+      validateBuild: async () => {},
+      createCompletion: async (_profile, messages) => {
+        callCount++;
+        const requests = parseRequests(messages.at(-1).content);
+        if (callCount === 1) {
+          return completion({
+            version: 1,
+            edits: [reachedStatementEdit(requests[0], "first();", true)]
+          });
+        }
+        return completion({ version: 1, edits: [] });
+      }
+    });
+    const plans = [
+      statementPlan({ targetId: "target-001", traceName: "first", exactSource: "first();" }),
+      statementPlan({ targetId: "target-002", traceName: "second", exactSource: "second();" })
+    ];
+
+    await session.instrumentBatch({
+      batchIndex: 0,
+      plans,
+      traces: plans.map((plan) => ({ name: plan.traceName, purpose: plan.purpose })),
+      scenarios: [],
+      probeMessages: [{ role: "system", content: "old" }, { role: "user", content: "plan" }],
+      acceptedProbeResponseText: "{}"
+    });
+
+    assert.equal(callCount, 3);
+    const report = session.report();
+    assert.deepEqual(report.summary, {
+      total: 2,
+      instrumented: 1,
+      composite_required: 1
+    });
+    assert.deepEqual(report.entries.map((entry) => entry.status), [
+      "instrumented",
+      "composite_required"
+    ]);
+    assert.equal(report.entries[1].verificationMode, "composite_required");
+    assert.equal(report.entries[1].probeId, null);
+    assert.equal(report.entries[1].instrumentationFallback.from, "single_probe");
+    assert.equal(report.entries[1].instrumentationFallback.attempts, 3);
+    assert.equal(report.entries[1].instrumentationFallback.failedProbeId, "002:second");
+    assert.match(report.entries[1].reason, /after 3 attempts/);
+    assert.deepEqual(report.batches, [{
+      batchIndex: 0,
+      total: 2,
+      instrumented: 1,
+      skipped: 1
+    }]);
+    const source = await readFile(join(outputRoot, "game.js"), "utf8");
+    assert.match(source, /TRACE_PROBE_BEGIN 001:first/);
+    assert.doesNotMatch(source, /TRACE_PROBE_BEGIN 002:second/);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+});
+
 test("one source replacement keeps identical logical probes independently observable", async () => {
   const temp = await mkdtemp(join(tmpdir(), "llm-probe-identical-"));
   const sourceRoot = join(temp, "game");

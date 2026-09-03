@@ -954,6 +954,7 @@ function unique(values) {
 }
 
 function probeDisposition(plan, entry) {
+  if (entry?.status === "composite_required") return "composite_required";
   if (plan?.status === "visual_fallback") return "visual_fallback";
   if (plan?.status === "skip") return "skip";
   if (["single_probe", "source_probe", "source_grounded"]
