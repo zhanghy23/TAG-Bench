@@ -89,3 +89,28 @@ test("replays every Trace Suite item and writes inherited determinism", async ()
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("accepts an empty optimized Trace Suite without starting a replayer", async () => {
+  const root = await mkdtemp(join(tmpdir(), "replay-stage-empty-"));
+  try {
+    const suitePath = join(root, "suite.json");
+    await writeFile(suitePath, JSON.stringify({
+      version: 2,
+      name: "zero-coverage-final-suite",
+      traces: [],
+      evaluationCatalog: []
+    }));
+
+    const artifacts = await replayTraceInput({
+      trace: suitePath,
+      outputDir: root,
+      traceDir: join(root, "traces"),
+      videoDir: join(root, "videos"),
+      screenshotDir: join(root, "screenshots")
+    });
+
+    assert.deepEqual(artifacts, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

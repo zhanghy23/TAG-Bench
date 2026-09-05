@@ -131,6 +131,92 @@ test("optimizes all real replay coverage including a trace whose own probe faile
   }
 });
 
+test("keeps one visual-only replay when every execution has zero probe coverage", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "final-trace-zero-coverage-"));
+  const suite = fixtureSuite();
+  const instrumentation = fixtureInstrumentation();
+
+  try {
+    const variants = [];
+    for (const [index, trace] of suite.traces.entries()) {
+      const tracePath = join(directory, `trace-${index + 1}.json`);
+      const verificationPath = join(directory, `verification-${index + 1}.json`);
+      await writeFile(tracePath, JSON.stringify(trace));
+      await writeFile(verificationPath, JSON.stringify({
+        version: 1,
+        results: [{
+          index,
+          traceName: trace.name,
+          status: "failed",
+          passedProbeIds: [],
+          observedProbeIds: []
+        }]
+      }));
+      variants.push({
+        variantId: `zero-${index + 1}`,
+        originalTraceNumber: index + 1,
+        traceName: trace.name,
+        phase: "discovery",
+        tracePath,
+        verificationPath,
+        replayDurationMs: trace.events.at(-1).t,
+        passedProbeIds: []
+      });
+    }
+    const selectionReport = {
+      version: 2,
+      status: "completed_with_uncovered",
+      iterations: [],
+      variants,
+      coverage: suite.traces.map((trace, index) => ({
+        probeId: `probe-${String.fromCharCode(97 + index)}`,
+        targetId: `target-${String.fromCharCode(97 + index)}`,
+        originalTraceNumber: index + 1,
+        originalTraceName: trace.name,
+        status: index === 0 ? "replay_trace_issue" : "uncovered",
+        ...(index === 0
+          ? {
+              failureClassification: {
+                classification: "replay_trace_issue",
+                reason: "the trigger could not be replayed reliably"
+              }
+            }
+          : {})
+      })),
+      artifacts: {}
+    };
+
+    const output = await optimizeFinalTraceSelection({
+      suite,
+      workingSuite: structuredClone(suite),
+      instrumentation,
+      selectionReport,
+      selectionReportPath: join(directory, "selection-report.json")
+    });
+
+    assert.equal(output.report.status, "completed");
+    assert.equal(output.report.summary.coverableTargets, 0);
+    assert.equal(output.report.summary.selectedTraces, 1);
+    assert.equal(output.report.summary.totalReplayDurationMs, 20);
+    assert.equal(output.report.summary.replayTraceIssueTargets, 1);
+    assert.equal(output.report.summary.ignoredUncoveredTargets, 3);
+    assert.equal(output.report.selected[0].verificationMode, "visual_only");
+    assert.deepEqual(output.report.selected[0].assignedProbeIds, []);
+    assert.deepEqual(output.report.selected[0].assignedTargetIds, []);
+    assert.equal(output.report.visualOnlyFallback.sourceCandidateId, "variant-zero-4");
+    assert.equal(output.traceSuite.traces.length, 1);
+    assert.deepEqual(output.traceSuite.traces[0].coverage, []);
+    assert.deepEqual(output.traceSuite.evaluationCatalog, []);
+    assert.deepEqual(output.instrumentation.entries, []);
+    assert.deepEqual(
+      output.report.coverage.map((item) => item.status),
+      ["replay_trace_issue", "ignored_uncovered", "ignored_uncovered", "ignored_uncovered"]
+    );
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("optimizes verified executions from a wave selection report", async () => {
   const directory = await mkdtemp(join(tmpdir(), "final-wave-optimizer-"));
   const suite = fixtureSuite();

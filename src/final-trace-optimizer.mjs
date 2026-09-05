@@ -41,21 +41,29 @@ export async function optimizeFinalTraceSelection({
   const coverableProbeIds = unique(
     collected.candidates.flatMap((candidate) => candidate.passedProbeIds)
   );
-  if (coverableProbeIds.length === 0 && catalog.length > 0) {
-    throw new Error("no replayed trace execution passed an instrumented probe");
-  }
 
   const solution = solveMinimumDurationCover(
     collected.candidates,
     coverableProbeIds
   );
-  const selectedCandidates = solution.selectedCandidates;
+  const functionalSelectedCandidates = solution.selectedCandidates;
+  const visualOnlyCandidate = functionalSelectedCandidates.length === 0 &&
+      suite.traces.length > 0
+    ? chooseVisualOnlyCandidate({
+        zeroCoverageCandidates: collected.zeroCoverageCandidates,
+        suite,
+        workingSuite
+      })
+    : null;
+  const selectedCandidates = visualOnlyCandidate
+    ? [visualOnlyCandidate]
+    : functionalSelectedCandidates;
   const catalogByProbeId = new Map(
     catalog.map((item) => [item.probeId, item])
   );
   const assignments = assignCoverage({
     probeIds: coverableProbeIds,
-    selectedCandidates,
+    selectedCandidates: functionalSelectedCandidates,
     catalogByProbeId
   });
   const built = buildFinalArtifacts({
@@ -145,9 +153,9 @@ export async function optimizeFinalTraceSelection({
   );
   const selected = built.selected.map((item) => ({
     ...item,
-    assignedProbeIds: assignments.byCandidateId.get(item.candidateId),
-    assignedTargetIds: assignments.byCandidateId
-      .get(item.candidateId)
+    assignedProbeIds: assignments.byCandidateId.get(item.candidateId) || [],
+    assignedTargetIds: (assignments.byCandidateId
+      .get(item.candidateId) || [])
       .map((probeId) => catalogByProbeId.get(probeId)?.targetId)
       .filter(Boolean),
     observedProbeIds: item.observedProbeIds,
@@ -179,14 +187,18 @@ export async function optimizeFinalTraceSelection({
         codeIssueTargets: codeIssues.length,
         replayTraceIssueTargets: replayTraceIssues.length,
         selectedTraces: selected.length,
-        totalReplayDurationMs: solution.totalReplayDurationMs
+        totalReplayDurationMs:
+          solution.totalReplayDurationMs +
+          Number(visualOnlyCandidate?.replayDurationMs || 0)
       },
       objective: {
         primary: "minimum total replay duration in milliseconds",
         secondary: "minimum selected trace count",
         tertiary: "candidate id lexical order",
         optimal: true,
-        totalReplayDurationMs: solution.totalReplayDurationMs,
+        totalReplayDurationMs:
+          solution.totalReplayDurationMs +
+          Number(visualOnlyCandidate?.replayDurationMs || 0),
         selectedTraceCount: selected.length
       },
       solver: {
@@ -201,6 +213,9 @@ export async function optimizeFinalTraceSelection({
       },
       discardedExecutions: collected.discarded,
       candidates: collected.candidates.map(candidateReportView),
+      visualOnlyFallback: visualOnlyCandidate
+        ? candidateReportView(visualOnlyCandidate)
+        : null,
       selected,
       coverage: reportCoverage,
       artifacts: {}
@@ -223,6 +238,7 @@ export async function collectVerifiedTraceCandidates({
     });
   }
   const candidates = [];
+  const zeroCoverageCandidates = [];
   const discarded = [];
   let totalExecutions = 0;
   for (const iteration of selectionReport.iterations.filter(
@@ -271,7 +287,24 @@ export async function collectVerifiedTraceCandidates({
         String(iteration.originalTraceNumber).padStart(3, "0") +
         "-" +
         execution.variant;
+      const trace = structuredClone(execution.trace);
+      const replayDurationMs = analyzeTraceDifficulty(
+        trace,
+        iteration.originalTraceNumber - 1
+      ).replayDurationMs;
+      const candidate = {
+        candidateId,
+        originalTraceNumber: iteration.originalTraceNumber,
+        traceName: iteration.traceName,
+        variant: execution.variant,
+        repaired: execution.variant === "post-repair",
+        verificationPath,
+        replayDurationMs,
+        passedProbeIds,
+        trace
+      };
       if (passedProbeIds.length === 0) {
+        zeroCoverageCandidates.push(candidate);
         discarded.push({
           candidateId,
           originalTraceNumber: iteration.originalTraceNumber,
@@ -282,25 +315,10 @@ export async function collectVerifiedTraceCandidates({
         });
         continue;
       }
-      const trace = structuredClone(execution.trace);
-      const replayDurationMs = analyzeTraceDifficulty(
-        trace,
-        iteration.originalTraceNumber - 1
-      ).replayDurationMs;
-      candidates.push({
-        candidateId,
-        originalTraceNumber: iteration.originalTraceNumber,
-        traceName: iteration.traceName,
-        variant: execution.variant,
-        repaired: execution.variant === "post-repair",
-        verificationPath,
-        replayDurationMs,
-        passedProbeIds,
-        trace
-      });
+      candidates.push(candidate);
     }
   }
-  return { candidates, discarded, totalExecutions };
+  return { candidates, zeroCoverageCandidates, discarded, totalExecutions };
 }
 
 async function collectWaveVerifiedTraceCandidates({
@@ -309,6 +327,7 @@ async function collectWaveVerifiedTraceCandidates({
   knownProbeIds
 }) {
   const candidates = [];
+  const zeroCoverageCandidates = [];
   const discarded = [];
   let totalExecutions = 0;
   for (const variant of selectionReport.variants) {
@@ -342,24 +361,13 @@ async function collectWaveVerifiedTraceCandidates({
     const passedProbeIds = unique(result.passedProbeIds || [])
       .filter((probeId) => knownProbeIds.has(probeId));
     const candidateId = "variant-" + variant.variantId;
-    if (passedProbeIds.length === 0) {
-      discarded.push({
-        candidateId,
-        originalTraceNumber: variant.originalTraceNumber,
-        traceName: variant.traceName,
-        variant: variant.phase || "wave",
-        verificationPath,
-        reason: "execution passed no eligible probe"
-      });
-      continue;
-    }
     const replayDurationMs = Number.isFinite(Number(variant.replayDurationMs))
       ? Number(variant.replayDurationMs)
       : analyzeTraceDifficulty(
           trace,
           Number(variant.originalTraceNumber) - 1
         ).replayDurationMs;
-    candidates.push({
+    const candidate = {
       candidateId,
       originalTraceNumber: Number(variant.originalTraceNumber),
       traceName: trace.name,
@@ -371,9 +379,68 @@ async function collectWaveVerifiedTraceCandidates({
       replayDurationMs,
       passedProbeIds,
       trace: structuredClone(trace)
-    });
+    };
+    if (passedProbeIds.length === 0) {
+      zeroCoverageCandidates.push(candidate);
+      discarded.push({
+        candidateId,
+        originalTraceNumber: variant.originalTraceNumber,
+        traceName: variant.traceName,
+        variant: variant.phase || "wave",
+        verificationPath,
+        reason: "execution passed no eligible probe"
+      });
+      continue;
+    }
+    candidates.push(candidate);
   }
-  return { candidates, discarded, totalExecutions };
+  return { candidates, zeroCoverageCandidates, discarded, totalExecutions };
+}
+
+function chooseVisualOnlyCandidate({
+  zeroCoverageCandidates,
+  suite,
+  workingSuite
+}) {
+  const executed = [...(zeroCoverageCandidates || [])]
+    .sort(compareReplayCandidate)[0];
+  if (executed) {
+    return {
+      ...structuredClone(executed),
+      candidateId: `visual-only-${executed.candidateId}`,
+      sourceCandidateId: executed.candidateId,
+      variant: "visual-only",
+      verificationMode: "visual_only",
+      passedProbeIds: []
+    };
+  }
+
+  const source = (workingSuite?.traces || suite.traces)
+    .map((trace, index) => ({
+      candidateId: `visual-only-source-${String(index + 1).padStart(3, "0")}`,
+      sourceCandidateId: null,
+      originalTraceNumber: index + 1,
+      traceName: trace.name,
+      variant: "visual-only",
+      repaired: false,
+      verificationPath: null,
+      verificationMode: "visual_only",
+      replayDurationMs: analyzeTraceDifficulty(trace, index).replayDurationMs,
+      passedProbeIds: [],
+      trace: structuredClone(trace)
+    }))
+    .sort(compareReplayCandidate)[0];
+  if (!source) {
+    throw new Error("zero-coverage visual fallback requires a source Trace");
+  }
+  return source;
+}
+
+function compareReplayCandidate(left, right) {
+  return (
+    left.replayDurationMs - right.replayDurationMs ||
+    left.candidateId.localeCompare(right.candidateId)
+  );
 }
 
 export function solveMinimumDurationCover(candidates, targetIds) {
@@ -690,9 +757,11 @@ function buildFinalArtifacts({
           : candidate.traceName + "--" + candidate.variant;
       const assignedProbeIds = assignments.byCandidateId.get(
         candidate.candidateId
-      );
-      const primary = catalogByProbeId.get(assignedProbeIds[0]);
-      if (!primary) {
+      ) || [];
+      const primary = assignedProbeIds.length > 0
+        ? catalogByProbeId.get(assignedProbeIds[0])
+        : null;
+      if (!primary && candidate.verificationMode !== "visual_only") {
         throw new Error(
           "missing primary target for " + candidate.candidateId
         );
@@ -707,7 +776,7 @@ function buildFinalArtifacts({
       const observedTargetIds = observedProbeIds
         .map((probeId) => catalogByProbeId.get(probeId)?.targetId)
         .filter(Boolean);
-      trace.coverage = observedTargetIds;
+      trace.coverage = primary ? observedTargetIds : [];
       return {
         candidateId: candidate.candidateId,
         originalTraceNumber: candidate.originalTraceNumber,
@@ -720,9 +789,12 @@ function buildFinalArtifacts({
         passedProbeIds: candidate.passedProbeIds,
         observedProbeIds,
         observedTargetIds,
-        verificationMode: primary.verificationMode || "source_probe",
-        primaryProbeId: primary.probeId,
-        primaryTargetId: primary.targetId,
+        verificationMode:
+          candidate.verificationMode ||
+          primary?.verificationMode ||
+          "source_probe",
+        primaryProbeId: primary?.probeId || null,
+        primaryTargetId: primary?.targetId || null,
         primary,
         trace
       };
@@ -762,13 +834,13 @@ function buildFinalArtifacts({
     name: (suite.name || "trace-suite") + "-v6-final",
     traces: selected.map((item) => item.trace),
     scenarios: selected.map((item) =>
-      rewriteTraceName(item.primary.scenario, item.outputTraceName)
+      rewriteTraceName(item.primary?.scenario, item.outputTraceName)
     ),
     probePlans: selected.map((item) =>
-      rewriteTraceName(item.primary.probePlan, item.outputTraceName)
+      rewriteTraceName(item.primary?.probePlan, item.outputTraceName)
     ),
     triggerSpecs: selected.map((item) =>
-      rewriteTraceName(item.primary.triggerSpec, item.outputTraceName)
+      rewriteTraceName(item.primary?.triggerSpec, item.outputTraceName)
     ),
     evaluationCatalog,
     selectionVersion: 2,
@@ -777,7 +849,10 @@ function buildFinalArtifacts({
       optimal: true,
       sourceTraceCount: suite.traces.length,
       selectedTraceCount: selected.length,
-      totalReplayDurationMs: solution.totalReplayDurationMs,
+      totalReplayDurationMs: selected.reduce(
+        (sum, item) => sum + Number(item.replayDurationMs || 0),
+        0
+      ),
       selectedCandidates: selected.map((item) => ({
         candidateId: item.candidateId,
         originalTraceNumber: item.originalTraceNumber,
@@ -789,12 +864,14 @@ function buildFinalArtifacts({
       coverageAssignments
     }
   };
-  const entries = selected.map((item) =>
-    rewriteTraceName(
-      item.primary.instrumentationEntry,
-      item.outputTraceName
-    )
-  );
+  const entries = selected
+    .filter((item) => item.primary)
+    .map((item) =>
+      rewriteTraceName(
+        item.primary.instrumentationEntry,
+        item.outputTraceName
+      )
+    );
   const finalInstrumentation = {
     ...instrumentation,
     entries,

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import {
   aggregateFinalSuiteJudgments,
   aggregateVideoVisualQuality,
@@ -8,6 +10,7 @@ import {
   collectImageReviewTargets,
   enrichTargetsWithTriggerTimings,
   getSubmissionTranscodeProfiles,
+  judgeFinalTraceSuite,
   mergeVideoAndImageReviewResults,
   splitIntoBatches,
   validateFinalSuiteJudgeResult,
@@ -498,6 +501,103 @@ test("reports composite and replay/trace issues as a deduplicated dynamic score"
   assert.equal(report.summary.dynamicScore, 40);
   assert.equal(report.summary.potentialScore, 60);
   assert.equal(report.summary.displayScore, "20.00 (+40.00)");
+});
+
+test("finishes a zero-video suite at base score zero while preserving dynamic targets", async () => {
+  const runDir = await mkdtemp(join(tmpdir(), "final-suite-zero-coverage-"));
+  try {
+    const report = await judgeFinalTraceSuite({
+      profile: { model: "unused-zero-coverage-judge" },
+      suite: {
+        version: 2,
+        name: "zero-coverage-final-suite",
+        traces: [],
+        evaluationCatalog: []
+      },
+      selectionReport: {
+        status: "completed",
+        selected: [],
+        coverage: [
+          { targetId: "target-001", status: "ignored_uncovered" },
+          {
+            targetId: "target-002",
+            status: "excluded",
+            verificationMode: "composite_required"
+          },
+          {
+            targetId: "target-003",
+            status: "replay_trace_issue",
+            failureClassification: {
+              classification: "replay_trace_issue",
+              reason: "the trigger could not be replayed reliably"
+            }
+          },
+          {
+            targetId: "target-004",
+            status: "code_issue",
+            failureClassification: {
+              classification: "code_issue",
+              reason: "the behavior is absent from the candidate"
+            }
+          }
+        ]
+      },
+      videoDir: join(runDir, "videos"),
+      runDir
+    });
+
+    assert.equal(report.status, "completed");
+    assert.equal(report.score.display, "0.00 (+50.00)");
+    assert.equal(report.score.passed, 0);
+    assert.equal(report.score.dynamic, 2);
+    assert.equal(report.score.denominator, 4);
+    assert.deepEqual(report.targets.dynamicTargetIds, ["target-002", "target-003"]);
+    assert.deepEqual(report.targets.failedTargetIds, ["target-001", "target-004"]);
+    assert.deepEqual(report.videos, []);
+    assert.equal("visualQuality" in report, false);
+  } finally {
+    await rm(runDir, { recursive: true, force: true });
+  }
+});
+
+test("scores visuals independently while zero probe coverage keeps the functional base at zero", () => {
+  const report = aggregateFinalSuiteJudgments({
+    suite: { evaluationCatalog: [] },
+    selectionReport: {
+      selected: [{
+        outputTraceName: "visual-only",
+        verificationMode: "visual_only"
+      }],
+      coverage: [
+        { targetId: "target-001", status: "ignored_uncovered" },
+        {
+          targetId: "target-002",
+          status: "excluded",
+          verificationMode: "composite_required"
+        }
+      ]
+    },
+    results: [{
+      traceIndex: 1,
+      traceName: "visual-only",
+      videoPath: "/tmp/visual-only.mp4",
+      videoDurationMs: 2000,
+      targetResults: [],
+      visualQuality: {
+        rubricVersion: 2,
+        technicalPresentation: { score: 44, evidence: "stable presentation" },
+        renderingStyle: { score: 40, evidence: "coherent rendering" },
+        totalScore: 84
+      },
+      summary: "visual-only replay"
+    }]
+  });
+
+  assert.equal(report.score.display, "0.00 (+50.00)");
+  assert.equal(report.score.visualQuality, 84);
+  assert.equal(report.visualQuality.videosScored, 1);
+  assert.deepEqual(report.targets.failedTargetIds, ["target-001"]);
+  assert.deepEqual(report.targets.dynamicTargetIds, ["target-002"]);
 });
 
 test("keeps the 91-target base and dynamic scores to two decimals", () => {
