@@ -10,6 +10,7 @@ import {
   loadSavedTraceBatch,
   normalizeProbePlanBatch,
   normalizeTraceBatchDetailed,
+  recoverProbePlanBatchAfterRetries,
   replanTraceProbes,
   validateProbePlanAnchors
 } from "../src/trace-agent.mjs";
@@ -140,6 +141,154 @@ test("normalizes exactly the three version 6 probe dispositions", () => {
   assert.equal(output.plans[2].assertion, null);
 });
 
+test("preserves valid dispositions and downgrades only an invalid single probe after retries", async () => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "probe-plan-fallback-"));
+  await writeFile(
+    join(sourceRoot, "game.ts"),
+    [
+      "function validHandler() { start(); }",
+      "function duplicateHandler() { activate(); activate(); }"
+    ].join("\n"),
+    "utf8"
+  );
+  const statuses = [
+    "single_probe",
+    "requirement_missing",
+    "composite_required",
+    "single_probe"
+  ];
+  const scenarios = statuses.map((_, index) => ({
+    targetId: `target-${index + 1}`
+  }));
+  const traces = statuses.map((_, index) => ({
+    name: `trace-${index + 1}`,
+    purpose: `purpose-${index + 1}`
+  }));
+  const aligned = (index, value) => ({
+    targetId: scenarios[index].targetId,
+    traceName: traces[index].name,
+    purpose: traces[index].purpose,
+    ...value
+  });
+  const value = {
+    version: 6,
+    probePlans: [
+      aligned(0, {
+        status: "single_probe",
+        probeTemplate: "function_reached",
+        triggerBoundary: { kind: "function_entry" },
+        anchor: {
+          sourceFile: "game.ts",
+          symbol: "validHandler",
+          exactSource: "function validHandler() { start(); }"
+        },
+        assertionParameters: null,
+        sourceEvidence: []
+      }),
+      aligned(1, {
+        status: "requirement_missing",
+        probeTemplate: null,
+        triggerBoundary: null,
+        anchor: null,
+        assertionParameters: null,
+        sourceEvidence: [],
+        implementationEvidence: [evidence("MissingMechanic")],
+        reason: "mechanic is omitted",
+        finalDecision: { requirementSatisfied: false }
+      }),
+      aligned(2, {
+        status: "composite_required",
+        probeTemplate: null,
+        triggerBoundary: null,
+        anchor: null,
+        assertionParameters: null,
+        sourceEvidence: [],
+        implementationEvidence: [evidence("CompositeMechanic")],
+        attemptedSingleProbeStrategies: [
+          "creation cannot prove later use",
+          "later use cannot prove origin"
+        ],
+        reason: "multiple locations are required"
+      }),
+      aligned(3, {
+        status: "single_probe",
+        probeTemplate: "statement_after_reached",
+        triggerBoundary: { kind: "statement" },
+        anchor: {
+          sourceFile: "game.ts",
+          symbol: "duplicateHandler",
+          exactSource: "activate();"
+        },
+        assertionParameters: null,
+        sourceEvidence: []
+      })
+    ]
+  };
+
+  try {
+    const output = await recoverProbePlanBatchAfterRetries({
+      value,
+      scenarios,
+      traces,
+      sourceRoot,
+      attempts: 3
+    });
+    assert.equal(output.error, null);
+    assert.deepEqual(
+      output.plans.map((plan) => plan.status),
+      ["single_probe", "requirement_missing", "composite_required", "composite_required"]
+    );
+    assert.equal(output.fallbacks.length, 1);
+    assert.equal(output.fallbacks[0].targetId, "target-4");
+    assert.equal(output.plans[1].finalDecision.requirementSatisfied, false);
+    assert.equal(output.plans[2].reason, "multiple locations are required");
+    assert.deepEqual(output.plans[3].probePlanFallback, {
+      from: "single_probe",
+      to: "composite_required",
+      stage: "probe_plan_validation",
+      attempts: 3,
+      reason: output.fallbacks[0].reason
+    });
+    assert.equal(output.plans[3].anchor, null);
+  } finally {
+    await rm(sourceRoot, { recursive: true, force: true });
+  }
+});
+
+test("does not coerce malformed non-single dispositions during compatibility fallback", async () => {
+  const scenarios = [{ targetId: "target-1" }];
+  const traces = [{ name: "trace-1", purpose: "purpose-1" }];
+  const output = await recoverProbePlanBatchAfterRetries({
+    value: {
+      version: 6,
+      probePlans: [{
+        targetId: "target-1",
+        traceName: "trace-1",
+        purpose: "purpose-1",
+        status: "requirement_missing",
+        probeTemplate: null,
+        triggerBoundary: null,
+        anchor: null,
+        assertionParameters: null,
+        implementationEvidence: [],
+        reason: "mechanic is omitted",
+        finalDecision: { requirementSatisfied: false }
+      }]
+    },
+    scenarios,
+    traces,
+    sourceRoot: ".",
+    attempts: 3
+  });
+
+  assert.equal(output.plans, null);
+  assert.deepEqual(output.fallbacks, []);
+  assert.match(
+    output.error,
+    /requirement_missing requires non-empty implementationEvidence proving absence/
+  );
+});
+
 test("rejects a normalized probe plan whose exact anchor is not verbatim source", async () => {
   const sourceRoot = await mkdtemp(join(tmpdir(), "probe-anchor-source-"));
   await writeFile(
@@ -239,6 +388,95 @@ test("replans and instruments probes without regenerating scenarios or traces", 
   } finally {
     await rm(sourceRoot, { recursive: true, force: true });
     await rm(outputRoot, { recursive: true, force: true });
+  }
+});
+
+test("records exhausted instrumentation as composite_required in the trace suite", async () => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "probe-instrumentation-fallback-"));
+  const outputRoot = join(sourceRoot, "instrumented");
+  const scenario = {
+    targetId: "target-1",
+    triggerState: { description: "the start handler is accepted" },
+    expectedOutcome: { description: "the game becomes visible" }
+  };
+  const trace = {
+    name: "start-trace",
+    purpose: "accept start input",
+    coverage: ["target-1"],
+    steps: []
+  };
+  const response = {
+    version: 6,
+    probePlans: [{
+      targetId: "target-1",
+      traceName: "start-trace",
+      purpose: "accept start input",
+      status: "single_probe",
+      probeTemplate: "function_reached",
+      triggerBoundary: { kind: "function_entry" },
+      anchor: {
+        sourceFile: "index.html",
+        symbol: "startGame",
+        exactSource: "function startGame() {}"
+      },
+      assertionParameters: null,
+      sourceEvidence: []
+    }]
+  };
+  await writeFile(
+    join(sourceRoot, "index.html"),
+    "<script>function startGame() {}</script>",
+    "utf8"
+  );
+
+  try {
+    const output = await replanTraceProbes({
+      profile: traceTestProfile(),
+      sourceRoot,
+      suite: {
+        version: 2,
+        name: "existing suite",
+        scenarios: [scenario],
+        traces: [trace],
+        probePlans: [{ status: "single_probe" }],
+        triggerSpecs: []
+      },
+      instrumentationOutputRoot: outputRoot,
+      createCompletion: async () => ({
+        text: JSON.stringify(response),
+        payload: { fixture: true }
+      }),
+      createInstrumentationSession: async () => ({
+        async instrumentBatch() {},
+        report() {
+          return {
+            summary: { total: 1, instrumented: 0, composite_required: 1 },
+            instrumentedRoot: outputRoot,
+            entries: [{
+              targetId: "target-1",
+              traceName: "start-trace",
+              status: "composite_required",
+              verificationMode: "composite_required",
+              reason: "single-probe edit remained invalid",
+              instrumentationFallback: {
+                from: "single_probe",
+                attempts: 3,
+                reason: "replacement did not match the source"
+              }
+            }]
+          };
+        }
+      })
+    });
+
+    assert.equal(output.traceSuite.probePlans[0].status, "composite_required");
+    assert.equal(
+      output.traceSuite.probePlans[0].probePlanFallback.stage,
+      "probe_instrumentation"
+    );
+    assert.equal(output.traceSuite.triggerSpecs[0].status, "composite_required");
+  } finally {
+    await rm(sourceRoot, { recursive: true, force: true });
   }
 });
 
@@ -948,7 +1186,7 @@ test("optionally continues the batch conversation with LLM source instrumentatio
   }
 });
 
-test("fails the command instead of dropping a batch after probe retries are exhausted", async () => {
+test("continues with composite verification after invalid single-probe retries are exhausted", async () => {
   const sourceRoot = await mkdtemp(join(tmpdir(), "trace-agent-probe-failure-"));
   const originalFetch = globalThis.fetch;
   let probeAttempts = 0;
@@ -1007,21 +1245,21 @@ test("fails the command instead of dropping a batch after probe retries are exha
   };
 
   try {
-    await assert.rejects(
-      generateTrace({
-        profile: traceTestProfile(),
-        sourceRoot,
-        targetPlan: {
-          name: "probe failure fixture",
-          targets: ["enter fixture state"]
-        },
-        establishDeterminism: fixtureDeterminism,
-        scanSource: () => assert.fail("source scanner must not run for supplied targets"),
-        planTargets: async () => assert.fail("target planner must not run for supplied targets")
-      }),
-      /Probe Plan Agent batch 1 failed after 3 attempts: probe plan 1 has unsupported probeTemplate/
-    );
+    const output = await generateTrace({
+      profile: traceTestProfile(),
+      sourceRoot,
+      targetPlan: {
+        name: "probe failure fixture",
+        targets: ["enter fixture state"]
+      },
+      establishDeterminism: fixtureDeterminism,
+      scanSource: () => assert.fail("source scanner must not run for supplied targets"),
+      planTargets: async () => assert.fail("target planner must not run for supplied targets")
+    });
     assert.equal(probeAttempts, 3);
+    assert.equal(output.probePlans[0].status, "composite_required");
+    assert.equal(output.probePlans[0].probePlanFallback.from, "single_probe");
+    assert.match(output.warnings[0], /downgraded invalid single_probe/);
   } finally {
     globalThis.fetch = originalFetch;
     await rm(sourceRoot, { recursive: true, force: true });

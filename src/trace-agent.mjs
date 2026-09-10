@@ -479,6 +479,8 @@ export async function generateTrace({
     let batchProbePlans = null;
     let acceptedProbeResponseText = null;
     let lastProbeError = null;
+    let lastProbeOutput = null;
+    let lastProbeResponseText = null;
     for (let attemptIndex = 0; attemptIndex < PROBE_PLAN_MAX_ATTEMPTS; attemptIndex++) {
       if (attemptIndex > 0) {
         console.log(
@@ -511,6 +513,8 @@ export async function generateTrace({
         batchScenarios,
         batchTraces
       );
+      lastProbeOutput = probeCall.output;
+      lastProbeResponseText = probeResponse.text;
       const normalized = probeCall.parseError
         ? { plans: null, error: probeCall.parseError }
         : normalizeProbePlanBatch(
@@ -558,9 +562,30 @@ export async function generateTrace({
       }
     }
     if (!batchProbePlans) {
-      throw new Error(
-        `Probe Plan Agent batch ${batchIndex + 1} failed after ${PROBE_PLAN_MAX_ATTEMPTS} attempts: ${lastProbeError}`
-      );
+      const recovered = await recoverProbePlanBatchAfterRetries({
+        value: lastProbeOutput,
+        scenarios: batchScenarios,
+        traces: batchTraces,
+        sourceRoot,
+        attempts: PROBE_PLAN_MAX_ATTEMPTS
+      });
+      if (recovered.error) {
+        throw new Error(
+          `Probe Plan Agent batch ${batchIndex + 1} failed after ${PROBE_PLAN_MAX_ATTEMPTS} attempts: ` +
+          `${lastProbeError}; compatibility fallback rejected the batch: ${recovered.error}`
+        );
+      }
+      batchProbePlans = recovered.plans;
+      acceptedProbeResponseText = lastProbeResponseText;
+      const fallbackTargets = recovered.fallbacks
+        .map((fallback) => fallback.targetId)
+        .join(", ");
+      const warning =
+        `Probe Plan Agent batch ${batchIndex + 1} exhausted ${PROBE_PLAN_MAX_ATTEMPTS} attempts; ` +
+        `preserved valid plans and downgraded invalid single_probe plan(s) to composite_required: ` +
+        fallbackTargets;
+      warnings.push(warning);
+      console.warn(`[trace] ${warning}`);
     }
     if (instrumentationSession) {
       console.log(
@@ -595,6 +620,22 @@ export async function generateTrace({
     );
   }
 
+  const instrumentation = instrumentationSession
+    ? instrumentationSession.report()
+    : null;
+  if (instrumentation) {
+    synchronizeProbePlansWithInstrumentation({
+      plans: probePlans,
+      entries: instrumentation.entries,
+      scenarios,
+      traces
+    });
+    triggerSpecs.splice(
+      0,
+      triggerSpecs.length,
+      ...probePlans.map((plan, index) => toLegacyTriggerSpec(plan, traces[index]))
+    );
+  }
   const traceSuite = {
     version: 2,
     name: targetPlan?.name || "generated trace suite",
@@ -607,9 +648,6 @@ export async function generateTrace({
     traces,
     triggerSpecs
   };
-  const instrumentation = instrumentationSession
-    ? instrumentationSession.report()
-    : null;
   if (instrumentation && instrumentation.entries.length !== traces.length) {
     throw new Error(
       `probe instrumentation completeness invariant failed: expected ${traces.length} ` +
@@ -747,6 +785,8 @@ export async function replanTraceProbes({
     let acceptedPlans = null;
     let acceptedResponseText = null;
     let lastError = null;
+    let lastOutput = null;
+    let lastResponseText = null;
     for (let attemptIndex = 0; attemptIndex < PROBE_PLAN_MAX_ATTEMPTS; attemptIndex++) {
       const response = await createCompletion(
         profile,
@@ -768,6 +808,8 @@ export async function replanTraceProbes({
         response,
         label: `Probe Replan Agent batch ${batchIndex + 1} attempt ${attemptIndex + 1} response`
       });
+      lastOutput = call.output;
+      lastResponseText = response.text;
       const normalized = call.parseError
         ? { plans: null, error: call.parseError }
         : normalizeProbePlanBatch(call.output, batchScenarios, batchTraces);
@@ -810,9 +852,30 @@ export async function replanTraceProbes({
       }
     }
     if (!acceptedPlans) {
-      throw new Error(
-        `Probe Replan Agent batch ${batchIndex + 1} failed after ${PROBE_PLAN_MAX_ATTEMPTS} attempts: ${lastError}`
-      );
+      const recovered = await recoverProbePlanBatchAfterRetries({
+        value: lastOutput,
+        scenarios: batchScenarios,
+        traces: batchTraces,
+        sourceRoot,
+        attempts: PROBE_PLAN_MAX_ATTEMPTS
+      });
+      if (recovered.error) {
+        throw new Error(
+          `Probe Replan Agent batch ${batchIndex + 1} failed after ${PROBE_PLAN_MAX_ATTEMPTS} attempts: ` +
+          `${lastError}; compatibility fallback rejected the batch: ${recovered.error}`
+        );
+      }
+      acceptedPlans = recovered.plans;
+      acceptedResponseText = lastResponseText;
+      const fallbackTargets = recovered.fallbacks
+        .map((fallback) => fallback.targetId)
+        .join(", ");
+      const warning =
+        `Probe Replan Agent batch ${batchIndex + 1} exhausted ${PROBE_PLAN_MAX_ATTEMPTS} attempts; ` +
+        `preserved valid plans and downgraded invalid single_probe plan(s) to composite_required: ` +
+        fallbackTargets;
+      warnings.push(warning);
+      console.warn(`[replan-probes] ${warning}`);
     }
     console.log(
       `[replan-probes] instrumenting batch ${batchIndex + 1}/${batches.length}`
@@ -828,6 +891,13 @@ export async function replanTraceProbes({
     plans.push(...acceptedPlans);
   }
 
+  const instrumentation = instrumentationSession.report();
+  synchronizeProbePlansWithInstrumentation({
+    plans,
+    entries: instrumentation.entries,
+    scenarios,
+    traces
+  });
   const triggerSpecs = plans.map((plan, index) =>
     toLegacyTriggerSpec(plan, traces[index])
   );
@@ -840,7 +910,6 @@ export async function replanTraceProbes({
     triggerSpecVersion: 2,
     triggerSpecs
   };
-  const instrumentation = instrumentationSession.report();
   if (instrumentation.entries.length !== traces.length) {
     throw new Error(
       `probe replanning instrumentation invariant failed: expected ${traces.length} entries, received ${instrumentation.entries.length}`
@@ -1398,6 +1467,86 @@ export function normalizeProbePlanBatch(value, scenarios, traces) {
   return { plans: normalizedPlans, error: null };
 }
 
+export async function recoverProbePlanBatchAfterRetries({
+  value,
+  scenarios,
+  traces,
+  sourceRoot,
+  attempts = PROBE_PLAN_MAX_ATTEMPTS
+}) {
+  if (value?.version !== PROBE_PLAN_VERSION) {
+    return {
+      plans: null,
+      fallbacks: [],
+      error: `returned version ${JSON.stringify(value?.version)}, expected ${PROBE_PLAN_VERSION}`
+    };
+  }
+  const rawPlans = probePlanList(value);
+  if (rawPlans.length !== traces.length) {
+    return {
+      plans: null,
+      fallbacks: [],
+      error: `returned ${rawPlans.length} probe plan(s), expected ${traces.length}`
+    };
+  }
+
+  const plans = [];
+  const fallbacks = [];
+  for (const [index, rawPlan] of rawPlans.entries()) {
+    const identityError = probePlanIdentityError(
+      rawPlan,
+      scenarios[index],
+      traces[index],
+      index
+    );
+    if (identityError) {
+      return { plans: null, fallbacks: [], error: identityError };
+    }
+    if (isTraceGenerationSkipped(traces[index])) {
+      plans.push(skippedTraceProbePlan(traces[index], scenarios[index]));
+      continue;
+    }
+
+    const normalized = normalizeProbePlan(rawPlan);
+    let validationError = normalized.error;
+    if (!validationError && isSourceProbeStatus(normalized.plan.status)) {
+      validationError = await validateProbePlanAnchors(
+        [normalized.plan],
+        sourceRoot
+      );
+    }
+    if (!validationError) {
+      plans.push(normalized.plan);
+      continue;
+    }
+    if (rawPlan?.status !== "single_probe") {
+      return {
+        plans: null,
+        fallbacks: [],
+        error: `probe plan ${index + 1} ${validationError}`
+      };
+    }
+
+    const fallback = singleProbeCompatibilityFallback({
+      plan: rawPlan,
+      scenario: scenarios[index],
+      trace: traces[index],
+      attempts,
+      validationError,
+      stage: "probe_plan_validation"
+    });
+    plans.push(fallback);
+    fallbacks.push({
+      index,
+      targetId: fallback.targetId,
+      from: "single_probe",
+      to: "composite_required",
+      reason: validationError
+    });
+  }
+  return { plans, fallbacks, error: null };
+}
+
 export async function validateProbePlanAnchors(plans, sourceRoot) {
   const root = resolve(sourceRoot);
   const sourceCache = new Map();
@@ -1430,6 +1579,107 @@ export async function validateProbePlanAnchors(plans, sourceRoot) {
     }
   }
   return null;
+}
+
+function probePlanIdentityError(plan, scenario, trace, index) {
+  if (plan?.targetId !== scenario.targetId) {
+    return `probe plan ${index + 1} targetId does not match ${scenario.targetId}`;
+  }
+  if (plan?.traceName !== trace.name) {
+    return `probe plan ${index + 1} traceName does not match ${trace.name}`;
+  }
+  if (plan?.purpose !== trace.purpose) {
+    return `probe plan ${index + 1} purpose does not match its trace`;
+  }
+  return null;
+}
+
+function singleProbeCompatibilityFallback({
+  plan,
+  scenario,
+  trace,
+  attempts,
+  validationError,
+  stage
+}) {
+  const anchorEvidence = {
+    sourceFile: nonEmptyString(plan?.anchor?.sourceFile)
+      ? plan.anchor.sourceFile
+      : "probe-plan-output",
+    symbol: nonEmptyString(plan?.anchor?.symbol)
+      ? plan.anchor.symbol
+      : trace.name,
+    evidence: nonEmptyString(plan?.anchor?.exactSource)
+      ? plan.anchor.exactSource
+      : "The Probe Plan Agent classified the implemented trigger as single_probe before deterministic validation failed."
+  };
+  const implementationEvidence = validEvidenceList(plan?.implementationEvidence)
+    ? structuredClone(plan.implementationEvidence)
+    : validEvidenceList(plan?.sourceEvidence)
+      ? structuredClone(plan.sourceEvidence)
+      : [anchorEvidence];
+  const template = nonEmptyString(plan?.probeTemplate)
+    ? plan.probeTemplate
+    : "an unspecified single-probe template";
+  const sourceLocation = nonEmptyString(plan?.anchor?.sourceFile)
+    ? `${plan.anchor.sourceFile}#${plan.anchor.symbol || trace.name}`
+    : trace.name;
+  const reason =
+    `single_probe could not be validated after ${attempts} attempts; ` +
+    `preserving the implemented requirement as composite_required for dynamic verification`;
+  return normalizeNonSourcePlan({
+    targetId: scenario.targetId,
+    traceName: trace.name,
+    purpose: trace.purpose,
+    status: "composite_required",
+    probeTemplate: null,
+    triggerBoundary: null,
+    anchor: null,
+    assertionParameters: null,
+    sourceEvidence: Array.isArray(plan?.sourceEvidence)
+      ? structuredClone(plan.sourceEvidence)
+      : [],
+    implementationEvidence,
+    attemptedSingleProbeStrategies: [
+      `Probe Plan Agent selected ${template} at ${sourceLocation}`,
+      `Deterministic single-probe validation remained invalid after ${attempts} attempts: ${validationError}`
+    ],
+    reason,
+    probePlanFallback: {
+      from: "single_probe",
+      to: "composite_required",
+      stage,
+      attempts,
+      reason: validationError
+    }
+  });
+}
+
+function synchronizeProbePlansWithInstrumentation({
+  plans,
+  entries,
+  scenarios,
+  traces
+}) {
+  if (!Array.isArray(entries) || entries.length !== plans.length) return;
+  for (const [index, entry] of entries.entries()) {
+    const plan = plans[index];
+    if (plan?.status !== "single_probe" || entry?.status !== "composite_required") {
+      continue;
+    }
+    const instrumentationFallback = entry.instrumentationFallback || {};
+    plans[index] = singleProbeCompatibilityFallback({
+      plan,
+      scenario: scenarios[index],
+      trace: traces[index],
+      attempts: Number(instrumentationFallback.attempts || PROBE_PLAN_MAX_ATTEMPTS),
+      validationError:
+        instrumentationFallback.reason ||
+        entry.reason ||
+        "probe instrumentation did not produce a valid edit",
+      stage: "probe_instrumentation"
+    });
+  }
 }
 
 function countExactOccurrences(source, value) {
