@@ -9,7 +9,11 @@
 - **无需发布权限**：密钥通过用户终端隐藏输入，运行结束交付评分、逐项报告、原始视频/sidecar 和原始生成源码的 ZIP，不会推送结果到 GitHub 或 Demo。
 - **已修复版本**：skill 内置 Harness 核心快照固定为 `e2bac5b202dcce488a3888b01b7b7231d69e2e79`（165 项原有测试通过），包含 Probe Plan、插桩重试耗尽和零覆盖兜底；新增分发/导出工具不修改原 Harness 逻辑。
 
-当前 40 款用 Fight Back 替代 Solar Defence，排除 Cannonbolf/Market Street Tycoon。skill 包含可离线解包的需求与运行时快照；安装 npm、Playwright/Chromium、ffmpeg 后使用用户自己的 API 权限即可测试。仓库为私有，下载者仍需仓库读取权限；分享完整 skill 文件夹/ZIP 则无需原作者 GitHub 上传权限。
+当前 40 款用 Fight Back 替代 Solar Defence，排除 Cannonbolf/Market Street Tycoon。skill 包含可离线解包的需求与运行时快照；安装 npm、Playwright/Chromium、ffmpeg 后使用用户自己的 API 权限即可测试。仓库已公开，需求、skill 和安装包均可匿名下载，不需要原作者 GitHub 上传权限；运行评测仍需使用者自己有权使用的模型 API Key。
+
+```bash
+git clone --branch v8.3 --single-branch https://github.com/zhanghy23/TAG-Bench.git
+```
 
 以下为历史 Harness 命令说明，部分旧批次描述与默认模型仅供背景参考；**当前正式可移植流程以 skill 文档和其固定配置为准**。
 
