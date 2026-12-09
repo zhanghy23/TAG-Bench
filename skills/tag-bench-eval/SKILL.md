@@ -7,15 +7,15 @@ description: Benchmark a new browser-game generation model against TAG-Bench v8.
 
 评测对象是**游戏生成模型**，不要把它替换成评测模型：
 
-| 工作 | 固定模型/执行器 |
-| --- | --- |
-| Trace、Probe Plan、插桩、selection repair、Wave2 | `gpt-5.6-sol` |
-| 视频功能主判、失败项图片复核、Rubric v2 画面评分 | `seed-2.0-pro`（两个 Judge 都是它） |
-| 构建、优化选片、Replay、统计、导出 | 程序执行 |
+| 工作 | 固定模型/执行器 | API 配置 |
+| --- | --- | --- |
+| Trace、Probe Plan、插桩、selection repair、Wave2 | `gpt-5.6-sol` | 独立 Trace Base URL + GPT-5.6-sol Key |
+| 视频功能主判、失败项图片复核、Rubric v2 画面评分 | `seed-2.0-pro`（两个 Judge 都是它） | 独立 Judge Base URL + Seed-2.0-Pro Key |
+| 构建、优化选片、Replay、统计、导出 | 程序执行 | 不需要模型 Key |
 
 ## 开始前
 
-先读 [执行与恢复说明](references/workflow.md)。向用户确认尚未给出的模型准确 ID、生成 API Base URL/协议、评测 Base URL、运行位置、持久输出目录和游戏范围。默认建议当前 40 款，启动前说明调用量及可能耗时。已有生成源码可使用导入模式，不再生成。
+先读 [执行与恢复说明](references/workflow.md)。向用户分别确认：被测模型准确 ID 与生成 API Base URL/协议、**GPT-5.6-sol Trace Base URL**、**Seed-2.0-Pro Judge Base URL**，以及运行位置、持久输出目录和游戏范围。不能只问一个笼统“评测 API”。两个评测 API 可来自不同供应商，地址也可在用户明确指定时相同，但凭据必须分别索取。默认建议当前 40 款，启动前说明调用量及可能耗时。已有生成源码可使用导入模式，不再生成。
 
 内置生成器支持 OpenAI-compatible **Chat Completions SSE**。AzureOpenAI、Responses、DashScope 专用协议不能仅换 URL 冒充兼容；先明确适配方案，或让用户提供按相同固定需求生成的源码进行导入。
 
@@ -37,7 +37,8 @@ npx playwright install chromium
 # Linux 若缺系统库，确认权限后安装 Playwright 系统依赖。
 python3 "$SKILL_DIR/scripts/tag_bench.py" init --workspace "$WORK" \
   --model NEW_MODEL_ID --generator-base-url GENERATOR_BASE_URL \
-  --evaluation-base-url EVALUATION_BASE_URL --games all
+  --trace-base-url GPT56_TRACE_BASE_URL \
+  --judge-base-url SEED20_JUDGE_BASE_URL --games all
 python3 "$SKILL_DIR/scripts/tag_bench.py" preflight --plan "$WORK/plan.json"
 python3 "$SKILL_DIR/scripts/tag_bench.py" run --plan "$WORK/plan.json"
 ```
@@ -46,7 +47,8 @@ python3 "$SKILL_DIR/scripts/tag_bench.py" run --plan "$WORK/plan.json"
 
 ## 密钥交互
 
-- `run` 在用户真实终端通过隐藏 `getpass` 获取生成 Key（导入模式不问）、Trace Key、Judge Key；Judge 留空可由用户明确复用刚输入的 Trace Key。
+- `run` 在用户真实终端依次通过隐藏 `getpass` 获取：生成模型 Key（导入模式不问）、**GPT-5.6-sol Key**、**Seed-2.0-Pro Key**。两个评测 Key 分开必填，Judge 留空会停止，不再默认复用 Trace Key；如果用户有权使用同一把 Key，也必须在两处主动输入。
+- GPT-5.6-sol Key 只传给 Trace/Probe/插桩/修复/Wave2 子进程；Seed-2.0-Pro Key 只传给视频主判、图片复核与画面评分子进程。Replay/优化选片等非模型阶段不携带这两把 Key。
 - 给用户可执行的终端命令；长任务可开唯一 tmux，并明确给出 attach 命令。不重复创建等待输入的队列。
 - 不让用户把 Key 贴聊天；不读凭据文件、剪贴板、shell history、旧 pane、其他进程或 `/proc` 环境；不把值放 argv、配置、日志、ZIP 或 Git。
 - Key 仅存当前进程内存和必要子进程环境。不要把本地 `tiktok-row` 与远端 `byteintl` 混用；历史端点不是默认授权，每次以用户提供 URL 为准。

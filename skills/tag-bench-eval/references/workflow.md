@@ -4,11 +4,15 @@
 
 ## 参数与导入
 
+评测分成两套独立连接：`--trace-base-url` 对应 GPT-5.6-sol，`--judge-base-url` 对应 Seed-2.0-Pro；分别在终端输入各自 Key。视频主判、失败项图片复核、画面评分共同走 Seed 接口，不能把图片复核误分给 GPT。生成模型的 URL/Key 是第三套配置，与这两套互不继承。
+
+新 plan 的 schemaVersion=2，`evaluation.traceBaseUrl` 和 `evaluation.judgeBaseUrl` 都必填，Key 不存 plan。为读取旧任务，v1 的 `evaluation.baseUrl` 与旧 CLI `--evaluation-base-url` 只兼容复用 **URL**，会提示弃用；无论新旧计划都要求两把评测 Key 独立输入，不允许留空继承。新旧参数不能混用。只有 URL/Key 不同仍可直接运行；协议不兼容当前 Chat Completions 时需要先适配，Seed 服务还必须支持相同视频/图片评审消息。
+
 生成默认 Chat Completions SSE、JSON object、temperature=1、max_tokens=128000、每轮 1800 秒、最多 3 轮。先确认服务支持；不支持的请求不能靠盲目大队列重试解决。Kimi-K2.6 默认 temperature=0.6、`extraBody.thinking.type=disabled`。其他模型特有参数写入 plan.extraBody，不静默猜测协议。
 
 导入：`init ... --import-root /absolute/generated`，布局 `<game-id>/game-source/{package.json,index.html,tsconfig.json,src/main.ts}`，同时必须有 `<game-id>/targets.json` 且哈希一致。用户需确认模型来源。复制到独立 run 后 `generationRegenerated=false`；输入缺失/契约不合法是输入问题，不直接算模型 0 分。
 
-Harness 核心文件须与内置 e2bac5b 哈希一致。评测显式固定 Trace `gpt-5.6-sol`、视频和图片 Judge `seed-2.0-pro`，覆盖宿主已有 MODEL/BASE_URL 变量。Trace 最多 30 次基础设施重试；selection `repair-waves=1`、`repair-rounds-per-wave=5`。
+Harness 核心文件须与内置 e2bac5b 哈希一致。评测显式固定 Trace `gpt-5.6-sol`、视频和图片 Judge `seed-2.0-pro`，覆盖宿主已有 MODEL/BASE_URL 变量，分别设置 `TRACE_AGENT_BASE_URL` 与 `VLM_JUDGE_BASE_URL`。内部凭据变量分别为 `TAG_BENCH_TRACE_KEY`、`TAG_BENCH_JUDGE_KEY`，按当前阶段只给所需子进程，构建/Replay 不继承。Trace 最多 30 次基础设施重试；selection `repair-waves=1`、`repair-rounds-per-wave=5`。
 
 Probe Plan 第三轮后保留合法项，仅非法 single_probe 降 composite_required；requirement_missing 和原 composite_required 不改业务判断。非法 JSON、身份对齐失败、其他状态契约非法仍可失败。插桩保留已接受修改，未解决单探针按 Harness 转组合验证；零覆盖仍尝试视觉选片，但 Replay 可能继续失败。
 

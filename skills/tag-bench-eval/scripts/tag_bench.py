@@ -64,6 +64,16 @@ def endpoint(url):
     return url.rstrip('/')
 
 
+def evaluation_urls(evaluation, schema_version=2):
+    """Legacy v1 can share a URL, never a credential; v2 requires both routes."""
+    legacy = evaluation.get('baseUrl') if schema_version == 1 else None
+    trace = evaluation.get('traceBaseUrl') or legacy
+    judge = evaluation.get('judgeBaseUrl') or legacy
+    if not trace or not judge:
+        raise ValueError('set separate traceBaseUrl (GPT-5.6-sol) and judgeBaseUrl (Seed-2.0-Pro)')
+    return endpoint(trace), endpoint(judge)
+
+
 def assert_no_secrets(data):
     s = data.decode('utf-8', errors='ignore') if isinstance(data, bytes) else str(data)
     patterns = [r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',
@@ -117,6 +127,14 @@ def prepare(work):
 
 def init_plan(a):
     work = a.workspace.resolve()
+    shared = getattr(a, 'evaluation_base_url', None)
+    trace = getattr(a, 'trace_base_url', None)
+    judge = getattr(a, 'judge_base_url', None)
+    if shared and (trace or judge):
+        raise ValueError('use --trace-base-url/--judge-base-url OR the legacy --evaluation-base-url, not both')
+    if shared:
+        print('Deprecated --evaluation-base-url shares only the URL. GPT-5.6-sol and Seed-2.0-Pro still require separate key entry.', file=sys.stderr)
+    trace_url, judge_url = evaluation_urls({'traceBaseUrl': trace or shared, 'judgeBaseUrl': judge or shared})
     catalog = read(work / 'benchmark/catalog.json')
     wanted = [g['id'] for g in catalog['games']] if a.games == 'all' else a.games.split(',')
     if len(wanted) != len(set(wanted)) or set(wanted) - {g['id'] for g in catalog['games']}:
@@ -134,14 +152,14 @@ def init_plan(a):
             item['sourceRoot'] = str(a.import_root.resolve() / g['id'] / 'game-source')
             item['sourceTargets'] = str(a.import_root.resolve() / g['id'] / 'targets.json')
         games.append(item)
-    plan = {'schemaVersion': 1, 'harnessCommit': pin()['harnessCommit'],
+    plan = {'schemaVersion': 2, 'harnessCommit': pin()['harnessCommit'],
             'harnessRoot': str(work / 'harness'),
             'runDir': str(work / 'runs' / (re.sub(r'[^A-Za-z0-9._-]', '-', model) + '-' + now())),
-            'generator': {'model': model, 'baseUrl': endpoint(a.generator_base_url or (a.evaluation_base_url if a.import_root else '')),
+            'generator': {'model': model, 'baseUrl': endpoint(a.generator_base_url or (trace_url if a.import_root else '')),
                           'temperature': 0.6 if kimi else 1, 'maxTokens': 128000,
                           'timeoutMs': 1800000, 'maxRounds': 3,
                           'extraBody': {'thinking': {'type': 'disabled'}} if kimi else {}},
-            'evaluation': {**EVALUATORS, 'baseUrl': endpoint(a.evaluation_base_url)}, 'games': games}
+            'evaluation': {**EVALUATORS, 'traceBaseUrl': trace_url, 'judgeBaseUrl': judge_url}, 'games': games}
     out = work / 'plan.json'
     if out.exists():
         raise ValueError('plan.json already exists; choose another workspace or rename it explicitly')
@@ -162,13 +180,13 @@ def validate_plan(path, tools=False):
         elif isinstance(x, list):
             for v in x: reject_key_fields(v)
     reject_key_fields(p)
-    if p.get('schemaVersion') != 1 or p.get('harnessCommit') != pin()['harnessCommit']:
+    if p.get('schemaVersion') not in (1, 2) or p.get('harnessCommit') != pin()['harnessCommit']:
         raise ValueError('unknown plan or Harness version')
     for k, v in EVALUATORS.items():
         if p['evaluation'].get(k) != v:
             raise ValueError('evaluation model must remain ' + v)
     endpoint(p['generator']['baseUrl'])
-    endpoint(p['evaluation']['baseUrl'])
+    evaluation_urls(p['evaluation'], p['schemaVersion'])
     gen = p['generator']
     if not 1 <= int(gen['maxRounds']) <= 3 or not 1000 <= int(gen['timeoutMs']) <= 1800000:
         raise ValueError('generation round/timeout bounds exceeded')
@@ -398,7 +416,7 @@ def export_run(run_dir, output=None, secrets=()):
                  'visualScoredGames': len(visual_rows),
                  'visualMeanAvailableGames': round(sum(r['visualQuality']['score'] for r in visual_rows) / len(visual_rows) + 1e-9, 2) if visual_rows else None}
     summary = {'benchmark': 'TAG-Bench', 'version': 'v8.3', 'harnessCommit': manifest['harnessCommit'],
-               'evaluation': EVALUATORS, 'batchStatus': manifest['status'],
+               'evaluation': manifest['evaluation'], 'batchStatus': manifest['status'],
                'partial': manifest['status'] != 'completed' or any(r['status'] not in {'completed', 'fallback-scored'} or r['artifactIssues'] for r in rows),
                'aggregate': aggregate, 'results': rows}
     files['scores.json'] = (json.dumps(summary, ensure_ascii=False, indent=2) + '\n').encode()
@@ -435,21 +453,32 @@ def export_run(run_dir, output=None, secrets=()):
     return summary, out
 
 
+def prompt_keys(p, prompt=getpass.getpass):
+    """Three roles, independent entry. Empty Judge input must never reuse Trace."""
+    keys = {}
+    if any(not g.get('sourceRoot') for g in p['games']):
+        keys[KEY_NAMES[0]] = prompt('被测游戏生成模型 API Key（输入不可见）: ').strip()
+        if not keys[KEY_NAMES[0]]:
+            raise ValueError('generation key required')
+    keys[KEY_NAMES[1]] = prompt('GPT-5.6-sol API Key（Trace/Probe Plan/插桩/修复/Wave2，输入不可见）: ').strip()
+    if not keys[KEY_NAMES[1]]:
+        raise ValueError('GPT-5.6-sol Trace key required')
+    keys[KEY_NAMES[2]] = prompt('Seed-2.0-Pro API Key（视频功能主判/失败项图片复核/画面评分，输入不可见，必填）: ').strip()
+    if not keys[KEY_NAMES[2]]:
+        raise ValueError('Seed-2.0-Pro Judge key required; it is not inherited from the GPT-5.6-sol key')
+    return keys
+
+
 def run(a):
     p = validate_plan(a.plan, tools=True)
     if Path(p['runDir']).exists():
         raise ValueError('run directory exists: no implicit overwrite or restart')
     if not sys.stdin.isatty():
         raise ValueError('run requires a real user terminal for hidden key input; use the supplied terminal/tmux command')
-    keys = {}
-    if any(not g.get('sourceRoot') for g in p['games']):
-        keys[KEY_NAMES[0]] = getpass.getpass('生成模型 API key（输入不可见）: ').strip()
-        if not keys[KEY_NAMES[0]]:
-            raise ValueError('generation key required')
-    keys[KEY_NAMES[1]] = getpass.getpass('GPT-5.6-sol Trace API key（输入不可见）: ').strip()
-    if not keys[KEY_NAMES[1]]:
-        raise ValueError('Trace key required')
-    keys[KEY_NAMES[2]] = getpass.getpass('Seed-2.0-Pro Judge API key（留空复用刚输入的 Trace key）: ').strip() or keys[KEY_NAMES[1]]
+    trace_url, judge_url = evaluation_urls(p['evaluation'], p['schemaVersion'])
+    print('GPT-5.6-sol API Base URL:', trace_url)
+    print('Seed-2.0-Pro API Base URL:', judge_url)
+    keys = prompt_keys(p)
     env = {k: v for k, v in os.environ.items() if k not in KEY_NAMES}
     env.update(keys)
     try:
@@ -482,7 +511,9 @@ def main():
         q.add_argument('--' + flag, required=flag == 'workspace', type=Path)
     q.add_argument('--model', required=True)
     q.add_argument('--generator-base-url')
-    q.add_argument('--evaluation-base-url', required=True)
+    q.add_argument('--trace-base-url', help='GPT-5.6-sol: Trace/Probe/instrumentation/repair/Wave2 API Base URL')
+    q.add_argument('--judge-base-url', help='Seed-2.0-Pro: video/image judging and visual-quality API Base URL')
+    q.add_argument('--evaluation-base-url', help='Deprecated: use one URL for both routes; keys are still entered separately')
     q.add_argument('--games', default='all')
     for command in ['preflight', 'run']:
         q = sub.add_parser(command); q.add_argument('--plan', required=True, type=Path)

@@ -70,14 +70,47 @@ class SkillTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d); b.prepare(work)
             b.init_plan(SimpleNamespace(workspace=work, games='all', model='test-model', import_root=None,
-                generator_base_url='http://127.0.0.1:1/v1', evaluation_base_url='http://127.0.0.1:1/v1'))
+                generator_base_url='http://127.0.0.1:1/v1', trace_base_url='http://127.0.0.1:2/gpt/v1',
+                judge_base_url='http://127.0.0.1:3/seed/v1'))
             good = b.validate_plan(work / 'plan.json')
             self.assertEqual(len(good['games']), 40)
+            self.assertEqual(good['schemaVersion'], 2)
+            self.assertEqual(good['evaluation']['traceBaseUrl'], 'http://127.0.0.1:2/gpt/v1')
+            self.assertEqual(good['evaluation']['judgeBaseUrl'], 'http://127.0.0.1:3/seed/v1')
+            self.assertNotIn('baseUrl', good['evaluation'])
             for modify in [lambda p: p['evaluation'].update(imageReviewModel='wrong-model'),
                            lambda p: p['generator']['extraBody'].update(apiKey='fixture'),
+                           lambda p: p['evaluation'].pop('judgeBaseUrl'),
                            lambda p: p['games'][0].update(sha256='0' * 64)]:
                 changed = copy.deepcopy(good); modify(changed); b.write(work / 'plan.json', changed)
                 with self.assertRaises(ValueError): b.validate_plan(work / 'plan.json')
+
+    def test_keys_are_requested_by_role_and_judge_cannot_be_blank(self):
+        plan = {'games': [{}]}
+        answers = iter(['generator-fixture', 'trace-fixture', 'judge-fixture'])
+        prompts = []
+        def prompt(label):
+            prompts.append(label)
+            return next(answers)
+        keys = b.prompt_keys(plan, prompt)
+        self.assertEqual(keys[b.KEY_NAMES[1]], 'trace-fixture')
+        self.assertEqual(keys[b.KEY_NAMES[2]], 'judge-fixture')
+        self.assertIn('GPT-5.6-sol', prompts[1])
+        self.assertIn('Seed-2.0-Pro', prompts[2])
+        answers = iter(['generator-fixture', 'trace-fixture', ''])
+        with self.assertRaisesRegex(ValueError, 'Judge key required'):
+            b.prompt_keys(plan, lambda _: next(answers))
+
+    def test_import_mode_skips_only_generator_key(self):
+        answers = iter(['trace-fixture', 'judge-fixture'])
+        keys = b.prompt_keys({'games': [{'sourceRoot': '/fixture'}]}, lambda _: next(answers))
+        self.assertNotIn(b.KEY_NAMES[0], keys)
+        self.assertEqual(set(keys), set(b.KEY_NAMES[1:]))
+
+    def test_legacy_url_compatibility_does_not_hide_missing_v2_route(self):
+        self.assertEqual(b.evaluation_urls({'baseUrl': 'https://fixture.invalid/v1'}, 1),
+                         ('https://fixture.invalid/v1', 'https://fixture.invalid/v1'))
+        with self.assertRaises(ValueError): b.evaluation_urls({'baseUrl': 'https://fixture.invalid/v1'}, 2)
 
     def test_report_counts_and_models(self):
         ids = ['a', 'b']; r = report(ids)
@@ -175,9 +208,9 @@ class SkillTests(unittest.TestCase):
             npm = fake / 'npm'
             npm.write_text('#!/bin/sh\nif [ "$1" = install ]; then exit 0; fi\necho "Transform failed: Unexpected token" >&2\nexit 1\n')
             npm.chmod(0o755)
-            plan = {'schemaVersion': 1, 'harnessCommit': b.pin()['harnessCommit'], 'harnessRoot': str(work / 'harness'),
+            plan = {'schemaVersion': 2, 'harnessCommit': b.pin()['harnessCommit'], 'harnessRoot': str(work / 'harness'),
                     'runDir': str(work / 'runs/e2e'), 'generator': {'model': 'new-test-model', 'baseUrl': 'http://127.0.0.1:1/v1'},
-                    'evaluation': {**b.EVALUATORS, 'baseUrl': 'http://127.0.0.1:1/v1'},
+                    'evaluation': {**b.EVALUATORS, 'traceBaseUrl': 'http://127.0.0.1:1/gpt/v1', 'judgeBaseUrl': 'http://127.0.0.1:2/seed/v1'},
                     'games': [{**g, 'targets': str(target_file), 'sourceRoot': str(source), 'sourceTargets': str(target_file)}]}
             b.write(work / 'plan.json', plan)
             env = {**os.environ, 'PATH': str(fake) + os.pathsep + os.environ['PATH'],
@@ -188,6 +221,11 @@ class SkillTests(unittest.TestCase):
             self.assertEqual(manifest['games'][0]['failedStage'], 'build')
             self.assertEqual(manifest['games'][0]['failureCategory'], 'source-build')
             self.assertFalse(manifest['games'][0]['generationRegenerated'])
+            public = b.read(work / 'runs/e2e/public-config.json')
+            self.assertEqual(public['traceAgent']['baseUrl'], plan['evaluation']['traceBaseUrl'])
+            self.assertEqual(public['judge']['baseUrl'], plan['evaluation']['judgeBaseUrl'])
+            self.assertNotEqual(public['traceAgent']['apiKeyEnv'], public['judge']['apiKeyEnv'])
+            self.assertEqual(public['judge']['imageReviewModel'], 'seed-2.0-pro')
             result, _ = b.export_run(work / 'runs/e2e')
             self.assertEqual(result['results'][0]['status'], 'fallback-scored')
             self.assertEqual(result['results'][0]['score']['denominator'], g['targetCount'])

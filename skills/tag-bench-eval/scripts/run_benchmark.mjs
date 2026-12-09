@@ -19,6 +19,30 @@ const write = async (f, x) => {
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+export function evaluationRoutes(plan) {
+  const e = plan.evaluation;
+  const legacy = plan.schemaVersion === 1 ? e.baseUrl : undefined;
+  const traceBaseUrl = e.traceBaseUrl || legacy, judgeBaseUrl = e.judgeBaseUrl || legacy;
+  for (const url of [traceBaseUrl, judgeBaseUrl]) {
+    if (!url) throw new Error('configuration: separate GPT-5.6-sol and Seed-2.0-Pro API routes required');
+    const u = new URL(url);
+    if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash) throw new Error('configuration: unsafe evaluator Base URL');
+  }
+  return {traceBaseUrl, judgeBaseUrl};
+}
+
+export function evaluationEnvironment(cleanEnv, routes, command, keys) {
+  const env = {...cleanEnv, NODE_OPTIONS: '--require ' + JSON.stringify(path.join(HERE, 'child_env_guard.cjs')),
+    TRACE_AGENT_MODEL: MODELS.traceModel, TRACE_AGENT_BASE_URL: routes.traceBaseUrl,
+    VLM_JUDGE_MODEL: MODELS.judgeModel, VLM_IMAGE_REVIEW_MODEL: MODELS.imageReviewModel,
+    VLM_JUDGE_BASE_URL: routes.judgeBaseUrl};
+  // Even evaluator subprocesses receive only their own role's real credential.
+  delete env[KEY_NAMES[0]]; delete env[KEY_NAMES[1]]; delete env[KEY_NAMES[2]];
+  if (['trace', 'select-traces', 'replan-probes', 'instrument-llm', 'resolve-triggers', 'repair-traces'].includes(command)) env[KEY_NAMES[1]] = keys[KEY_NAMES[1]];
+  if (['judge-final-suite', 'judge'].includes(command)) env[KEY_NAMES[2]] = keys[KEY_NAMES[2]];
+  return env;
+}
+
 export function classifyFailure(message, stage) {
   if (/\b401\b|\b403\b|invalid.{0,15}(?:api.?key|router)|unauthoriz|forbidden/i.test(message)) return 'authentication';
   if (/\b404\b|no (?:available )?instance|model.{0,30}(?:not found|unavailable)|router.{0,30}(?:not found|invalid)/i.test(message)) return 'endpoint';
@@ -152,6 +176,7 @@ async function validateImported(source, validateGeneratedProject) {
 
 async function main(planFile) {
   const plan = await read(planFile), pinned = await read(path.join(HERE, '../assets/pinned.json'));
+  const routes = evaluationRoutes(plan);
   for (const [k, v] of Object.entries(MODELS)) if (plan.evaluation[k] !== v) throw new Error('configuration: fixed evaluator mismatch');
   if (plan.harnessCommit !== pinned.harnessCommit) throw new Error('configuration: Harness version mismatch');
   for (const [f, expected] of Object.entries(pinned.files)) {
@@ -165,14 +190,14 @@ async function main(planFile) {
   await fs.mkdir(root, {recursive: true, mode: 0o700});
   await write(path.join(root, 'run-plan.json'), plan);
   const manifest = {schemaVersion: 1, runId: path.basename(root), harnessCommit: pinned.harnessCommit,
-    model: plan.generator.model, evaluation: MODELS, startedAt: new Date().toISOString(), status: 'running',
+    model: plan.generator.model, evaluation: {...MODELS, ...routes}, startedAt: new Date().toISOString(), status: 'running',
     games: plan.games.map(g => ({id: g.id, targetsSha256: g.sha256, status: 'not-started', generationRegenerated: !g.sourceRoot}))};
   const update = () => write(path.join(root, 'manifest.json'), manifest);
   await update();
   const publicConfig = {
-    traceAgent: {baseUrl: plan.evaluation.baseUrl, apiKeyEnv: KEY_NAMES[1], model: MODELS.traceModel,
+    traceAgent: {baseUrl: routes.traceBaseUrl, apiKeyEnv: KEY_NAMES[1], model: MODELS.traceModel,
       temperature: 0.1, maxTokens: 12000, maxRetries: 30, retryBaseDelayMs: 1500, timeoutMs: 180000, stream: true, jsonMode: true},
-    judge: {baseUrl: plan.evaluation.baseUrl, apiKeyEnv: KEY_NAMES[2], model: MODELS.judgeModel,
+    judge: {baseUrl: routes.judgeBaseUrl, apiKeyEnv: KEY_NAMES[2], model: MODELS.judgeModel,
       imageReviewModel: MODELS.imageReviewModel, temperature: 0, maxTokens: 6000, maxRetries: 30,
       retryBaseDelayMs: 1500, timeoutMs: 180000, jsonMode: true},
     gameGenerator: {model: plan.generator.model, baseUrl: plan.generator.baseUrl, apiKeyEnv: KEY_NAMES[0]}};
@@ -180,10 +205,6 @@ async function main(planFile) {
   const secrets = KEY_NAMES.map(k => process.env[k]).filter(Boolean);
   const redact = x => secrets.reduce((s, key) => s.split(key).join('[REDACTED]'), String(x));
   const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/KEY|TOKEN|SECRET|PASSWORD|AUTH|COOKIE/i.test(k)));
-  const evalEnv = {...cleanEnv, [KEY_NAMES[1]]: process.env[KEY_NAMES[1]], [KEY_NAMES[2]]: process.env[KEY_NAMES[2]],
-    NODE_OPTIONS: '--require ' + JSON.stringify(path.join(HERE, 'child_env_guard.cjs')),
-    TRACE_AGENT_MODEL: MODELS.traceModel, TRACE_AGENT_BASE_URL: plan.evaluation.baseUrl,
-    VLM_JUDGE_MODEL: MODELS.judgeModel, VLM_IMAGE_REVIEW_MODEL: MODELS.imageReviewModel, VLM_JUDGE_BASE_URL: plan.evaluation.baseUrl};
   const {generateGameProject, validateGeneratedProject} = await import(pathToFileURL(path.join(plan.harnessRoot, 'src/game-generator.mjs')));
   let active = null, interrupted = false;
   const generationAbort = new AbortController();
@@ -221,7 +242,8 @@ async function main(planFile) {
       child.on('close', async (code, signal) => {active = null; await Promise.all(logging); for (const r of readers) r.close();
         if (code === 0) accept(); else reject(new Error(`${exe} exit=${code} signal=${signal || 'none'}: ${lines.join('\n').slice(-16000)}`));});
     });
-    const cli = (args) => command(process.execPath, [path.join(plan.harnessRoot, 'cli.mjs'), ...args], plan.harnessRoot, evalEnv);
+    const cli = (args) => command(process.execPath, [path.join(plan.harnessRoot, 'cli.mjs'), ...args], plan.harnessRoot,
+      evaluationEnvironment(cleanEnv, routes, args[0], process.env));
     const f = name => path.join(dir, name);
     try {
       if (game.sourceRoot) {
