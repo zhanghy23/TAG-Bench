@@ -1,0 +1,242 @@
+{
+  "version": 2,
+  "name": "Catapoolt Core Behavior",
+  "description": "A cat-launching arcade game where the player pulls and releases a cat like a slingshot to move through a bounded play field, catch mice, collect clovers, avoid or manage poop hazards, and conserve stamina. The loop centers on launching, bouncing, eating mice to clear waves, purging when the cat becomes too inflated, and advancing through successive waves until stamina is exhausted and the run ends with a score.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The initial game scene has completed startup in the default production configuration",
+      "expectedOutcome": "The canvas displays a splash screen with the centered title text \"A game by Gleb V.\""
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The start menu scene has been entered",
+      "expectedOutcome": "The canvas displays the stylized title text \"🅒🅐🅣🅐🅟🅞🅞🅛🅣\"."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The Play button on the start menu is accepted",
+      "expectedOutcome": "The start menu is replaced by the gameplay scene, with the gray bordered play field, the Mice and Wave HUD labels, and the stamina bar visible."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The main gameplay field is rendered in the current viewport",
+      "expectedOutcome": "The play area is drawn as a light gray rectangle with a dark border, surrounded by a dark gray buffer area outside the bordered play field."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The game field HUD is rendered during active gameplay",
+      "expectedOutcome": "The top area of the gameplay canvas shows a \"Mice \" label followed by a number and a \"Wave \" label followed by a number."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The gameplay stamina HUD is rendered",
+      "expectedOutcome": "The word \"Stamina\" is drawn immediately above the horizontal stamina bar."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The gameplay stamina HUD is rendered while the cat has stamina remaining",
+      "expectedOutcome": "A horizontal stamina bar is visible in the gameplay HUD with a colored filled portion inside its outline."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The gameplay stamina HUD is rendered while the cat has no stamina remaining",
+      "expectedOutcome": "The stamina bar outline and dark background are visible with no colored filled portion inside the bar."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The pause popup is shown during the gameplay scene",
+      "expectedOutcome": "A popup overlay appears with the title text \"Pause\" and visible buttons labeled \"Continue\" and \"Menu\"."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The Continue button in the gameplay pause popup is accepted",
+      "expectedOutcome": "The pause popup overlay disappears and the gameplay screen remains visible."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The Menu button in the gameplay pause popup is accepted",
+      "expectedOutcome": "The start menu scene replaces gameplay and displays the stylized title text \"🅒🅐🅣🅐🅟🅞🅞🅛🅣\"."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "An active gameplay update occurs while the pause popup is visible and at least one gameplay object is visible behind it",
+      "expectedOutcome": "During the next 1 second of rendered video, the visible gameplay objects behind the overlay keep the same screen positions while the Pause popup remains on top."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The cat is dragged during active gameplay",
+      "expectedOutcome": "During the drag, the cat is pulled away from its pre-drag position and its head is rendered below its pre-drag vertical alignment."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The cat is being dragged far enough from its body to show the slingshot preview",
+      "expectedOutcome": "A translucent blue slingshot cone is drawn from the cat toward the drag direction, and a blue predicted trajectory arc is drawn in the play area."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A drag-start attempt is made on the cat while the cat is flying",
+      "expectedOutcome": "No slingshot preview appears, and the cat continues along its airborne path."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "A dragged cat is released while it has stamina remaining",
+      "expectedOutcome": "The cat launches away from the drag position, and the filled portion of the stamina bar begins moving left from its pre-release right edge."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A dragged cat is released with a launch stamina cost that consumes all remaining stamina",
+      "expectedOutcome": "The cat launches from the drag position, the stamina bar fill becomes empty, and after the cat next lands a popup overlay with the title text \"Game Over\" is visible."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The cat is rendered while elevated above the ground during flight",
+      "expectedOutcome": "The cat body is drawn above a separate oval shadow on the ground, with a visible vertical gap between the body and the shadow."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The flying cat reaches the ground with remaining bounce capacity and vertical impact speed above the bounce threshold",
+      "expectedOutcome": "The cat touches the ground and then rises upward again instead of coming to rest."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The flying cat reaches the ground without meeting the bounce condition",
+      "expectedOutcome": "The cat is drawn resting at ground level and no longer follows an airborne arc."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The flying cat reaches the left boundary of the gameplay bounds",
+      "expectedOutcome": "The cat is drawn no farther left than one cat radius from the left edge, and subsequent frames show the cat moving rightward or vertically instead of continuing left."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A visible mouse is rendered during gameplay",
+      "expectedOutcome": "The mouse is drawn as a triangular body with a segmented tail and an oval shadow beneath it."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A visible mouse receives a movement update during active gameplay",
+      "expectedOutcome": "The mouse's body is drawn at a different screen position on a subsequent rendered frame while its tail remains attached behind the triangular body."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A visible mouse reaches the left boundary of the game field during active gameplay",
+      "expectedOutcome": "The mouse remains inside the game field at the left boundary and its subsequent movement is directed rightward into the field."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "Remaining mice are off-screen to the right while no mouse is visible in the current gameplay viewport",
+      "expectedOutcome": "An off-screen mouse indicator is drawn on the right edge of the gameplay view."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "At least one mouse is visible in the current gameplay viewport",
+      "expectedOutcome": "No off-screen mouse indicator is drawn along the edges of the gameplay view."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "An off-screen mouse indicator is rendered for a mouse outside the current gameplay viewport",
+      "expectedOutcome": "The indicator is drawn as a red filled triangle on an edge of the gameplay view."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The cat at ground level contacts a mouse while its inflation level is below the maximum",
+      "expectedOutcome": "The contacted mouse is no longer drawn, the number following the \"Mice \" label in the HUD increases by 1 on the next rendered gameplay view, and within 1 second the cat's soft body outline extends outside its pre-contact body silhouette on at least one side."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The cat at ground level contacts a mouse while its inflation level is below the maximum and the stamina bar is not full",
+      "expectedOutcome": "The contacted mouse disappears, and within 1 second the filled portion of the stamina bar extends rightward from its pre-contact right edge."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The cat at ground level contacts a mouse while its inflation level is at the maximum",
+      "expectedOutcome": "The contacted mouse remains drawn in the play field, and the number following the \"Mice \" label in the HUD does not increase on the next rendered gameplay view."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The airborne cat passes through a mouse's position while above the ground-collision height",
+      "expectedOutcome": "The mouse remains drawn in the play field, and the number following the \"Mice \" label in the HUD does not increase on the next rendered gameplay view."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The final remaining mouse of the current wave is eaten",
+      "expectedOutcome": "The final mouse disappears and a popup overlay appears with a visible \"Continue\" button for advancing to the next wave."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A new wave is initialized after completing the previous wave",
+      "expectedOutcome": "On the next rendered gameplay view, the top HUD displays a \"Wave \" label with the new wave number."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The next-wave popup is shown after the wave number has been advanced",
+      "expectedOutcome": "A popup overlay is visible with the title text matching \"Next Wave \" followed by the advanced wave number."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The Continue button in the next-wave popup is accepted",
+      "expectedOutcome": "The next-wave popup overlay disappears and the gameplay screen remains visible."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The cat has reached the state where it cannot eat more during gameplay",
+      "expectedOutcome": "A red message appears near the top of the canvas reading \"Can't eat more. Need to purge: double-tap on the cat.\""
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A purge is accepted while the cat is inflated during gameplay",
+      "expectedOutcome": "The cat's inflated body outline contracts inward from its pre-purge outline until the cat is drawn with normal uninflated body proportions, a poop object appears in the play field at the cat's purge position, and the cat leaves the ground and follows an airborne arc after the purge."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "An active uncollected clover is within the current gameplay viewport when the field is rendered",
+      "expectedOutcome": "A green clover symbol is drawn at the clover's position in the play field."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The cat at ground level contacts an active uncollected clover",
+      "expectedOutcome": "The clover disappears from the play field, and the stamina bar fills to the full width of its outlined bar."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "An active uncollected clover reaches its lifetime limit during gameplay",
+      "expectedOutcome": "The clover is no longer drawn at its previous position and a clover is drawn at another position in the play field."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A poop object is within the current gameplay viewport when the field is rendered",
+      "expectedOutcome": "A brown poop pile is drawn at its position with an oval shadow underneath it and small black fly sprites around it."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "The cat at ground level contacts a poop while not protected from poop damage",
+      "expectedOutcome": "The contacted poop disappears from the play field, and the filled portion of the stamina bar begins moving left from its pre-collision right edge."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "The cat contacts a poop while protected from poop damage",
+      "expectedOutcome": "The poop remains drawn in the play field, and the filled portion of the stamina bar keeps the same visible right edge on the next rendered gameplay view."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "The airborne cat passes through a poop's position while above the ground-collision height",
+      "expectedOutcome": "The poop remains drawn in the play field, and the filled portion of the stamina bar keeps the same visible right edge on the next rendered gameplay view."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The game-over sequence is triggered after a run ends",
+      "expectedOutcome": "A popup overlay is visible with the title text \"Game Over\"."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The game-over popup is shown after a run ends with a counted mouse total",
+      "expectedOutcome": "The popup overlay displays body text matching \"Your score: \" followed by the run's mouse total and then \" mice eaten\"."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The Restart button in the game-over popup is accepted",
+      "expectedOutcome": "The gameplay scene is re-entered and the screen displays the heading text \"Game Screen\" above the play area."
+    }
+  ]
+}

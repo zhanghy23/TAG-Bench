@@ -1,0 +1,382 @@
+{
+  "version": 2,
+  "name": "13 Steps to Escape",
+  "description": "A tile-based puzzle game where the player guides a customizable character through compact grid levels under a strict step limit. The core loop is to choose or continue a level, move one tile at a time, manipulate crates and boulders, collect keys, trigger switches and mechanisms, avoid hazards, and reach level-ending conditions to advance through numbered built-in levels. The game also includes a main menu, level selection, a level editor for building and testing custom boards, character customization, and visual UI feedback for progress, sound state, and step pressure.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game completes initial setup with the active screen set to the main menu",
+      "expectedOutcome": "The main menu is rendered with the title text “13 STEPS TO ESCAPE” and menu choices including “LEVEL SELECTION” and “LEVEL EDITOR”."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The game completes initial setup with a valid encoded level parameter in the URL",
+      "expectedOutcome": "The display opens directly to gameplay showing the decoded custom level as the active board."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "A transition to the level selector screen is accepted from the main menu",
+      "expectedOutcome": "The level selector screen is rendered with numbered level preview entries arranged in a grid and one entry shown with a visible selection outline."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The highlighted level is confirmed on the level selector screen",
+      "expectedOutcome": "The display changes to gameplay for that level, showing the level board with the player character placed at the level start position and facing downward."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The highlighted Continue menu item is confirmed on the main menu while a saved current level is available",
+      "expectedOutcome": "The display changes from the main menu to gameplay showing the saved level as the active board."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The highlighted New Game menu item is confirmed on the main menu",
+      "expectedOutcome": "The display changes to a character customization screen with the title “SELECT GENDER” visible."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The highlighted Level Editor menu item is confirmed on the main menu",
+      "expectedOutcome": "The display changes to the level editor, showing the editor tile selector, orientation selector, “Test/Share” button, and an editable level grid."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A menu command is accepted during an active gameplay level",
+      "expectedOutcome": "The display changes from the gameplay board to the main menu with the title text “13 STEPS TO ESCAPE” visible."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A reset command is accepted during an active gameplay level",
+      "expectedOutcome": "The current level is redrawn in its initial layout, and the player character is placed at the level start position facing downward."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A downward menu-navigation command is accepted on the main menu while a menu item above another item is selected",
+      "expectedOutcome": "The highlighted main-menu selection moves from its previous menu item to the next menu item below it."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "An upward menu-navigation command is accepted on the main menu while a menu item below another item is selected",
+      "expectedOutcome": "The highlighted main-menu selection moves from its previous menu item to the next menu item above it."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A rightward level-selector navigation command is accepted while a level entry with a selectable entry immediately to its right is highlighted",
+      "expectedOutcome": "The highlighted level entry moves from its previous grid cell to the grid cell immediately to its right."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A leftward level-selector navigation command is accepted while a level entry with a selectable entry immediately to its left is highlighted",
+      "expectedOutcome": "The highlighted level entry moves from its previous grid cell to the grid cell immediately to its left."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A downward level-selector navigation command is accepted while a level entry with a selectable entry in the next row is highlighted",
+      "expectedOutcome": "The highlighted level entry moves from its previous grid cell to the level entry directly below it in the grid."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "An upward level-selector navigation command is accepted while a level entry with a selectable entry in the previous row is highlighted",
+      "expectedOutcome": "The highlighted level entry moves from its previous grid cell to the level entry directly above it in the grid."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The level selector screen is rendered with at least one completed level entry",
+      "expectedOutcome": "Each completed level entry shows a star tile on its preview."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The level selector screen is rendered when the completed-level list includes every numbered level",
+      "expectedOutcome": "The level selector screen shows the level grid together with the texts “CONGRATULATIONS!” and “YOU ESCAPED ALL LEVELS WITHIN 13 STEPS!”."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A level-ending condition is reached during active gameplay on a built-in level that is not the final built-in level",
+      "expectedOutcome": "The display changes from the gameplay board to the level selector screen, and the selection highlight is shown on the numbered level entry immediately after the completed level."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A level-ending condition is reached during active gameplay on the final built-in level",
+      "expectedOutcome": "The display changes from the gameplay board to the level selector screen, and the selection highlight is shown on the first numbered level entry."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The gameplay UI is rendered during an active built-in level",
+      "expectedOutcome": "The UI shows text in the form “LEVEL: ” followed by the current level number, and the reset prompt “R: RESET” is visible."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The gameplay UI is rendered while the performed-step count is below 10",
+      "expectedOutcome": "The visible step counter text is drawn in white."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The gameplay UI is rendered while the performed-step count is 11",
+      "expectedOutcome": "The visible step counter text is drawn in yellow, and across consecutive gameplay frames the step counter text is drawn at changing horizontal or vertical positions while the level grid remains aligned."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The gameplay UI is rendered while the performed-step count is 12",
+      "expectedOutcome": "The visible step counter text is drawn in orange, and across consecutive gameplay frames the step counter text is drawn at changing horizontal or vertical positions while the level grid remains aligned."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The gameplay UI is rendered while the performed-step count is at least 13",
+      "expectedOutcome": "The visible step counter text is drawn in red, and across consecutive gameplay frames the step counter text is drawn at changing horizontal or vertical positions while the level grid remains aligned."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "An upward movement command is accepted during active gameplay when the tile directly above the player is enterable",
+      "expectedOutcome": "The player character moves from its current tile to the tile directly above it, and the character sprite faces upward after the move."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A rightward movement command is accepted during active gameplay when the tile directly to the right of the player is enterable",
+      "expectedOutcome": "The player character moves from its current tile to the tile directly to its right, and the character sprite faces right after the move."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A downward movement command is accepted during active gameplay when the tile directly below the player is enterable",
+      "expectedOutcome": "The player character moves from its current tile to the tile directly below it, and the character sprite faces downward after the move."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A leftward movement command is accepted during active gameplay when the tile directly to the left of the player is enterable",
+      "expectedOutcome": "The player character moves from its current tile to the tile directly to its left, and the character sprite faces left after the move."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "An upward movement command is processed during active gameplay when the destination above the player is outside the playable interior",
+      "expectedOutcome": "The player character remains on its current tile and the character sprite faces upward."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "An upward movement command is processed during active gameplay when the destination above the player contains a blocking tile that does not perform an action",
+      "expectedOutcome": "The player character remains on its current tile and the character sprite faces upward."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "An undo command is accepted during active gameplay when a completed player move is available to undo",
+      "expectedOutcome": "The player character returns to the tile it occupied before the undone move, with the level board redrawn to the corresponding prior visible state."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A rightward movement command is processed during active gameplay when a pushable crate is directly to the right of the player and the tile one cell to the right of the crate can receive it",
+      "expectedOutcome": "The crate moves one grid cell to the right, and the player character remains on its current tile facing right."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A movement command is processed during active gameplay when the destination contains a pushable crate and the crate has no receiving tile in the pushed direction",
+      "expectedOutcome": "The player character remains on its current tile, and the crate remains in its current grid cell."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A crate finishes moving onto a switch-trigger tile",
+      "expectedOutcome": "Switch tiles with the same orientation as the trigger at the crate’s destination change between their switch-on and switch-off appearances."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A crate is pushed away from a tile that contains a switch-trigger underneath it",
+      "expectedOutcome": "Switch tiles with the same orientation as the trigger under the crate change between their switch-on and switch-off appearances as the crate leaves that tile."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A crate is present on a switch tile that changes into the switch-on appearance during a switch inversion",
+      "expectedOutcome": "The crate on that switch tile shrinks during a removal animation until the crate is no longer visible."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A crate finishes moving onto a switch-on tile",
+      "expectedOutcome": "The crate shrinks during a removal animation until the crate is no longer visible on the switch-on tile."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A crate finishes moving onto a hole tile",
+      "expectedOutcome": "The crate and the hole tile at that grid cell are replaced by a filled-hole tile."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A rightward movement command is processed during active gameplay when a pushable boulder is directly to the right of the player and at least one tile to the right of the boulder can receive it",
+      "expectedOutcome": "The boulder moves right along its row until it reaches the last receiving tile before the next blocked tile or border, and the player character remains on its current tile facing right."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "A movement command is processed during active gameplay when the destination contains a pushable boulder and the boulder has no receiving tile in the pushed direction",
+      "expectedOutcome": "The player character remains on its current tile, and the boulder remains in its current grid cell."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A boulder finishes moving with an untriggered gong-trigger tile directly in front of its stopping direction",
+      "expectedOutcome": "The gong tile with the same orientation as that gong-trigger shrinks during a removal animation until the gong is no longer visible."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A movement command is processed during active gameplay when the destination contains a lock and the player has at least one collected key",
+      "expectedOutcome": "The player character remains on its current tile facing the lock, and the lock tile shrinks during a removal animation until the lock is no longer visible."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A movement command is processed during active gameplay when the destination contains a lock and the player has no collected keys",
+      "expectedOutcome": "The player character remains on its current tile facing the lock, and the lock tile remains visible in its grid cell."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A completed player movement lands on a key tile during active gameplay",
+      "expectedOutcome": "The key tile at the player’s destination disappears from the board while the player character remains on that destination tile."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "A completed player movement lands on a hole tile during active gameplay",
+      "expectedOutcome": "The player character begins a respawn animation from the hole tile and returns to the current spawn tile."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "A completed player movement lands on a spikes tile during active gameplay",
+      "expectedOutcome": "The player character begins a respawn animation from the spikes tile and returns to the current spawn tile."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "A completed player movement leaves a trap tile and lands on a tile that is not a hole without performing a tile action",
+      "expectedOutcome": "The trap tile the player just left changes into a hole tile."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "A completed player movement lands on a spawn tile during active gameplay",
+      "expectedOutcome": "The previous current-spawn tile changes to a regular spawn tile, the destination spawn tile changes to the current-spawn appearance, and the player character stands on the new current-spawn tile."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A completed player movement lands on the current-spawn tile during active gameplay",
+      "expectedOutcome": "The visible step counter changes to 0 while the player character stands on the current-spawn tile."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A completed player movement lands on a switch-trigger tile before the step limit is reached",
+      "expectedOutcome": "Switch tiles with the same orientation as the trigger change between their switch-on and switch-off appearances."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "A completed player movement leaves a switch-trigger tile",
+      "expectedOutcome": "Switch tiles with the same orientation as the trigger change between their switch-on and switch-off appearances."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "A rightward movement command is processed into a right-facing block-trigger tile during active gameplay",
+      "expectedOutcome": "Block tiles connected from that trigger in the rightward direction shrink during removal animations until those blocks are no longer visible."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "A movement command is processed into an untriggered gong-trigger tile during active gameplay",
+      "expectedOutcome": "The gong tile with the same orientation as the gong-trigger shrinks during a removal animation until the gong is no longer visible."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "A completed player movement brings the step count to the maximum allowed during active gameplay without another tile effect replacing the maximum-step respawn",
+      "expectedOutcome": "The player character begins a respawn animation from its current tile and returns to the current spawn tile."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "The maximum-step respawn delay completes after the player has triggered a maximum-step respawn",
+      "expectedOutcome": "The visible step counter displays 0 while the player character is at the current spawn tile."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "The level board background is rendered for a gameplay board",
+      "expectedOutcome": "Every outer-edge grid cell is drawn with the border-tile appearance surrounding the interior board cells."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "The level board background is rendered for an editor board",
+      "expectedOutcome": "Every outer-edge grid cell is drawn with the border-tile appearance surrounding the interior board cells."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "A mouse-wheel orientation change is accepted on the level editor canvas",
+      "expectedOutcome": "The orientation shown by the editor placement preview changes from its previous direction to another direction."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "A tile placement click is accepted on an empty grid cell in the level editor",
+      "expectedOutcome": "The clicked editor grid cell changes to show the currently selected tile using the currently selected orientation."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "A right-button tile removal click is accepted on a filled grid cell in the level editor",
+      "expectedOutcome": "The clicked editor grid cell changes to an empty grid cell."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "The Test/Share control is accepted in the level editor while the edited level is valid",
+      "expectedOutcome": "The display changes from the level editor to gameplay showing the edited level as a playable board."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "The Test/Share control is activated in the level editor while the edited level is invalid",
+      "expectedOutcome": "The display remains on the level editor, with the editable level grid still visible."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "A rightward option-change command is accepted on the “SELECT GENDER” character customization step",
+      "expectedOutcome": "The gender selection shown on the character customization screen changes to a different visible option."
+    },
+    {
+      "targetId": "target-064",
+      "condition": "The current option is confirmed on the “SELECT GENDER” character customization step",
+      "expectedOutcome": "The character customization title changes from “SELECT GENDER” to “SELECT SKIN COLOR”."
+    },
+    {
+      "targetId": "target-065",
+      "condition": "A rightward option-change command is accepted on the “SELECT SKIN COLOR” character customization step",
+      "expectedOutcome": "The selected skin-color swatch outline moves to a different swatch, and the character preview changes to that skin color."
+    },
+    {
+      "targetId": "target-066",
+      "condition": "The current option is confirmed on the “SELECT SKIN COLOR” character customization step",
+      "expectedOutcome": "The character customization title changes from “SELECT SKIN COLOR” to “SELECT HAIR COLOR”."
+    },
+    {
+      "targetId": "target-067",
+      "condition": "A rightward option-change command is accepted on the “SELECT HAIR COLOR” character customization step",
+      "expectedOutcome": "The selected hair-color swatch outline moves to a different swatch, and the character preview changes to that hair color."
+    },
+    {
+      "targetId": "target-068",
+      "condition": "The current option is confirmed on the “SELECT HAIR COLOR” character customization step",
+      "expectedOutcome": "The character customization title changes from “SELECT HAIR COLOR” to “SELECT OUTFIT COLOR”."
+    },
+    {
+      "targetId": "target-069",
+      "condition": "A rightward option-change command is accepted on the “SELECT OUTFIT COLOR” character customization step",
+      "expectedOutcome": "The selected outfit-color swatch outline moves to a different swatch, and the character preview changes to that outfit color."
+    },
+    {
+      "targetId": "target-070",
+      "condition": "The current option is confirmed on the “SELECT OUTFIT COLOR” character customization step",
+      "expectedOutcome": "The display changes from character customization to gameplay showing the first level board."
+    },
+    {
+      "targetId": "target-071",
+      "condition": "The UI layer is rendered while sound is enabled",
+      "expectedOutcome": "A sound-on icon is visible near the upper-right area of the UI canvas."
+    },
+    {
+      "targetId": "target-072",
+      "condition": "The UI layer is rendered while sound is muted",
+      "expectedOutcome": "A muted sound-off icon is visible near the upper-right area of the UI canvas."
+    },
+    {
+      "targetId": "target-073",
+      "condition": "The sound icon is clicked while the UI layer is rendered with sound enabled",
+      "expectedOutcome": "The sound icon changes from the sound-on drawing to the muted sound-off drawing."
+    },
+    {
+      "targetId": "target-074",
+      "condition": "The sound icon is clicked while the UI layer is rendered with sound muted",
+      "expectedOutcome": "The sound icon changes from the muted sound-off drawing to the sound-on drawing."
+    },
+    {
+      "targetId": "target-075",
+      "condition": "The menu background is rendered after its background image is available",
+      "expectedOutcome": "A pixel-art background image is repeated horizontally across the visible canvas behind the menu screen."
+    }
+  ]
+}

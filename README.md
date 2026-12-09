@@ -1,4 +1,17 @@
-# HTML Game Eval Harness
+# TAG-Bench
+
+## 可移植 v8.3 模型评测
+
+- **固定需求**：[40 款游戏目录](benchmarks/v8.3/catalog.json)和[完整需求 JSON](benchmarks/v8.3/targets/)，共 2108 条，逐字节复用此前正式评测的需求；[SHA-256 清单](benchmarks/v8.3/SHA256SUMS.txt)用于验证，不需要重新生成需求。
+- **直接调用的 Skill**：[tag-bench-eval](skills/tag-bench-eval/SKILL.md)。将整个 `skills/tag-bench-eval/` 文件夹放入你的 `~/.codex/skills/`，在 Codex 调用 `$tag-bench-eval`，提供新生成模型的 ID 和 API Base URL。没有 Codex 时也可按 skill 文档执行 Python 命令。
+- **单文件分发**：[下载完整 skill ZIP](packages/tag-bench-eval-v8.3.zip)，解压后的 `tag-bench-eval` 文件夹可直接安装；其中已包含全部 40 份需求及固定运行时。
+- **固定评测器**：Trace/Probe/repair/Wave2 用 `gpt-5.6-sol`；视频主判、图片复核和 Rubric v2 画面评分全部用 `seed-2.0-pro`。被测模型只负责生成游戏。
+- **无需发布权限**：密钥通过用户终端隐藏输入，运行结束交付评分、逐项报告、原始视频/sidecar 和原始生成源码的 ZIP，不会推送结果到 GitHub 或 Demo。
+- **已修复版本**：skill 内置 Harness 核心快照固定为 `e2bac5b202dcce488a3888b01b7b7231d69e2e79`（165 项原有测试通过），包含 Probe Plan、插桩重试耗尽和零覆盖兜底；新增分发/导出工具不修改原 Harness 逻辑。
+
+当前 40 款用 Fight Back 替代 Solar Defence，排除 Cannonbolf/Market Street Tycoon。skill 包含可离线解包的需求与运行时快照；安装 npm、Playwright/Chromium、ffmpeg 后使用用户自己的 API 权限即可测试。仓库为私有，下载者仍需仓库读取权限；分享完整 skill 文件夹/ZIP 则无需原作者 GitHub 上传权限。
+
+以下为历史 Harness 命令说明，部分旧批次描述与默认模型仅供背景参考；**当前正式可移植流程以 skill 文档和其固定配置为准**。
 
 A source-grounded evaluation harness for browser-native HTML games:
 

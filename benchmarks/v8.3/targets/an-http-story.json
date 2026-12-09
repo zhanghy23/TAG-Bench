@@ -1,0 +1,267 @@
+{
+  "version": 2,
+  "name": "An HTTP Story Target Suite",
+  "description": "An isometric 3D puzzle-adventure about navigating log-like levels in a web-themed story. The player guides a main character across grid tiles, manipulates draggable blocks, uses teleporters, avoids moving eye enemies, and reaches exit teleporters to progress through built-in levels. The game begins from a mock download/landing page, presents story dialogue between levels, supports subscriber custom-level loading, and ends through download-style success or error flows.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game starts for a first-time visitor before the initial help has been dismissed",
+      "expectedOutcome": "A modal help window is visible over the directory-style page, with a close button marked \"×\" and the heading \"Welcome to An HTTP Story\"."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A visible modal window close control is clicked while a modal window is open",
+      "expectedOutcome": "The open modal window and dark modal overlay disappear, leaving the directory-style main page visible."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The help control is clicked while the main page is visible",
+      "expectedOutcome": "The modal overlay opens with the help window visible"
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The monetization/custom-level control is clicked while the main page is visible",
+      "expectedOutcome": "The modal overlay opens with the monetization/custom-level window visible"
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The start/download control is clicked while the main page is visible",
+      "expectedOutcome": "The download bar is visible and its message reads \"Preparing download...\""
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The initial start/download flow reaches the first 2-second wait after showing the download message \"Preparing download...\"",
+      "expectedOutcome": "The download bar remains visible and its message changes to \"Unexpected error\""
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The initial download preparation completes after the start/download flow",
+      "expectedOutcome": "The landing page is hidden, the gameplay canvas is visible, and the bottom download bar is no longer open over the page"
+    },
+    {
+      "targetId": "target-008",
+      "condition": "Built-in level 1 is loaded into the gameplay scene",
+      "expectedOutcome": "The isometric 3D level view is shown and a dialogue overlay displays the line \"Ouch... Where am I?\""
+    },
+    {
+      "targetId": "target-009",
+      "condition": "Built-in level 2 is loaded into the gameplay scene",
+      "expectedOutcome": "The isometric 3D level view is shown and a dialogue overlay displays the line \"Damn. Still the wrong address.\""
+    },
+    {
+      "targetId": "target-010",
+      "condition": "Built-in level 3 is loaded into the gameplay scene",
+      "expectedOutcome": "The isometric 3D level view is shown and a dialogue overlay displays the line \"Process 15127:\""
+    },
+    {
+      "targetId": "target-011",
+      "condition": "Built-in level 4 is loaded into the gameplay scene",
+      "expectedOutcome": "The isometric 3D level view is shown and a dialogue overlay displays the line \"Process 15127:\""
+    },
+    {
+      "targetId": "target-012",
+      "condition": "Built-in level 5 is loaded into the gameplay scene",
+      "expectedOutcome": "The isometric 3D level view is shown and a dialogue overlay displays the line \"You don't say much, do you?\""
+    },
+    {
+      "targetId": "target-013",
+      "condition": "Built-in level 6 is loaded into the gameplay scene",
+      "expectedOutcome": "The isometric 3D level view is shown and a dialogue overlay displays the line \"We're getting close. I can feel it.\""
+    },
+    {
+      "targetId": "target-014",
+      "condition": "Built-in level 7 is loaded into the gameplay scene",
+      "expectedOutcome": "The isometric 3D level view is shown and a dialogue overlay displays the line \"Anomaly detected. Beginning quarantine.\""
+    },
+    {
+      "targetId": "target-015",
+      "condition": "Built-in level 8 is loaded into the gameplay scene",
+      "expectedOutcome": "The isometric 3D level view is shown and a dialogue overlay displays the line \"Whew... That was too close!\""
+    },
+    {
+      "targetId": "target-016",
+      "condition": "A dialogue sequence has another queued line when the currently displayed line's wait completes",
+      "expectedOutcome": "The currently displayed dialogue text is replaced by the next dialogue line in the same dialogue overlay"
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A dialogue sequence reaches the end when the final displayed line's wait completes",
+      "expectedOutcome": "The dialogue text is erased and the dialogue background panel is no longer visible"
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A level-completion event occurs on a level that has outro dialogue lines",
+      "expectedOutcome": "The current level remains visible and a dialogue overlay displays an outro line before the level changes"
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The main character is instructed to walk to the grid tile it already occupies during active gameplay",
+      "expectedOutcome": "The main character remains on its current grid tile and no walking path animation begins"
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The main character is instructed to walk toward a reachable tile whose next step is along the x-axis during active gameplay",
+      "expectedOutcome": "The main character leaves its current tile and moves one grid tile along the x-axis toward the selected destination"
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The main character is instructed to walk toward a reachable tile whose next step is along the z-axis during active gameplay",
+      "expectedOutcome": "The main character leaves its current tile and moves one grid tile along the z-axis toward the selected destination"
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The main character is instructed to walk toward a reachable destination that differs on both the x-axis and z-axis while the next x-axis and z-axis tiles are both walkable",
+      "expectedOutcome": "The main character moves one grid tile along the x-axis and then one grid tile along the z-axis toward the selected destination without another instruction"
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The main character is instructed to walk toward a same-row destination while the adjacent x-axis tile in that direction is not walkable",
+      "expectedOutcome": "The main character does not enter the blocked adjacent x-axis tile in response to the instruction"
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A hoverable 3D object is pointed at during active gameplay while no drag is starting",
+      "expectedOutcome": "A white overlay highlight appears on the pointed object"
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The pointer leaves a highlighted non-dragged 3D object during active gameplay",
+      "expectedOutcome": "The white overlay highlight is removed from that object"
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A draggable block has been held for the drag-start delay during active gameplay while the main character is not standing on it",
+      "expectedOutcome": "An outline appears around the selected block"
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A draggable block is picked for dragging while the main character is standing on top of it",
+      "expectedOutcome": "An outline appears on the block, and the block stays at its original grid position while the main character remains on top of it"
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A draggable object is dragged during active gameplay",
+      "expectedOutcome": "The dragged 3D object moves from its starting tile position while the rest of the level remains in place"
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A dragged block overlaps another solid object during active gameplay",
+      "expectedOutcome": "The dragged block remains outlined while overlapping the other object"
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A dragged block is released while its nearest snapped grid tile is safe",
+      "expectedOutcome": "The block glides from its released position to the nearest grid-aligned tile and comes to rest there"
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A dragged block is released while its nearest snapped grid tile is unsafe, its x-axis offset from that nearest tile is greater than its z-axis offset, and the x-axis fallback tile is safe",
+      "expectedOutcome": "The block glides to the grid-aligned tile adjacent to the nearest snapped tile along the x-axis and comes to rest there"
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A dragged block is released while no safe snapped grid position is available",
+      "expectedOutcome": "The block glides back to the grid tile where the drag began and comes to rest there"
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The main character enters a paired non-exit teleporter during active gameplay",
+      "expectedOutcome": "The main character disappears at the entered teleporter and reappears at the matching teleporter elsewhere in the level"
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The main character enters the special exit teleporter on a built-in level that has a following built-in level",
+      "expectedOutcome": "The current level scene clears and the next built-in level appears with its dialogue overlay"
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The main character enters the special exit teleporter on the final built-in level",
+      "expectedOutcome": "The current level scene clears and the page returns to the ending download flow, with the download bar opening over the page"
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A seeker eye enemy is present in a loaded level",
+      "expectedOutcome": "The eye enemy is visible with red surfaces and one white face"
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A non-seeker eye enemy is present in a loaded level",
+      "expectedOutcome": "The eye enemy is visible with a red face"
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A patrolling eye enemy has a defined patrol path when the level becomes ready",
+      "expectedOutcome": "The eye enemy begins moving between patrol waypoints in the level"
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A seeker enemy update occurs while player control is active and the main character is at a different grid position from the seeker",
+      "expectedOutcome": "The seeker eye rotates so its visible face points toward the main character during the update"
+    },
+    {
+      "targetId": "target-040",
+      "condition": "A seeker enemy update occurs while the main character is offset only along the x-axis and the adjacent x-axis tile is not already targeted by another seeker",
+      "expectedOutcome": "The seeker enemy moves one grid tile along the x-axis from its current tile toward the main character"
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A seeker enemy update occurs while the main character is offset only along the z-axis and the adjacent z-axis tile is not already targeted by another seeker",
+      "expectedOutcome": "The seeker enemy moves one grid tile along the z-axis from its current tile toward the main character"
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A seeker enemy update occurs while the main character is offset from the seeker along both the x-axis and z-axis and neither adjacent target tile is already targeted by another seeker",
+      "expectedOutcome": "The seeker enemy moves from its current tile to a diagonally adjacent tile, changing by one grid tile along the x-axis and one grid tile along the z-axis during the update"
+    },
+    {
+      "targetId": "target-043",
+      "condition": "An enemy eye touches the main character while player control is active",
+      "expectedOutcome": "The eye enemy surrounds the main character, and the main character disappears from the level view during the capture animation."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "The ending download sequence begins after gameplay reaches an ending state",
+      "expectedOutcome": "A modal overlay is visible, the download bar opens, and the download bar message reads \"Preparing download...\""
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The losing ending download preparation completes",
+      "expectedOutcome": "The download bar message reads \"Unexpected error\" and the unexpected-error notification is visible"
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The winning ending download preparation completes",
+      "expectedOutcome": "The download bar message reads \"Click to open\" and a download item row is visible"
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The visible unexpected-error download notification is clicked after the losing ending is prepared",
+      "expectedOutcome": "The unexpected-error notification is no longer visible, and a window is visible with the heading \"This server has been confiscated by the Ministry of Knowledge.\""
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The clickable download item is clicked after the winning ending is prepared",
+      "expectedOutcome": "A window is visible with a 👾 icon and the heading \"Thanks for playing An HTTP Story!\""
+    },
+    {
+      "targetId": "target-049",
+      "condition": "The custom-level import/create screen is shown for a Coil subscriber",
+      "expectedOutcome": "A window is visible with the heading \"Thanks for being a Coil subscriber!\", instructions beginning \"Load a custom level from\", a text area containing JSON level data, and a \"Play\" button"
+    },
+    {
+      "targetId": "target-050",
+      "condition": "Web monetization starts while the monetization/custom-level page elements are available",
+      "expectedOutcome": "The non-subscriber monetization elements are hidden and the subscriber custom-level elements are visible"
+    },
+    {
+      "targetId": "target-051",
+      "condition": "The custom-level form is submitted with valid custom level data in the text area",
+      "expectedOutcome": "The custom level opens in the isometric 3D level view"
+    },
+    {
+      "targetId": "target-052",
+      "condition": "The custom-level form is submitted with invalid custom level data in the text area",
+      "expectedOutcome": "The custom-level window remains visible with its text area and Play button, and no isometric level scene opens"
+    }
+  ]
+}

@@ -1,0 +1,352 @@
+{
+  "version": 2,
+  "name": "7 Huenicorns Target Suite",
+  "description": "A colorful turn-based unicorn card game about building a seven-color rainbow before an opponent. Players split revealed unicorn cards into two pairs, choose a pair to keep, use pairs whose values add to seven to create color fragments, discard down to the hand limit, and progress through rounds until a rainbow completion or final scoring decides the match. Interaction is primarily through clicking cards and buttons, dragging cards between areas, and using simple menu and online lobby controls.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The title screen is displayed",
+      "expectedOutcome": "The screen shows the “7 Huenicorns” logo, a “Play” link, a “How to Play?” link, and a Sounds checkbox."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The main page background is rendered",
+      "expectedOutcome": "The full page background shows a blue sky gradient above green hill shapes with a repeated paper-texture overlay."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The How to Play screen is displayed",
+      "expectedOutcome": "The screen shows the heading “How to Play?”, the text “Build the rainbow before your opponent!”, and five step headings: “1 Split”, “2 Pick”, “3 Make 7”, “4 Make a Fragment”, and “5 Complete the Rainbow”."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The How to Play screen is displayed at the Make 7 step",
+      "expectedOutcome": "The Make 7 example shows the combinations “1 + 6”, “2 + 5”, and “3 + 4”, followed by the text “Pair your unicorns whose values add up to 7.”."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The relay online play screen is displayed",
+      "expectedOutcome": "The screen shows a “Play” heading, a “Create a game” link, a text input with placeholder “CODE”, and a “Join” link."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A newly created game is first rendered before any player has split cards into pairs",
+      "expectedOutcome": "The gameplay area shows the board-game table with a deck area, a pool area, and two pair areas."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The gameplay board is rendered during an active match",
+      "expectedOutcome": "A “7 Huenicorns” logo heading is displayed above the board-game table, and the discard-pile button is displayed near the top-right corner of the board."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A round begins with the local human side assigned as the dealer",
+      "expectedOutcome": "The status area reads “You are the Dealer: make two pairs”."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "During the split phase when the four unicorns have not yet been placed as two cards in Pair A and two cards in Pair B",
+      "expectedOutcome": "The action area shows the hint “Drag the four unicorns into two pairs.” and the “Confirm split” button is disabled."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "During the split phase when Pair A contains two unicorns and Pair B contains two unicorns",
+      "expectedOutcome": "The action area shows the hint “Drag the four unicorns into two pairs.” and the “Confirm split” button is enabled."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "During the split phase, a draggable unicorn card is dropped on the Pair A drop area",
+      "expectedOutcome": "That unicorn card is displayed inside Pair A, and Pair A’s count reads one higher than before out of 2."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "During the split phase, a draggable unicorn card is dropped on the Pair B drop area",
+      "expectedOutcome": "That unicorn card is displayed inside Pair B, and Pair B’s count reads one higher than before out of 2."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "During the split phase, a draggable unicorn card is dropped on the revealed-cards pool drop area",
+      "expectedOutcome": "That unicorn card is displayed in the “✦ Revealed cards ✦” pool, and the pair area it came from shows one fewer card out of 2."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "During the split phase, a unicorn from the revealed-cards pool is dropped on Pair A while Pair A already contains two unicorns",
+      "expectedOutcome": "The dropped unicorn remains in the “✦ Revealed cards ✦” pool, and Pair A still shows 2 out of 2 cards."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A valid split is confirmed while the local human side is the receiver",
+      "expectedOutcome": "The status area reads “You are the Receiver: take one of the two pairs”."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "A valid split is confirmed while the opponent side is the receiver",
+      "expectedOutcome": "The status area reads “The opponent is choosing…”."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "During the choose phase before any pair is selected by the local human side",
+      "expectedOutcome": "The action area shows the hint “Pick one pair to keep both its unicorns.” and the “Confirm” button is disabled."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "During the choose phase before any pair is selected by the local human side, Pair A is clicked",
+      "expectedOutcome": "The action area still shows the hint “Pick one pair to keep both its unicorns.” and the “Confirm” button is enabled."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "During the choose phase before any pair is selected by the local human side, Pair B is clicked",
+      "expectedOutcome": "The action area still shows the hint “Pick one pair to keep both its unicorns.” and the “Confirm” button is enabled."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The transform phase begins while the local human side is active",
+      "expectedOutcome": "The status area reads “Make 7: pair two unicorns that add up to 7, or skip”."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The transform phase begins while the opponent side is active",
+      "expectedOutcome": "The status area reads “The opponent is transforming…”."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "During the transform phase with no selected unicorn and at least one Make 7 pair available to the local human side",
+      "expectedOutcome": "The action area shows the hint “Click a unicorn, then its Make 7 partner, or skip.” and a “Skip” button, and local unicorn cards that can be used in a Make 7 pair are shown with a yellow highlight ring."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "During the transform phase with no selected unicorn, a unicorn is clicked",
+      "expectedOutcome": "The action hint changes from “Click a unicorn, then its Make 7 partner, or skip.” to “Now click a highlighted partner, or skip.”, and the “Skip” button remains visible."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "During the transform phase with one unicorn selected",
+      "expectedOutcome": "The selected unicorn card is shown with a yellow outline, valid partner unicorn cards are highlighted, and non-partner local unicorn cards are dimmed."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "During the transform phase with no selected unicorn, a local unicorn that is not part of any Make 7 pair is clicked",
+      "expectedOutcome": "The action area continues to show “Click a unicorn, then its Make 7 partner, or skip.” with the “Skip” button, and no fragment-choice buttons are shown."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "During the transform phase with one unicorn selected, a different local unicorn that does not make 7 with the selected unicorn is clicked",
+      "expectedOutcome": "The action area continues to show “Now click a highlighted partner, or skip.” with the “Skip” button, and no fragment-choice buttons are shown."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "During the transform phase with one unicorn selected, a partner unicorn is clicked when the two unicorns make 7, have different colors, and both colors are missing from the local human side’s fragments",
+      "expectedOutcome": "The action area shows the prompt “Which unicorn becomes a fragment?”, shows two color-choice buttons corresponding to the two selected unicorn colors, and shows a “Cancel” button."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "During the transform phase with one unicorn selected, a partner unicorn is clicked when the two unicorns make 7, have different colors, the selected unicorn’s color is missing from the local human side’s fragments, and the clicked partner unicorn’s color is already present in the local human side’s fragments",
+      "expectedOutcome": "The selected unicorn card disappears from the local hand and appears in the local fragment row, while the clicked partner unicorn card disappears from the local hand."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "During the transform phase with one unicorn selected, a partner unicorn is clicked when the two unicorns make 7, have different colors, the selected unicorn’s color is already present in the local human side’s fragments, and the clicked partner unicorn’s color is missing from the local human side’s fragments",
+      "expectedOutcome": "The clicked partner unicorn card disappears from the local hand and appears in the local fragment row, while the selected unicorn card disappears from the local hand."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "During the transform phase with one unicorn selected, a partner unicorn is clicked when the two unicorns make 7, have different colors, both colors are already present in the local human side’s fragments, and the shared deck has at least one card",
+      "expectedOutcome": "Both selected Make 7 unicorn cards disappear from the local hand, the existing fragments of those colors remain in the local fragment row, and one newly drawn unicorn card appears in the local hand."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "During the transform phase with one unicorn selected, a partner unicorn is clicked when the two unicorns make 7, have different colors, both colors are already present in the local human side’s fragments, and the shared deck is empty",
+      "expectedOutcome": "Both selected Make 7 unicorn cards disappear from the local hand, the existing fragments of those colors remain in the local fragment row, and no newly drawn unicorn card appears in the local hand."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "During the transform phase with one unicorn selected, a partner unicorn is clicked when the two unicorns make 7, have the same color, and that color is missing from the local human side’s fragments",
+      "expectedOutcome": "The action area shows a prompt beginning with “You will receive” and ending with “fragment.”, plus an “OK” button and a “Cancel” button."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "During the transform phase with one unicorn selected, a partner unicorn is clicked when the two unicorns make 7, have the same color, that color is already present in the local human side’s fragments, and the shared deck has at least one card",
+      "expectedOutcome": "Both same-color Make 7 unicorn cards disappear from the local hand, the existing fragment of that color remains in the local fragment row, and one newly drawn unicorn card appears in the local hand."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "During the transform phase with one unicorn selected, a partner unicorn is clicked when the two unicorns make 7, have the same color, that color is already present in the local human side’s fragments, and the shared deck is empty",
+      "expectedOutcome": "Both same-color Make 7 unicorn cards disappear from the local hand, the existing fragment of that color remains in the local fragment row, and no newly drawn unicorn card appears in the local hand."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "During a transform fragment-choice prompt, the “Cancel” button is activated",
+      "expectedOutcome": "The action area returns to the hint “Click a unicorn, then its Make 7 partner, or skip.” with a “Skip” button, and the fragment-choice buttons are no longer shown."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A Make 7 transform is confirmed for a color that the acting side does not already have as a fragment",
+      "expectedOutcome": "The kept unicorn card disappears from the acting side’s hand and appears in that side’s fragment row, while the discarded partner card disappears from that side’s hand."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A Make 7 transform is confirmed for a color that the acting side already has as a fragment while the shared deck has at least one card",
+      "expectedOutcome": "Both Make 7 unicorn cards disappear from the acting side’s hand, the existing fragment of that color remains in the fragment row, and one newly drawn unicorn card appears in the acting side’s hand."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "During the transform phase when the local human side is the first transformer of the round, the “Skip” button is activated",
+      "expectedOutcome": "The local transform prompt is replaced by the opponent transform state, with the status area reading “The opponent is transforming…”."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "During the transform phase when the local human side is the first transformer of the round and has no available Make 7 pair",
+      "expectedOutcome": "Within 1 second, the local transform action controls are replaced by the opponent transform state, with the status area reading “The opponent is transforming…”."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "After an action, the local human side has too many unicorns and must discard",
+      "expectedOutcome": "The status area reads “Too many unicorns — discard down to 5”."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "After an action, the opponent side has too many unicorns and must discard",
+      "expectedOutcome": "The status area reads “The opponent is discarding…”."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "During the discard phase when the local human side has exactly six unicorns",
+      "expectedOutcome": "The action area shows the hint “Click 1 unicorn to discard.”."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "During the discard phase when the local human side has exactly seven unicorns",
+      "expectedOutcome": "The action area shows the hint “Click 2 unicorns to discard.”."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "During the discard phase when the local human side has exactly seven unicorns, one of the local unicorn cards is clicked",
+      "expectedOutcome": "The clicked unicorn card disappears from the local hand, and the action hint changes to “Click 1 unicorn to discard.”."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "During the discard phase when the local human side has exactly six unicorns, one of the local unicorn cards is clicked",
+      "expectedOutcome": "The clicked unicorn card disappears from the local hand, and the “Click 1 unicorn to discard.” prompt is no longer shown."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The local player views the game while the opponent is the active side and there is no winner",
+      "expectedOutcome": "The action area shows the text “The opponent is playing…”."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "An offline game is displaying an opponent-controlled split phase with no winner",
+      "expectedOutcome": "Within 1 second, two pair areas contain the four revealed unicorn cards and the status area reads “You are the Receiver: take one of the two pairs” without a player input."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "An offline game is displaying an opponent-controlled choose phase with no winner",
+      "expectedOutcome": "Within 1 second, the revealed pairs are removed from the center table and the status area reads “The opponent is transforming…” without a player input."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "An offline game is displaying an opponent-controlled transform phase with no winner",
+      "expectedOutcome": "Within 1 second, the opponent transform state is replaced by a later visible board state without a player input."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "An offline game is displaying an opponent-controlled discard phase with no winner",
+      "expectedOutcome": "Within 1 second, one opponent hand card is removed from the opponent hand without a player input."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "The gameplay board is rendered when both sides have no collected fragments",
+      "expectedOutcome": "Each side’s fragment tracker shows seven empty gem icons."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "The gameplay board is rendered when the local human side has exactly one collected fragment and the opponent side has no collected fragments",
+      "expectedOutcome": "The local human side’s fragment tracker shows one filled gem icon and six empty gem icons, while the opponent side’s fragment tracker shows seven empty gem icons."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "The gameplay board is rendered while the discard pile is empty",
+      "expectedOutcome": "The discard-pile button reads “Discard: 0”."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "The gameplay board is rendered while the discard pile contains exactly one card",
+      "expectedOutcome": "The discard-pile button reads “Discard: 1”."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "The discard-pile button is activated while the discard pile is empty",
+      "expectedOutcome": "An overlay appears with the heading “Discard pile (0)”, the text “The discard pile is empty.”, and a “Close” button."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "The discard-pile button is activated while the discard pile contains exactly one card",
+      "expectedOutcome": "An overlay appears with the heading “Discard pile (1)”, displays one unicorn card in the discard pile, and shows a “Close” button."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "The discard-pile overlay is displayed and its “Close” button is activated",
+      "expectedOutcome": "The discard-pile overlay disappears, returning to the gameplay board."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "A completed round advances without a winner and the local human side becomes the next dealer",
+      "expectedOutcome": "The next round is displayed with the board-game table and the status area reads “You are the Dealer: make two pairs”."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "The game reaches a terminal draw state because both sides have at least seven fragments",
+      "expectedOutcome": "The board-game table is no longer shown, and the status text reads “It’s a draw!”."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "The game ends with both sides having equal fragment counts after final scoring",
+      "expectedOutcome": "The board-game table is no longer shown, and the status text reads “It’s a draw!”."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "The game reaches a terminal rainbow-completion state with the human side as winner",
+      "expectedOutcome": "The board-game table is no longer shown, and the status text reads “You win!”."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "The game reaches a terminal rainbow-completion state with the opponent side as winner",
+      "expectedOutcome": "The board-game table is no longer shown, and the status text reads “The opponent wins!”."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "A final scoring check ends the game with the human side having a higher fragment count than the opponent side",
+      "expectedOutcome": "The board-game table is no longer shown, and the status text reads “You win!”."
+    },
+    {
+      "targetId": "target-064",
+      "condition": "A final scoring check ends the game with the opponent side having a higher fragment count than the human side",
+      "expectedOutcome": "The board-game table is no longer shown, and the status text reads “The opponent wins!”."
+    },
+    {
+      "targetId": "target-065",
+      "condition": "A terminal game-over overlay is rendered in an offline game",
+      "expectedOutcome": "The overlay shows the final result heading, a “Play again” button, and a “Back to title” button."
+    },
+    {
+      "targetId": "target-066",
+      "condition": "A terminal game-over overlay is rendered for an online non-host player",
+      "expectedOutcome": "The overlay shows the final result heading, the text “Waiting for the host…”, and a “Back to title” button."
+    },
+    {
+      "targetId": "target-067",
+      "condition": "The “Play again” button on a terminal game-over overlay is activated in an offline game",
+      "expectedOutcome": "The game-over overlay disappears and a new board-game table is shown with a deck area, a pool area, and two pair areas."
+    },
+    {
+      "targetId": "target-068",
+      "condition": "The “Back to title” button on a terminal game-over overlay is activated",
+      "expectedOutcome": "The title screen is displayed with the “7 Huenicorns” logo, a “Play” link, and a “How to Play?” link."
+    },
+    {
+      "targetId": "target-069",
+      "condition": "An online opponent leaves during a match",
+      "expectedOutcome": "An overlay appears with the heading “Opponent left” and a “Back to title” button."
+    }
+  ]
+}

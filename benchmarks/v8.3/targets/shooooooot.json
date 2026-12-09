@@ -1,0 +1,207 @@
+{
+  "version": 2,
+  "name": "shooooooot_arena_survival",
+  "description": "A minimalist arcade arena shooter where the player controls a ring-shaped ship inside a bordered playfield, dodges hostile shapes, aims and fires projectiles, collects ammo, and tries to survive while raising the score. The game begins with an illustrated control-and-instruction screen, moves into a continuous spawn-and-shoot survival loop with HUD score and ammo readouts, and ends in a game-over presentation that can be restarted.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game has completed its initial intro screen setup",
+      "expectedOutcome": "The intro screen shows the title text \"Shooooooot!!\", the instruction lines \"avoid being hit\", \"point to shoot\", and \"max ammo: 404\", both \"Keyboard and Mouse\" and \"Gamepad\" control panels, and the prompt text \"Click or Press Enter to Start\"."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "Enter is pressed while the intro screen is active",
+      "expectedOutcome": "The intro screen disappears and the game transitions to the gameplay view."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "A new gameplay session has completed initial gameplay scene setup",
+      "expectedOutcome": "The playfield shows a rectangular border inset from the canvas edges, the player character appears as a ring at the center of the playfield, the HUD shows \"score: 0\" near the top-left of the playfield, and the HUD shows ammo text beginning with \"ammo: \" near the top-right of the playfield."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The Left Arrow key is held during active gameplay while the player character is not at the left edge of the playfield",
+      "expectedOutcome": "The player character moves left across the playfield during the key hold."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The Right Arrow key is held during active gameplay while the player character is not at the right edge of the playfield",
+      "expectedOutcome": "The player character moves right across the playfield during the key hold."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The Up Arrow key is held during active gameplay while the player character is not at the top edge of the playfield",
+      "expectedOutcome": "The player character moves upward across the playfield during the key hold."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The Down Arrow key is held during active gameplay while the player character is not at the bottom edge of the playfield",
+      "expectedOutcome": "The player character moves downward across the playfield during the key hold."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The mouse button is held during active gameplay while the player can fire",
+      "expectedOutcome": "One or more bullet sprites appear at the player and move from the player toward the mouse pointer position."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The right gamepad thumbstick leaves the aim dead zone during active gameplay while the player can fire",
+      "expectedOutcome": "One or more bullet sprites appear at the player and move in the right thumbstick aim direction."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The player fires while single-shot mode is active, the aim is outside the dead zone, and at least 1 ammo is available",
+      "expectedOutcome": "One bullet sprite appears at the player, moves in the aim direction, and the ammo text decreases by 1."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The player fires while two-shot mode is active, the aim is outside the dead zone, and at least 2 ammo are available",
+      "expectedOutcome": "Two bullet sprites appear at the player, move away from the player in separated directions around the aim direction, and the ammo text decreases by 2."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The player fires while three-shot mode is active, the aim is outside the dead zone, and enough ammo is available for the three-shot volley",
+      "expectedOutcome": "Three bullet sprites appear at the player, move away from the player in separated directions around the aim direction, and the ammo text decreases by 3."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player attempts to fire while the aim is inside the dead zone",
+      "expectedOutcome": "No new bullet sprite appears during that fire attempt."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player attempts to fire in single-shot mode with zero ammo",
+      "expectedOutcome": "No new bullet sprite appears during that fire attempt."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player attempts to fire in two-shot mode with fewer than 2 ammo",
+      "expectedOutcome": "No new bullet sprite appears during that fire attempt."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The repeating fire timer reaches its firing interval during active gameplay while a valid firing input remains held and enough ammo is available",
+      "expectedOutcome": "A new bullet sprite appears at the player and moves away from the player in the current aim direction."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A player bullet crosses outside the playfield boundary during active gameplay",
+      "expectedOutcome": "The bullet sprite is no longer visible in the playfield on the next rendered frame."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A scheduled enemy spawn event fires during active gameplay",
+      "expectedOutcome": "At least one new spawn animation appears in the playfield."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A box spawn pattern is triggered during active gameplay",
+      "expectedOutcome": "Eight spawn animations appear in a three-by-three arrangement around the player with the center position empty."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A side spawn pattern selects the vertical-sides branch during active gameplay",
+      "expectedOutcome": "Five spawn animations appear along the left side of the playfield and five spawn animations appear along the right side of the playfield."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A spawn animation reaches its completion point",
+      "expectedOutcome": "The converging spawn particles disappear and the spawned enemy sprite appears at the spawn position."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "An enemy spawn roll selects an ammo drop replacement",
+      "expectedOutcome": "The spawn animation resolves into an ammo drop sprite."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A spiral enemy is created with a clockwise spin direction",
+      "expectedOutcome": "The spiral enemy circle follows a clockwise orbiting path while it remains visible in the playfield."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A hunter enemy updates while the player is present and the hunter is outside one movement step from the player",
+      "expectedOutcome": "The hunter enemy moves along a path aimed toward the player's position."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A hunter enemy updates while the player is inside the hunter's repel arc",
+      "expectedOutcome": "The hunter enemy changes to a path moving away from the player's position."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A seeker enemy updates while the player is present and the seeker is outside one movement step from the player",
+      "expectedOutcome": "The seeker enemy moves along a path aimed toward the player's position."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A spiral enemy updates while the player is present and the spiral's center is outside one movement step from the player",
+      "expectedOutcome": "The spiral enemy's rotating center moves along a path aimed toward the player's position."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "An asteroid reaches the left boundary of its allowed area while moving left",
+      "expectedOutcome": "The asteroid remains inside the playfield border and its motion changes from leftward to rightward on the next rendered frame."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "An asteroid is hit while its accumulated hit count is below the asteroid destruction threshold",
+      "expectedOutcome": "The asteroid remains visible and the edge of its circular body contracts inward after the hit."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "An asteroid is hit when its accumulated hit count reaches the asteroid destruction threshold",
+      "expectedOutcome": "The asteroid sprite disappears and a particle blast appears at the asteroid's position."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A non-asteroid enemy with point value 10 begins its first explosion while the player is not exploded",
+      "expectedOutcome": "The enemy sprite disappears, a particle blast appears at the enemy's position, and the score text increases by 10."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "An unexploded ammo drop is absorbed by the player while the player is not exploded",
+      "expectedOutcome": "The ammo drop sprite disappears, the score text increases by 50, and the ammo text increases by 50."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "An unexploded ammo drop is absorbed by the player while the player is not exploded and the ammo gain would exceed the ammo maximum",
+      "expectedOutcome": "The ammo drop sprite disappears, the score text increases by 50, and the ammo text reads \"ammo: 404\"."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A player bullet overlaps an enemy during active gameplay",
+      "expectedOutcome": "The bullet sprite disappears at the collision position."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The player overlaps the playfield boundary during active gameplay",
+      "expectedOutcome": "A particle blast appears at the player's position and the player ring disappears."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The player collides with a non-ammo enemy during active gameplay",
+      "expectedOutcome": "A particle blast appears at the player position and the player ring disappears."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "An enemy overlaps the playfield boundary during active gameplay",
+      "expectedOutcome": "The enemy sprite disappears and a particle blast appears at the enemy's position."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The player reaches a game-over state with a score above the stored high score",
+      "expectedOutcome": "A game-over overlay is visible with the text \"GAME\" and \"OVER\", a message beginning with \"New High Score: \" and ending with \"!!\", and the restart prompt \"Press Enter or Button 0 to Restart\"."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The player reaches a game-over state with a score not above the stored high score",
+      "expectedOutcome": "A game-over overlay is visible with the text \"GAME\" and \"OVER\", a message beginning with \"Score to Beat: \", and the restart prompt \"Press Enter or Button 0 to Restart\"."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "Enter is pressed while the game-over screen is active",
+      "expectedOutcome": "The game-over overlay and restart prompt disappear, and the game transitions back to the gameplay view."
+    }
+  ]
+}

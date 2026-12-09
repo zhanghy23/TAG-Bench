@@ -1,0 +1,332 @@
+{
+  "version": 2,
+  "name": "Season Cat Rescue",
+  "description": "A top-down pixel adventure about rescuing missing cats in a world whose seasons have fallen into chaos. The player explores tile-based areas, moves with directional controls, interacts with signs, cats, orbs, and season triggers, avoids or attacks traps and enemies, and uses collected season orbs to change the environment. Progression centers on visiting temples, gaining seasonal powers, changing the world state, and bringing cats back to safe corner positions while navigating hazards and animated terrain.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The intro cinematic reaches the cat-rescue motivation panel",
+      "expectedOutcome": "The on-screen cinematic text displays “MY CATS VANISHED” and “I MUST SAVE THEM!” as two text lines."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The intro cinematic reaches the season-chaos panel",
+      "expectedOutcome": "The on-screen cinematic text displays “OH NO! THE SEASONS ARE IN CHAOS!”."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The intro cinematic reaches the season-orb objective panel",
+      "expectedOutcome": "The on-screen cinematic text displays “FIND SEASON ORBS IN TEMPLES” and “SAVE THE CATS” as two text lines."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The intro cinematic reaches the control-instruction panel",
+      "expectedOutcome": "The on-screen cinematic text displays “MOVE WITH ARROWS” and “ACTION TO INTERACT” as two instruction lines."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A non-final cinematic panel reaches its configured duration",
+      "expectedOutcome": "The current cinematic text is replaced by the next cinematic text panel without player input."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The final step of a cinematic reaches its end",
+      "expectedOutcome": "The cinematic text disappears from the screen and the gameplay view is shown without the cinematic dialogue panel."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A readable text panel is being rendered over the gameplay view",
+      "expectedOutcome": "A black rectangular panel is drawn near the top of the gameplay canvas with an inset from the left and right canvas edges, and the readable text appears inside the panel."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The player performs the action input while facing upward toward a sign panel that contains text",
+      "expectedOutcome": "A black dialogue panel appears over the gameplay view and displays the sign text in pixel lettering."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The player performs the action input while adjacent to a sign panel, with no dialogue panel open, and the character is not facing upward",
+      "expectedOutcome": "No black dialogue panel is added to the gameplay view and no sign text appears."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The player performs the action input while a dialogue panel is already open",
+      "expectedOutcome": "The black dialogue panel and its text disappear from the gameplay view."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The player holds an upward movement input during active gameplay while a dialogue panel is open",
+      "expectedOutcome": "The character remains at its pre-input screen position and the dialogue panel remains visible."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The player holds an accepted upward movement input during active gameplay while the character is not blocked",
+      "expectedOutcome": "The character’s on-screen position shifts upward and the character sprite uses an upward-facing frame."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player holds an accepted downward movement input during active gameplay while the character is not blocked",
+      "expectedOutcome": "The character’s on-screen position shifts downward and the character sprite uses a downward-facing frame."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player holds an accepted leftward movement input during active gameplay while the character is not blocked",
+      "expectedOutcome": "The character’s on-screen position shifts left and the character sprite uses a side-facing frame oriented left."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player holds an accepted rightward movement input during active gameplay while the character is not blocked",
+      "expectedOutcome": "The character’s on-screen position shifts right and the character sprite uses a side-facing frame oriented right."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The player holds accepted upward and leftward movement inputs together during active gameplay while both movement axes are unblocked",
+      "expectedOutcome": "The character’s on-screen position shifts diagonally upward and left."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The player attempts to move upward into a blocking tile during active gameplay",
+      "expectedOutcome": "The character remains outside the blocking tile and is shown adjacent to it while facing upward."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The player attempts to move upward outside the world boundary",
+      "expectedOutcome": "The character remains inside the visible top world edge and does not enter any area beyond the map boundary."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The character’s movement destination overlaps a hole tile during active gameplay",
+      "expectedOutcome": "The character begins a fall animation, moving toward the hole while the character sprite shrinks."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The character’s movement destination overlaps a water tile during active gameplay",
+      "expectedOutcome": "The character begins a fall animation, moving toward the water while the character sprite shrinks."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The character takes non-lethal damage while not invulnerable",
+      "expectedOutcome": "The character sprite flashes by alternating between its normal palette and a winter-colored palette in 200 ms visual intervals."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A damage event is applied while the player has one life unit remaining",
+      "expectedOutcome": "The character enters a death sequence: the sprite repeatedly changes facing direction, then a fade overlay begins covering the gameplay view."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The character overlaps an active blade trap while not invulnerable",
+      "expectedOutcome": "The character sprite begins the invulnerability flashing effect, alternating between its normal palette and a winter-colored palette."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The character overlaps a moving seeker trap while not invulnerable",
+      "expectedOutcome": "The character sprite begins the invulnerability flashing effect, alternating between its normal palette and a winter-colored palette."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The character overlaps an active spike tile after the spike’s first animation frame while not invulnerable",
+      "expectedOutcome": "The character sprite begins the invulnerability flashing effect, alternating between its normal palette and a winter-colored palette."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The character overlaps a spike tile on the spike’s first animation frame",
+      "expectedOutcome": "The character does not begin the invulnerability flashing effect during that spike frame."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The character overlaps a skeleton enemy while not invulnerable",
+      "expectedOutcome": "The character sprite begins the invulnerability flashing effect, alternating between its normal palette and a winter-colored palette."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The character overlaps a mommy enemy while not invulnerable",
+      "expectedOutcome": "The character sprite begins the invulnerability flashing effect, alternating between its normal palette and a winter-colored palette."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The player performs the action input during active gameplay when a fireball launch is accepted and the character is facing upward",
+      "expectedOutcome": "A fireball sprite appears at the character’s position and travels upward."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The player performs the action input during active gameplay when a fireball launch is accepted and the character is facing downward",
+      "expectedOutcome": "A fireball sprite appears at the character’s position and travels downward."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The player performs the action input during active gameplay when a fireball launch is accepted and the character is facing left",
+      "expectedOutcome": "A fireball sprite appears at the character’s position and travels left."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The player performs the action input during active gameplay when a fireball launch is accepted and the character is facing right",
+      "expectedOutcome": "A fireball sprite appears at the character’s position and travels right."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A moving fireball reaches a blocking tile that is not destructible by fireball",
+      "expectedOutcome": "The fireball sprite disappears at the blocking tile."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A moving fireball reaches a bush tile",
+      "expectedOutcome": "The fireball sprite disappears and the bush tile disappears from the scene."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A moving fireball reaches a stone flower tile",
+      "expectedOutcome": "The fireball sprite disappears and the stone flower tile disappears from the scene."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A moving fireball overlaps a skeleton enemy",
+      "expectedOutcome": "The skeleton enemy disappears from the scene."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A moving fireball overlaps a mommy enemy",
+      "expectedOutcome": "The mommy enemy disappears from the scene."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The player performs the action input with an inactive seeker trap below the character in the same unobstructed column",
+      "expectedOutcome": "The seeker trap starts moving upward toward the character’s row."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The player performs the action input with an inactive seeker trap to the right of the character in the same unobstructed row",
+      "expectedOutcome": "The seeker trap starts moving left toward the character’s column."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The player performs the action input with an inactive seeker trap in the same column and a blocking tile between the trap and the character",
+      "expectedOutcome": "The seeker trap remains at its pre-action tile position and does not begin moving."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The player performs the action input with an inactive seeker trap in the same row and a blocking tile between the trap and the character",
+      "expectedOutcome": "The seeker trap remains at its pre-action tile position and does not begin moving."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "The player performs the action input with an inactive seeker trap that is not in the character’s row or column",
+      "expectedOutcome": "The seeker trap remains at its pre-action tile position and does not begin moving."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A moving seeker becomes blocked during its movement animation",
+      "expectedOutcome": "The seeker stops moving and is displayed aligned to a whole tile position instead of between tiles."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "The player performs the action input with an inactive blade trap below the character in the same unobstructed column",
+      "expectedOutcome": "The blade trap starts moving upward toward the character’s row."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The player performs the action input with an inactive blade trap to the right of the character in the same unobstructed row",
+      "expectedOutcome": "The blade trap starts moving left toward the character’s column."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The player performs the action input with an inactive blade trap in the same column and a blocking tile between the trap and the character",
+      "expectedOutcome": "The blade trap remains at its pre-action tile position and does not begin moving."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The player performs the action input with an inactive blade trap in the same row and a blocking tile between the trap and the character",
+      "expectedOutcome": "The blade trap remains at its pre-action tile position and does not begin moving."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The player performs the action input with an inactive blade trap that is not in the character’s row or column",
+      "expectedOutcome": "The blade trap remains at its pre-action tile position and does not begin moving."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A moving outbound blade trap reaches a blocking tile",
+      "expectedOutcome": "The blade trap reverses direction from the blocking tile and travels back along its path."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A returning blade trap reaches a blocking tile during its movement animation",
+      "expectedOutcome": "The blade trap stops moving and is displayed aligned to a whole tile position."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "A skeleton enemy has an active movement direction and its next movement position is unblocked",
+      "expectedOutcome": "The skeleton sprite shifts along its current movement direction."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "A moving skeleton becomes blocked during its movement animation",
+      "expectedOutcome": "The skeleton is displayed aligned to a whole tile position and then moves away from the blocking direction."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "A mommy enemy has an active movement direction and its next movement position is unblocked",
+      "expectedOutcome": "The mommy sprite shifts along its current movement direction."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "A trigger tile advances its animation while at least two seasons are available",
+      "expectedOutcome": "The trigger tile’s accent color changes to the color associated with another available season."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "The player performs the action input while standing on a season trigger and a season change is available",
+      "expectedOutcome": "A fade overlay begins covering the gameplay view as the season-change transition starts."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "A season change completes for a season different from the current one",
+      "expectedOutcome": "The gameplay background is redrawn to the newly selected season’s visual style."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "The player performs the action input while touching the winter season orb",
+      "expectedOutcome": "The touched orb sprite disappears from the map, the top-right heart display gains one heart icon compared with immediately before the input, and a black dialogue panel displays “IN WINTER, SNOW COVERS” and “AND WATER TURNS ICE” as two text lines."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "The player performs the action input while touching the summer season orb",
+      "expectedOutcome": "The touched orb sprite disappears from the map, the top-right heart display gains one heart icon compared with immediately before the input, and a black dialogue panel displays “IN SUMMER, ROOTS GROW” and “AND USE THE VINES TO CLIMB” as two text lines."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "The player performs the action input while touching the fall season orb",
+      "expectedOutcome": "The touched orb sprite disappears from the map, the top-right heart display gains one heart icon compared with immediately before the input, and a black dialogue panel displays “IN FALL, MUSHROOM GROW” and “AND LEAVES FILL HOLES” as two text lines."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "The player performs the action input while touching the spring season orb",
+      "expectedOutcome": "The touched orb sprite disappears from the map, the top-right heart display gains one heart icon compared with immediately before the input, and a black dialogue panel displays “IN SPRING, STONE FLOWERS” and “BLOOM” as two text lines."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "A season orb is drawn in the world",
+      "expectedOutcome": "The orb sprite is rendered using the color palette associated with that orb’s season."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "A level is populated for a cat whose saved collection state is not collected",
+      "expectedOutcome": "The cat sprite is displayed at its rescue position, and a sign panel is displayed at that cat’s collected corner position."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "The player performs the action input while an uncollected cat is inside the interaction area",
+      "expectedOutcome": "The cat is moved to its collected corner position and the sign panel at that collected corner disappears."
+    },
+    {
+      "targetId": "target-064",
+      "condition": "A fade transition is active during a rendered gameplay frame",
+      "expectedOutcome": "A fade overlay is drawn over the entire game canvas, tinting or covering the visible scene underneath."
+    },
+    {
+      "targetId": "target-065",
+      "condition": "The gameplay view is rendered while the character is close enough to the left world edge that the camera offset is clamped",
+      "expectedOutcome": "The world’s left edge is visible at the left side of the gameplay view, with no empty area outside the map shown to the left."
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+{
+  "version": 2,
+  "name": "Fish Ticket Scoring Suite",
+  "description": "A colorful timed fish-scoring puzzle game where the player uses a cat paw cursor to pick up fish and printed paper tickets, choose fish types for a level, print numeric tickets, attach them to fish, and place fish onto a conveyor belt to score them. The core loop is to inspect each fish’s scoring information, produce the matching ticket value, tag the fish, and send it through the level before time ends. Play progresses through selectable level cards into active gameplay and then to a results screen that reveals fish outcomes, score totals, and percentage completion.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "An enabled level-selection card is activated on the level-select screen.",
+      "expectedOutcome": "The level-select cards are replaced through the tiled screen transition, and the gameplay level scene is shown after the transition."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A level-selection card action is activated while its action button is disabled.",
+      "expectedOutcome": "The level-select screen remains displayed, the action button remains translucent, and no tiled screen transition begins."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The printer clear control is activated while the printer display is not showing 00.",
+      "expectedOutcome": "The printer’s two-digit display changes to 00."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A pickupable non-drifting fish is clicked while the paw is able to pick up an item.",
+      "expectedOutcome": "The fish becomes held by the paw, and the fish’s shadow is no longer visible."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A pickupable drifting fish is picked up while the paw is able to pick up an item.",
+      "expectedOutcome": "The fish becomes held by the paw, its shadow disappears, and it stops independently drifting across the scene while held."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A held fish is dropped on a drop target that can host it while the paw is able to drop.",
+      "expectedOutcome": "The fish is placed on the drop target, and the fish’s shadow is visible again."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A held item is clicked while no compatible drop target is under the pointer.",
+      "expectedOutcome": "The held item remains held by the paw and is not placed onto the scene."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A fish is spawned during an active level.",
+      "expectedOutcome": "A new fish appears in the gameplay scene."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A level tick reports a whole-second timer value during active level play.",
+      "expectedOutcome": "The visible timer counter displays that whole-second value."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A level score update reports a score value during active level play.",
+      "expectedOutcome": "The visible score counter displays that score value."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The active level reaches its end event.",
+      "expectedOutcome": "The gameplay scene is replaced by the results screen through the tiled screen transition."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The results screen is created after a level in which at least one fish spawned.",
+      "expectedOutcome": "The results screen displays the spawned fish entries in a grid, with each row containing at most eight fish entries."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The results reveal animation reaches a fish entry that is marked correct.",
+      "expectedOutcome": "The fish entry becomes visible in its results grid cell, a particle burst appears around that entry, and the results score counter’s displayed digits change during the reveal."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The notebook page changes while the level has fish information for the new page.",
+      "expectedOutcome": "The previous notebook page is removed, and a new notebook page is displayed with a fish illustration and scoring information for the selected page."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A fish on the belt with an attached paper ticket whose printed value matches that fish’s required score attempts scoring.",
+      "expectedOutcome": "A check mark and orange ray particles appear around the fish, and the fish changes to a translucent appearance."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "A fish on the belt with an attached paper ticket whose printed value does not match that fish’s required score attempts scoring.",
+      "expectedOutcome": "Cross-shaped particles appear around the fish, and the fish remains fully opaque."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A fish on the belt with no attached paper ticket attempts scoring.",
+      "expectedOutcome": "No check-mark or cross-shaped particle burst appears around the fish, and the fish remains fully opaque."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A fish that is not on the belt but has an attached paper ticket attempts scoring.",
+      "expectedOutcome": "No scoring particle burst appears around the fish, and the fish keeps its current opacity."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The printer submit control is activated while the printer display reads 00 and no ticket is currently printing.",
+      "expectedOutcome": "No paper ticket emerges from the printer."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The printer submit control is activated while the printer display shows a one-digit nonzero value and no ticket is currently printing.",
+      "expectedOutcome": "The printer display changes to 00, and a paper ticket emerges from the printer carrying one printed digit that matches the display’s right digit before it reset."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The printer submit control is activated while the printer display shows a two-digit value and no ticket is currently printing.",
+      "expectedOutcome": "The printer display changes to 00, and a paper ticket emerges from the printer carrying two printed digits that match the display before it reset."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A non-still drifting visible object updates while it is inside the gameplay view.",
+      "expectedOutcome": "The object shifts to the right across the gameplay view."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The percentage animation on the results screen reaches its completed progress value.",
+      "expectedOutcome": "The percentage line is visible as percentage digits with a percent sign, and the money line remains visible above it with partial transparency."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A level-selection fish-type toggle is activated when it is the only selected fish type on that level card.",
+      "expectedOutcome": "The toggled fish type is shown in dark purple with its shadow hidden, and the level card’s action button is drawn translucent instead of fully opaque."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A level-selection fish-type toggle is activated when at least two fish types are selected on that level card and the toggled type becomes unselected.",
+      "expectedOutcome": "The toggled fish type is shown in dark purple with its shadow hidden, and the level card’s action button remains fully opaque."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A level-selection fish-type toggle is activated for an unselected fish type on that level card.",
+      "expectedOutcome": "The toggled fish type is shown in its regular fish colors with its shadow visible, and the level card’s action button is fully opaque."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A scoring information line is created for a nonnegative modifier value.",
+      "expectedOutcome": "A plus-sign glyph is displayed with that scoring modifier."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A scoring information line is created for a negative modifier value.",
+      "expectedOutcome": "A minus-sign glyph is displayed with that scoring modifier."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A pickupable paper ticket is clicked while the paw is able to pick up an item.",
+      "expectedOutcome": "The paper ticket becomes held by the paw."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A held paper ticket is dropped on a fish that can host it while the paw is able to drop.",
+      "expectedOutcome": "The paper ticket is attached to the fish and is no longer held by the paw."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The conveyor belt middle layer updates during active level play.",
+      "expectedOutcome": "The belt’s middle surface pattern shifts horizontally to the right while the belt frame remains in place."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The back button is activated on the results screen.",
+      "expectedOutcome": "The results screen is replaced by the level-select screen through the tiled screen transition."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The results screen is created after a level with a nonzero maximum score.",
+      "expectedOutcome": "The results screen shows a money line containing the current results score counter, a slash glyph, the maximum score counter, and currency signs; it also shows a percentage line containing a percentage counter and a percent sign."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The level-select screen is displayed.",
+      "expectedOutcome": "The screen background is filled with a repeating purple wave pattern, and level cards are shown as rounded panels with a repeating diamond pattern."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The results screen is displayed.",
+      "expectedOutcome": "The screen background is filled with a repeating tan diamond pattern."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "An active level scene is displayed with the table present.",
+      "expectedOutcome": "A wood-patterned table area is visible in the gameplay scene."
+    }
+  ]
+}

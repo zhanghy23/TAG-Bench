@@ -1,0 +1,387 @@
+{
+  "version": 2,
+  "name": "Drag Dash Chase",
+  "description": "A portrait action platformer about chasing a theft character through multiple themed stages. The player presses, drags, and releases to aim dash launches, striking enemies while avoiding damage, projectiles, defenses, water currents, and moving platforms. Clearing waves advances through staged transitions and short chase cutscenes, with tutorial hints, visual feedback, and a looping progression back to the first stage after the final sequence.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "A full-screen wipe transition starts",
+      "expectedOutcome": "A solid black vertical rectangle enters from the right edge, covers the gameplay view, then retracts so the gameplay view is visible again over a 2.4 second transition."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "An enemy hit slash effect is created at an enemy's position during a player dash",
+      "expectedOutcome": "A black line centered on the hit enemy expands along the player's dash direction and fades out within 0.3 seconds."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The player takes damage while at full health and is not already in the post-damage invincibility state",
+      "expectedOutcome": "The player's health-colored body segment changes from gray to red, and the character repeatedly switches between opaque and translucent appearances during the post-hit interval."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The initial stage title overlay begins displaying",
+      "expectedOutcome": "The stage title overlay changes from transparent to fully visible during the first 2 seconds."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The player starts the game after the stage title overlay is fully visible",
+      "expectedOutcome": "The stage title overlay changes from fully visible to transparent over 1 second, then disappears from the gameplay view."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A stage transition advances into the first stage",
+      "expectedOutcome": "The background scrolls during the transition and the player character appears in the first stage's bamboo-and-sky play area."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A stage transition advances into the second stage",
+      "expectedOutcome": "The player character moves in from the left side of the scene into the second stage's vertical bamboo-platform play area during the transition."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A stage transition advances into the third stage",
+      "expectedOutcome": "The player character enters from the left side of the scene and settles near the third stage's water-surface play area during the transition."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A stage transition advances into the fourth stage",
+      "expectedOutcome": "The player character moves from the lower-left side of the scene into the fourth stage's cliff-and-water play area during the transition."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A stage transition into a gameplay wave with enemies completes",
+      "expectedOutcome": "The transition ends and live enemies for the new wave are visible in the gameplay area."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The first stage ending cutscene reaches its dialogue caption",
+      "expectedOutcome": "The caption text \"Can't find the theft. I think I lost him.\" is displayed over the gameplay scene."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The second stage ending cutscene reaches its dialogue caption",
+      "expectedOutcome": "The caption text \"Still not found the theft.\" is displayed over the gameplay scene."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The third stage ending cutscene reaches its dialogue caption",
+      "expectedOutcome": "The caption text \"Still not found the theft.\" is displayed over the gameplay scene."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The fourth stage ending cutscene reaches its dialogue caption",
+      "expectedOutcome": "The caption text \"Still can't find him.\" is displayed over the gameplay scene."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The first stage ending cutscene summons the theft character after the dialogue caption",
+      "expectedOutcome": "The theft character appears on the left side of the scene."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The second stage ending cutscene summons the theft character after the dialogue caption",
+      "expectedOutcome": "The theft character appears near the player in the vertical stage area."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The first stage ending cutscene begins the player's chase movement after the theft has moved across the scene",
+      "expectedOutcome": "The player character runs from the left side of the scene toward the right side while the background scrolls during the 1 second chase segment."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The fourth stage ending cutscene reaches the desaturation chase segment",
+      "expectedOutcome": "The scene colors transition to grayscale while the player moves toward the theft during the 1 second segment."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The fourth stage ending cutscene completes its desaturation sequence",
+      "expectedOutcome": "The gameplay scene returns from grayscale to its normal colors."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The final stage ending completes and advances to the wrapped first stage",
+      "expectedOutcome": "The game returns to the first-stage title overlay before active play resumes."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A live enemy using a circular movement pattern is active",
+      "expectedOutcome": "The enemy follows an elliptical path around its starting position while it remains alive."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A live enemy begins a slide-in movement action",
+      "expectedOutcome": "The enemy moves from its starting position toward the slide-in destination during the slide-in animation."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A follower enemy reaches the start time for following its tracked object while it is alive",
+      "expectedOutcome": "The follower enemy moves to the tracked object's offset position and then remains aligned at that offset as the tracked object moves."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A chained enemy follower has enough recorded head-path history while it is alive",
+      "expectedOutcome": "The follower enemy travels along the same trail previously taken by the head enemy, remaining spaced behind it along that trail."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The first tutorial drag hint is active and the player is not pressing",
+      "expectedOutcome": "A white rounded drag trail is drawn from the player area toward an upward-left release direction and its endpoint animates along that path."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The second tutorial drag hint is active and the player is not pressing",
+      "expectedOutcome": "A white rounded drag trail is drawn from the player area toward the remaining enemy, and its endpoint animates along that path."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The active tutorial drag-hint graphic is present when all enemies in the tutorial wave have been defeated",
+      "expectedOutcome": "The tutorial drag hint disappears from the gameplay view."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The player is actively pressing and dragging on the gameplay view",
+      "expectedOutcome": "A white rounded drag trail is drawn between the press start point and the current cursor or touch point."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The player holds an active drag while a dash is available and the release vector is strong enough for a dash",
+      "expectedOutcome": "A black curved trajectory guide is drawn from the player character in the pending dash direction while the drag is held."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The player holds an active drag while a dash is available and the release vector is below the dash threshold",
+      "expectedOutcome": "No black trajectory guide is drawn from the player character while the drag is held."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The player holds an active drag while dashing is unavailable",
+      "expectedOutcome": "No black trajectory guide is drawn from the player character while the drag is held."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The player releases a drag while a dash is available and the release vector is strong enough for a dash",
+      "expectedOutcome": "The player character launches in the release direction immediately after the drag is released."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The player releases a drag while a dash is available and the release vector is below the dash threshold",
+      "expectedOutcome": "The player character does not launch into a dash when the drag is released."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The player releases a drag while dashing is unavailable",
+      "expectedOutcome": "The player character does not launch into a dash when the drag is released."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A defending enemy is drawn during active play",
+      "expectedOutcome": "A dashed circular defensive shell is drawn around the enemy."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A live switch-mode enemy's scheduled mode event triggers while the enemy is not currently defending",
+      "expectedOutcome": "A dashed circular defensive shell appears around the enemy."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A live switch-mode enemy's scheduled mode event triggers while the enemy is currently defending",
+      "expectedOutcome": "The dashed circular defensive shell around the enemy disappears."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A shell enemy's health is reduced to one while the shell enemy remains alive",
+      "expectedOutcome": "The dashed circular defensive shell is no longer drawn around the enemy."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The player collides with an untouchable enemy while not in the post-damage invincibility state",
+      "expectedOutcome": "The player character is knocked away from the collision and enters the visible damage flashing state."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The player collides vertically with a defending enemy",
+      "expectedOutcome": "The player character bounces away vertically from the enemy, and the dashed defensive shell remains around the enemy."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The player collides horizontally with a defending enemy",
+      "expectedOutcome": "The player character bounces away horizontally from the enemy, and the dashed defensive shell remains around the enemy."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "The player collides with a live non-defending enemy",
+      "expectedOutcome": "The player character switches into an attack pose for the post-hit animation interval."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A non-defending enemy with more than one health remaining is hit after its damage cooldown has elapsed",
+      "expectedOutcome": "The enemy remains visible at its current size and alternates between its normal color and gray flashing frames instead of entering a death motion."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A non-defending enemy with one health remaining is hit after its damage cooldown has elapsed",
+      "expectedOutcome": "The enemy leaves its normal movement pattern, is knocked away from its position, and begins its death motion."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "An enemy's death animation reaches its removal state",
+      "expectedOutcome": "The enemy disappears from the gameplay view."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "A compound enemy's parent enemy dies while one of its child enemies is still alive",
+      "expectedOutcome": "The child enemy begins its death motion."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The stage-three compound core enemy is alive when all of its child enemies have been killed",
+      "expectedOutcome": "The core enemy begins its death motion."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "A live enemy's aimed shooting event triggers",
+      "expectedOutcome": "A small red projectile appears at the enemy and travels away from the enemy toward the player's position."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A live enemy's radial shooting event triggers",
+      "expectedOutcome": "Multiple small red projectiles appear around the enemy at the same moment and travel outward in different directions."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A live enemy's single-projectile firework event triggers",
+      "expectedOutcome": "One small red projectile appears at the enemy and travels away from the enemy."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "A projectile collides with the player",
+      "expectedOutcome": "The projectile disappears from the gameplay view after the collision."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "An object with water-ripple checking crosses the water surface while fewer than ten ripple effects are active",
+      "expectedOutcome": "A circular ripple appears on the water surface at the object's horizontal position, expands outward, and disappears by 3 seconds after it appears."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "A projectile is drawn below the water surface in a reflection-enabled scene",
+      "expectedOutcome": "The projectile is shown with a water-colored overlay, and a translucent mirrored copy of the projectile is drawn across the water surface."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "An enemy is drawn below the water surface in a reflection-enabled scene",
+      "expectedOutcome": "The enemy is shown with a water-colored overlay, and a translucent mirrored copy of the enemy is drawn across the water surface."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "The player character is below the water surface",
+      "expectedOutcome": "The player character is drawn in a swimming pose with limbs cycling through a swim animation."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "The player character is below the water surface in a reflection-enabled scene",
+      "expectedOutcome": "A translucent mirrored copy of the player character is drawn across the water surface."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "The player is in contact with a water region",
+      "expectedOutcome": "The player character stays within the water area and drifts horizontally with the water/background movement while contact continues."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "The player is in contact with a flow region",
+      "expectedOutcome": "The player character's position shifts in the flow direction while contact with the flow region continues."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "A horizontal flow region is drawn during active play",
+      "expectedOutcome": "A translucent white rectangular current is visible over the horizontal flow area."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "A vertical flow region is drawn during active play",
+      "expectedOutcome": "A vertical current area is filled with alternating translucent white bands."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "The player collides with the top side of a solid platform",
+      "expectedOutcome": "The player character is placed on the platform surface and remains supported by the platform instead of passing through it."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "The player collides with the bottom side of a solid platform",
+      "expectedOutcome": "The player character is placed just below the platform and does not pass upward through it."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "The player collides with the side of a solid platform",
+      "expectedOutcome": "The player character is placed beside the platform edge and does not pass through the platform horizontally."
+    },
+    {
+      "targetId": "target-064",
+      "condition": "A horizontal bamboo platform is active",
+      "expectedOutcome": "A visible horizontal bamboo stalk oscillates vertically around its anchor position."
+    },
+    {
+      "targetId": "target-065",
+      "condition": "A vertical bamboo platform is active",
+      "expectedOutcome": "A visible vertical bamboo stalk oscillates horizontally around its anchor position."
+    },
+    {
+      "targetId": "target-066",
+      "condition": "A reflection-enabled mountain background is drawn",
+      "expectedOutcome": "The mountain scenery includes a reflected version below the water surface."
+    },
+    {
+      "targetId": "target-067",
+      "condition": "The player is on the ground during active play while the background is scrolling and the player is not pressing",
+      "expectedOutcome": "The player character uses a running pose with alternating leg positions."
+    },
+    {
+      "targetId": "target-068",
+      "condition": "The player is on the ground during active play while the background is not scrolling and the player is not pressing",
+      "expectedOutcome": "The player character uses a standing stop pose with legs not alternating."
+    },
+    {
+      "targetId": "target-069",
+      "condition": "The player is on the ground during active play while pressing to charge",
+      "expectedOutcome": "The player character switches to a crouched charge pose while the press is held."
+    },
+    {
+      "targetId": "target-070",
+      "condition": "The player is airborne during active play while gravity is enabled and no collision support is holding the player",
+      "expectedOutcome": "The player character descends between successive frames until landing, dashing, or entering another forced movement."
+    },
+    {
+      "targetId": "target-071",
+      "condition": "The player's health reaches zero while the player is not already dying",
+      "expectedOutcome": "The player character changes into a death pose, and a solid black full-screen wipe begins."
+    },
+    {
+      "targetId": "target-072",
+      "condition": "The player's death animation completes after a death state",
+      "expectedOutcome": "The gameplay scene restarts with the player character no longer in the death pose, and the player's health-colored body segment is gray again."
+    },
+    {
+      "targetId": "target-073",
+      "condition": "A live standard enemy is drawn during active play",
+      "expectedOutcome": "The enemy is rendered as a dark gray character glyph with a white eye and a small red pupil on the glyph."
+    },
+    {
+      "targetId": "target-074",
+      "condition": "A live untouchable enemy is drawn during active play",
+      "expectedOutcome": "The enemy character glyph is rendered in red with a white eye and a small red pupil."
+    },
+    {
+      "targetId": "target-075",
+      "condition": "A non-untouchable compound child enemy is drawn while its parent enemy is still alive",
+      "expectedOutcome": "The child enemy character glyph is drawn at 30% opacity, with background graphics visible through the glyph."
+    },
+    {
+      "targetId": "target-076",
+      "condition": "A letterbox overlay is fully displayed",
+      "expectedOutcome": "Solid black horizontal bars cover the top and bottom portions of the gameplay view, leaving the center gameplay area visible between them."
+    }
+  ]
+}

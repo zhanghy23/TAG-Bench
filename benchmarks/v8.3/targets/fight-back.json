@@ -1,0 +1,172 @@
+{
+  "version": 2,
+  "name": "Castle Rogue Adventure",
+  "description": "A browser-based turn-based ASCII dungeon adventure where the player controls a hero exploring a castle, fighting rats, goblins, orcs, and a dragon. The objective is to survive monster encounters, gain experience through combat, rest when needed, and defeat the dragon to win. Play centers on keyboard-driven tile movement, adjacent attacks, visible console feedback, and simple progression shown in the side panel.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game presentation canvas has completed creation during initial page setup",
+      "expectedOutcome": "A single game canvas with an 800-by-600 presentation area is present on the page."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The main menu stage is rendered",
+      "expectedOutcome": "The menu screen shows the story text \"Welcome back hero,\" and \"You must fight those monsters and win back our castle.\", along with the instructions \"Use arrow keys to move.\" and \"Use space bar to rest.\""
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The main menu stage receives an Enter input",
+      "expectedOutcome": "The menu screen is replaced by the adventure gameplay view."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The adventure stage receives an Arrow Up input while the hero can accept a new action and the destination tile is walkable and unoccupied",
+      "expectedOutcome": "The hero sprite walks one map step toward the top of the gameplay view."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The adventure stage receives an Arrow Down input while the hero can accept a new action and the destination tile is walkable and unoccupied",
+      "expectedOutcome": "The hero sprite walks one map step toward the bottom of the gameplay view."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The adventure stage receives an Arrow Left input while the hero can accept a new action and the destination tile is walkable and unoccupied",
+      "expectedOutcome": "The hero sprite walks one map step toward the left side of the gameplay view."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The adventure stage receives an Arrow Right input while the hero can accept a new action and the destination tile is walkable and unoccupied",
+      "expectedOutcome": "The hero sprite walks one map step toward the right side of the gameplay view."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The adventure stage receives a Space input while the hero can accept a new action",
+      "expectedOutcome": "The hero sprite stays on its current map tile and the gameplay console displays a new message naming the hero and saying \"rest for\" followed by a numeric healing amount and \"hp\"."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The hero performs an attack against a living non-dragon enemy and the enemy survives the hit",
+      "expectedOutcome": "The gameplay console displays a new hit message naming the hero and the target and saying \"for\" followed by a numeric damage amount."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The hero performs an attack against a living non-dragon enemy and the hit kills the enemy",
+      "expectedOutcome": "The gameplay console displays a new hit message for the attack and a new message naming the target and saying \"is dead\"."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The hero performs an attack against the living dragon and the dragon survives the hit",
+      "expectedOutcome": "The gameplay console displays a new hit message naming the hero and the dragon and saying \"for\" followed by a numeric damage amount."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The hero performs an attack against the dragon and the hit kills the dragon",
+      "expectedOutcome": "The adventure gameplay view is replaced by the victory screen."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "An actor attacks a living target with an attack result that deals 0 damage after defense",
+      "expectedOutcome": "The gameplay console displays a new hit message naming the attacker and target and saying \"for 0 damage\"."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A non-hero actor adjacent to the hero receives an AI turn with no queued action",
+      "expectedOutcome": "The gameplay console displays a new hit message naming that actor and the hero and saying \"for\" followed by a numeric damage amount."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A non-hero actor attacks the living hero with damage after defense greater than the hero's current HP",
+      "expectedOutcome": "The adventure gameplay view is replaced by the game over screen."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The adventure stage begins an update while the hero is dead",
+      "expectedOutcome": "The adventure gameplay view is replaced by the game over screen."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A non-hero actor performs a walk action to the north toward a walkable unoccupied destination",
+      "expectedOutcome": "That actor's sprite moves one map step toward the top of the gameplay view."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The hero performs a walk action to the north toward a non-walkable destination with no attackable actor there",
+      "expectedOutcome": "The hero sprite remains on its current map tile."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The hero performs a walk action to the north toward a tile occupied by a living actor",
+      "expectedOutcome": "The hero sprite remains on its current map tile."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The hero performs an attack against a living target that survives the hit while the hero's pre-attack XP is at least 2 points below the current next-level XP requirement",
+      "expectedOutcome": "In the right-side information panel, the XP line's numerator increases by 1 from its pre-attack displayed value and the XP line's denominator stays the same."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The hero performs an attack that kills a living non-dragon enemy while the hero's pre-attack XP is at least 4 points below the current next-level XP requirement",
+      "expectedOutcome": "In the right-side information panel, the XP line's numerator increases by 3 from its pre-attack displayed value and the XP line's denominator stays the same."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The adventure gameplay view is rendered while the hero actor is inside the current map viewport",
+      "expectedOutcome": "A white \"@\" glyph is drawn at the hero's map tile in the map area."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The adventure gameplay view is rendered while a rat actor is inside the current map viewport",
+      "expectedOutcome": "A grey lowercase \"r\" glyph is drawn at that rat's map tile in the map area."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The adventure gameplay view is rendered while a goblin actor is inside the current map viewport",
+      "expectedOutcome": "A brown lowercase \"g\" glyph is drawn at that goblin's map tile in the map area."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The adventure gameplay view is rendered while an orc actor is inside the current map viewport",
+      "expectedOutcome": "A light-brown uppercase \"O\" glyph is drawn at that orc's map tile in the map area."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The adventure gameplay view is rendered while the dragon actor is inside the current map viewport",
+      "expectedOutcome": "A red uppercase \"D\" glyph is drawn at the dragon's map tile in the map area."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A map cell with value 0 is rendered inside the adventure map viewport",
+      "expectedOutcome": "That map tile is drawn as a dark-blue terrain glyph."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The adventure gameplay view renders the right-side information panel",
+      "expectedOutcome": "A vertical column of \"|\" glyphs is drawn at the left edge of the right-side information panel."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The adventure gameplay view renders its console border",
+      "expectedOutcome": "A horizontal row of \"-\" glyphs spans the top of the console area, with one \"+\" glyph at the divider between the map area and the right-side information panel."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The game over stage is rendered",
+      "expectedOutcome": "A bordered message box is visible with a top border reading \"+-------------+\" and a line containing \"GAME OVER\"."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The game over stage receives an Enter input",
+      "expectedOutcome": "The displayed game over screen is replaced by the opening menu screen."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The game won stage is rendered",
+      "expectedOutcome": "A five-line bordered message box is visible, with the middle line containing the text \"You won !\"."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The game won stage receives an Enter input",
+      "expectedOutcome": "The displayed victory screen is replaced by the opening menu screen."
+    }
+  ]
+}

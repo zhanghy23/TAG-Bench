@@ -1,0 +1,197 @@
+{
+  "version": 2,
+  "name": "the-neatness-puzzle-suite",
+  "description": "A minimalist grid-drawing puzzle game about connecting marked skull and grave hotspots with painted paths. The player draws directly on puzzle boards to link compatible dots while avoiding invalid connections and blocked cells, using a small toolbar for reset, music, and level selection where available. Levels introduce variations such as mirrored drawing, moving skull directions, fungus-like cell growth, and an ending scene with princess-themed artwork. Progression advances through regular puzzles into a level-select structure with unlockable Coil entries, using diagonal curtain transitions and restart feedback for solved and failed attempts.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game has completed its initial page setup for the first level",
+      "expectedOutcome": "The first puzzle level is shown in the gameplay view, with no title screen, menu screen, or curtain transition overlay visible."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A newly selected or advanced non-initial level enters its opening phase",
+      "expectedOutcome": "A diagonal curtain overlay is drawn over the gameplay view during the level transition before the level is shown for play."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The current level is restarted after a failure or restart-triggering state",
+      "expectedOutcome": "The level returns to its reset puzzle layout and a restart message overlay is shown over the gameplay view."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The reset control is released while it is enabled during a level",
+      "expectedOutcome": "The current level returns to its reset puzzle layout, removing the player's drawn connections from the board."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The ending level is displayed",
+      "expectedOutcome": "The text \"Thank you for playing!\" is shown near the upper part of the screen, and the text \"But our princess is in another castle!\" is shown near the lower part of the screen."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A non-final active puzzle reaches its solved state during running play",
+      "expectedOutcome": "A diagonal curtain transition closes over the puzzle view."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The final regular level reaches its solved state during running play",
+      "expectedOutcome": "After the transition, a level-select style screen is shown instead of another numbered regular puzzle level."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A connection is completed between two incompatible hotspots in a regular puzzle level",
+      "expectedOutcome": "A restart message overlay appears over the gameplay view and the board returns to its reset puzzle layout."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A locked Coil level is selected from the level-select screen without Coil access enabled",
+      "expectedOutcome": "A restart message overlay appears over the level-select view, and the level-select screen remains visible behind it without a curtain transition."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A selectable unlocked level exit is connected on the level-select screen after the level-select entry point is satisfied",
+      "expectedOutcome": "A diagonal curtain transition begins, and the level-select view is replaced by the chosen level's puzzle board after the transition."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The level-select toolbar button is released while it is enabled during a level",
+      "expectedOutcome": "A diagonal curtain transition closes over the current level before the level-select screen is shown."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A level with exactly two enabled toolbar buttons is displayed",
+      "expectedOutcome": "The right-side toolbar shows two stacked buttons: a music button and a reset button."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A level with exactly three enabled toolbar buttons is displayed",
+      "expectedOutcome": "The right-side toolbar shows three stacked buttons: a music button, a reset button, and a level-select button."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A current-level entry is displayed on the level-select screen",
+      "expectedOutcome": "That level number is drawn in the light tile color used by the level-select highlight."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A completed non-current level entry is displayed on the level-select screen",
+      "expectedOutcome": "That level number is drawn in gray."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "An incomplete non-current level entry is displayed on the level-select screen",
+      "expectedOutcome": "That level number is drawn in red."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A Coil entry is displayed on the level-select screen",
+      "expectedOutcome": "The entry label begins with the text \"Coil-\" followed by its Coil level number."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A single-cell paint action is made on a grid cell that has an adjacent connected neighbor",
+      "expectedOutcome": "The targeted cell changes to the neighboring connection's color."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "During running play, the skull-turn timer selects an entry-point skull to turn",
+      "expectedOutcome": "One entry-point skull changes its facing direction in the gameplay view."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A drawing stroke is made during running play in a reflected puzzle level",
+      "expectedOutcome": "The stroke is drawn on the left side of the board and a mirrored matching stroke is drawn on the right side of the board."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A reflected puzzle level is displayed in its reset layout",
+      "expectedOutcome": "The right half of the puzzle board is filled with a gray reflection-area background, while the left half shows the normal black board background outside tiles and hotspots."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A drawing stroke is requested while the level is not in its running phase",
+      "expectedOutcome": "No new drawn connection or paint stroke appears on the puzzle board from that request."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A drawing stroke reaches the edge of the paintable puzzle bounds during running play",
+      "expectedOutcome": "The visible paint stroke stops at the puzzle board edge and does not continue beyond the board."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A drawing stroke passes over an empty paintable cell during running play",
+      "expectedOutcome": "The cell under the stroke changes from the background board color to the unconnected paint color."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A drawing stroke passes over an already connected paint cell during running play",
+      "expectedOutcome": "The already connected cell keeps its connected color and no new unconnected paint mark is drawn over it."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A single-cell paint action is made on a grid cell that has no adjacent connected neighbor",
+      "expectedOutcome": "The targeted cell changes to the unconnected paint color and no contiguous area fills with a connected color."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A new connection is completed between two compatible hotspots in a regular puzzle level",
+      "expectedOutcome": "The connected painted path and the two compatible hotspots change to the connected paint color."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A drawing action adds new empty-cell paint in a level that contains fungus",
+      "expectedOutcome": "At least one fungus-colored cell appears or changes within the fungus area after the paint is added."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A drawing stroke passes over a solid board tile during running play",
+      "expectedOutcome": "The tile keeps its solid tile color and no paint mark appears on that tile."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A drawing stroke passes over a fungus cell during running play",
+      "expectedOutcome": "The fungus cell keeps its fungus color and no paint mark appears on that cell."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "An unsatisfied entry-point hotspot is displayed on a puzzle board",
+      "expectedOutcome": "The hotspot's painted area is drawn in the entry-point color and a skull sprite is shown at that hotspot."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "An unsatisfied exit-point hotspot is displayed on a puzzle board",
+      "expectedOutcome": "The hotspot's painted area is drawn in the exit-point color and a grave sprite is shown at that hotspot."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The level-select screen is displayed",
+      "expectedOutcome": "Selectable level labels are arranged along a curved arc, exactly three Coil labels are placed below the arc, and the title text \"The Neatness\" is shown near the lower part of the level-select view."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The first regular puzzle level is displayed",
+      "expectedOutcome": "The instruction text \"Connect the dots\" is shown near the lower part of the gameplay view."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A level with moving skull guidance text is displayed",
+      "expectedOutcome": "The instruction text \"They move when you move\" is shown near the lower part of the gameplay view."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A satisfied entry-point hotspot is displayed on a puzzle board",
+      "expectedOutcome": "The hotspot remains marked by its skull sprite while its painted area is shown in the connected paint color."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A satisfied exit-point hotspot is displayed on a puzzle board",
+      "expectedOutcome": "The hotspot remains marked by its grave sprite while its painted area is shown in the connected paint color."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The ending artwork is rendered with opacity at full value",
+      "expectedOutcome": "A gray rectangular panel is shown near the center of the board with the princess sprite visible inside it."
+    }
+  ]
+}

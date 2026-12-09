@@ -1,0 +1,197 @@
+{
+  "version": 2,
+  "name": "lost-antenna-adventure",
+  "description": "A first-person exploration puzzle game set in an isolated industrial island environment. The player navigates the world, inspects nearby objects, collects tools and keys, operates machinery such as doors, ramps, and an elevator, and restores an antenna system to call for help. Progression is structured around gated interactions and item requirements, leading from exploration and pickups into a console-based frequency alignment minigame and a final escape sequence.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "A new-game start request is accepted before the game has started",
+      "expectedOutcome": "The gameplay view appears with a visible text message reading \"Where am I? How did I get here?\""
+    },
+    {
+      "targetId": "target-002",
+      "condition": "Pointer lock is released during non-debug gameplay after the game has already been started",
+      "expectedOutcome": "The main menu overlay appears on top of the game view, and the main menu's primary start button is labeled \"Resume Game\"."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The player holds the forward movement input during active gameplay outside the minigame and before the ending",
+      "expectedOutcome": "The first-person view shifts forward through the scene while the viewing direction remains unchanged."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The player holds the backward movement input during active gameplay outside the minigame and before the ending",
+      "expectedOutcome": "The first-person view shifts backward through the scene while the viewing direction remains unchanged."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The player holds the left strafe movement input during active gameplay outside the minigame and before the ending",
+      "expectedOutcome": "The first-person view shifts left through the scene while the viewing direction remains unchanged."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The player holds the right strafe movement input during active gameplay outside the minigame and before the ending",
+      "expectedOutcome": "The first-person view shifts right through the scene while the viewing direction remains unchanged."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The player moves the pointer horizontally while the game has pointer lock and the ending has not started",
+      "expectedOutcome": "The first-person view yaws horizontally in response to the pointer movement."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The player moves the pointer vertically while the game has pointer lock and the ending has not started",
+      "expectedOutcome": "The first-person view pitches vertically in response to the pointer movement."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The player attempts to move into a collision surface during active gameplay",
+      "expectedOutcome": "The first-person view is kept outside the solid surface instead of passing through it."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The player reaches the outer movement boundary of the playable area during active gameplay",
+      "expectedOutcome": "The first-person view remains inside the circular playable area boundary instead of moving farther outward."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "No visible interactable object is within focus range and facing direction during active gameplay",
+      "expectedOutcome": "The interaction text area is blank."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The player activates the interaction control while focused on the available flashlight",
+      "expectedOutcome": "The flashlight is no longer visible at its pickup location, and a text message reading \"You picked up the flashlight. [Press F to activate/deactivate]\" is displayed."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player activates the interaction control while focused on the available key",
+      "expectedOutcome": "The key is no longer visible at its pickup location, and a text message reading \"You picked up a key\" is displayed."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player activates the interaction control while focused on the available antenna key",
+      "expectedOutcome": "The antenna key is no longer visible at its pickup location, and the monument button becomes visible."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player activates the interaction control while focused on the available floppy disk",
+      "expectedOutcome": "The floppy disk is no longer visible at its pickup location."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The player focuses the interaction view on the initial antenna point of interest",
+      "expectedOutcome": "An interaction prompt reading \"That looks like a big antenna, maybe I can call for help if I can make it there…\" is displayed."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The player activates the interaction control while focused on the antenna door with the antenna key available",
+      "expectedOutcome": "The antenna door is no longer visible at its closed position, and the doorway begins opening."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The player activates the interaction control while focused on the available oilrig wheel from its accepted side",
+      "expectedOutcome": "The oilrig bridge is no longer visible, and the oilrig ramp begins moving."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The player activates the interaction control while focused on the available oilrig wheel from its rejected side",
+      "expectedOutcome": "The big wheel remains visible at its location, and the oilrig bridge remains visible."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The player activates the interaction control while focused on the prison door with the key available",
+      "expectedOutcome": "The prison door is no longer visible at its closed position."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The player activates the interaction control while focused on the prison door without the key available",
+      "expectedOutcome": "The prison door remains visible at its closed position."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The player focuses the interaction view on the bottom lift button while the elevator is out of order",
+      "expectedOutcome": "An interaction prompt reading \"Elevator is out of order\" is displayed."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The player focuses the interaction view on the bottom lift button while the elevator is at its bottom position and operational",
+      "expectedOutcome": "An interaction prompt reading \"Activate\" is displayed."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The player activates the interaction control while focused on the bottom lift button while the elevator is at its bottom position and operational",
+      "expectedOutcome": "The elevator begins moving upward from the bottom landing."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The player activates the interaction control while focused on the top lift button while the elevator is at its top position and operational",
+      "expectedOutcome": "The elevator begins moving downward from the top landing."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The player activates the interaction control while focused on the bottom lift button while the elevator is out of order",
+      "expectedOutcome": "The elevator remains at its current landing with no visible lift movement."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "An upward elevator movement reaches the top landing",
+      "expectedOutcome": "The elevator is visible at the top landing and stops moving upward."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A downward elevator movement reaches the bottom landing",
+      "expectedOutcome": "The elevator is visible at the bottom landing and stops moving downward."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The antenna console screen is visible before the floppy disk has been inserted",
+      "expectedOutcome": "The console screen shows \"⬣ JS13K Modular Bios v.13\", \"Memory Core: 132020K\", \"Launching xx142-b2.exe\", \"Antenna self test\", \"Activating radio\", three \"OK\" status labels, a \"FAIL\" status label, \"💾 ERROR 404 - data disk not found\", and \"Insert floppy disk and press E to continue\"."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The player activates the interaction control while focused on the antenna console after the antenna is rotating, the floppy disk is held, and the minigame is inactive",
+      "expectedOutcome": "The view moves to the antenna console area, and the console screen shows a bordered panel with the text \"Loading data disk...\"."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The minigame loading sequence completes while the console is being viewed",
+      "expectedOutcome": "The console display shows \"Satellite Frequency Alignment\", \"Frequency\", and \"Phase\", with a rectangular tuning area, a red target trace, a green tuning trace, and a round marker inside the tuning area."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "An accepted minigame adjustment increases frequency while the minigame is active",
+      "expectedOutcome": "The minigame screen marker moves downward on the console display."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "An accepted minigame adjustment decreases frequency while the minigame is active",
+      "expectedOutcome": "The minigame screen marker moves upward on the console display."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "An accepted minigame adjustment increases phase while the minigame is active",
+      "expectedOutcome": "The minigame screen marker moves right on the console display."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "An accepted minigame adjustment decreases phase while the minigame is active",
+      "expectedOutcome": "The minigame screen marker moves left on the console display."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "An accepted minigame adjustment sets the active minigame to frequency 70 and phase 300",
+      "expectedOutcome": "The console display shows a completion panel with the text \"🛰️ Satellite Frequency Found\" and \"Autonomous Submarine Activated\", and a submarine is visible and moves in the scene."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The player completes the final interaction that exits the game world",
+      "expectedOutcome": "The view changes to a high viewpoint looking across the island and water, and the submarine begins moving in the scene."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The delayed blank gameplay text at the start of the ending reaches its expiration while the ending message is queued",
+      "expectedOutcome": "An ending overlay appears with the text \"The End\", \"you found your way out\", \"Game by Salvatore Previti & Ben Clark\", and \"Thank you for playing!\""
+    }
+  ]
+}

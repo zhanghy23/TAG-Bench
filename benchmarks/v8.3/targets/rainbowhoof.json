@@ -1,0 +1,232 @@
+{
+  "version": 2,
+  "name": "Rainbowhoof Core Behaviors",
+  "description": "Rainbowhoof is a pastel side-scrolling runner about a unicorn galloping across terrain, gaps, spikes, and floating stardust. The player starts a run from a title screen, draws rainbow bridges with pointer or touch input to carry the unicorn through the course, manages a regenerating rainbow-ink meter, chains mid-air rainbow landings for combo multipliers, collects stardust for score and ink, and tries to travel farther and beat the saved best score before hitting spikes or falling into the void.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game page has completed its initial setup on a non-touch presentation before any player input",
+      "expectedOutcome": "The title screen is rendered with the start prompt text \"CLICK or SPACE\" and the instruction line \"chain rainbows mid-air to raise the multiplier - stardust refills your ink\" visible over the animated game scene."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The title screen is rendered after its intro title animation has appeared",
+      "expectedOutcome": "A rainbow-styled \"RAINBOWHOOF\" title is visible near the upper middle of the screen, with the subtitle \"drag to paint a rainbow - then gallop on it\" below it."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "A pointer press is accepted while the title screen is showing",
+      "expectedOutcome": "The title screen is replaced by active gameplay: the title prompt is no longer visible, the gameplay HUD is visible, and the run begins with the score display reset to 0."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "An active gameplay frame is rendered",
+      "expectedOutcome": "The play area is filled by a pastel vertical sky gradient, a pale circular sun glow appears in the upper-right sky, white star specks appear in the upper sky, and the screen edges are darkened by a purple vignette."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "Active play is running from the starting distance and the unicorn advances forward without dying",
+      "expectedOutcome": "The HUD distance readout changes from \"0 m\" to a nonzero value ending in \"m\" within 3 seconds while the gameplay HUD remains visible."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "Active play is running from the starting score and the unicorn advances forward without dying",
+      "expectedOutcome": "The HUD score readout changes from 0 to a value above 10 within 8 seconds while the side-scrolling terrain continues moving across the view."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The gameplay HUD is rendered while no stardust refill feedback is active",
+      "expectedOutcome": "The HUD shows a \"RAINBOW INK\" label next to the ink bar and a numeric percentage text at the right side of the ink bar."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The HUD is rendered while the rainbow ink meter is full",
+      "expectedOutcome": "The HUD ink bar is completely filled and has a translucent white sheen drawn across the full fill area."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "Active play advances through an update while the HUD ink meter is below full and no ink is being spent or refilled by stardust",
+      "expectedOutcome": "Within 2 seconds, the right edge of the colored fill in the HUD ink bar is rendered to the right of its position at the start of the interval, and the \"+STARDUST\" text is not visible during the interval."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The gameplay HUD is rendered while the saved best score is above 0",
+      "expectedOutcome": "The upper-right HUD shows a line beginning with \"BEST\" followed by a numeric score beneath the distance readout."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The gameplay HUD is rendered while the current chain multiplier is above 1",
+      "expectedOutcome": "A multiplier badge is visible in the HUD with an \"x\" followed by the multiplier number and the word \"COMBO\" below it."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A drag gesture is accepted during active play while rainbow ink is available",
+      "expectedOutcome": "A rainbow-colored bridge stroke appears along the dragged path in the gameplay scene."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A draw start is attempted during active play while the rainbow ink amount is below the drawing threshold",
+      "expectedOutcome": "A red outline appears around the HUD ink bar, and no new in-progress rainbow stroke appears at the attempted start point."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "An active rainbow drawing receives a valid drag segment while enough rainbow ink remains for that segment",
+      "expectedOutcome": "The in-progress rainbow stroke extends to the new segment endpoint, and on at least one frame within 1 second the HUD ink percentage is at least 1 percentage point below its pre-segment value."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "An active rainbow drawing receives a drag segment whose ink cost exceeds the remaining rainbow ink",
+      "expectedOutcome": "The in-progress rainbow stroke stops before the drag endpoint, the HUD ink bar fill reaches empty, and a red outline appears around the HUD ink bar."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "A rainbow drawing is released during active play after the stroke meets the minimum valid length",
+      "expectedOutcome": "A persistent glowing rainbow bridge remains along the released path after the pointer is no longer down."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A rainbow drawing is released during active play after a stroke shorter than the minimum valid length",
+      "expectedOutcome": "The transient in-progress rainbow stroke disappears, and no persistent rainbow bridge remains along the released path."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A rainbow bridge reaches the end of its lifetime during active play",
+      "expectedOutcome": "That rainbow bridge is no longer visible in the gameplay scene."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The unicorn reaches the edge of a terrain gap while running on dirt during active play",
+      "expectedOutcome": "The unicorn leaves the ground and moves through open air beyond the terrain edge."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The dirt-running unicorn reaches an upward dirt crest whose launch condition is met",
+      "expectedOutcome": "The unicorn leaves the dirt surface and becomes airborne above continuous dirt terrain, without a terrain gap at the takeoff point."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The unicorn encounters a valid rainbow arc while running on dirt during active play",
+      "expectedOutcome": "The unicorn transfers from the dirt terrain onto the rainbow arc and is shown riding along the rainbow bridge."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The airborne unicorn lands on a newly reached rainbow arc while the current chain count is zero",
+      "expectedOutcome": "A spark particle burst appears at the unicorn, and the unicorn is shown riding on the rainbow arc."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The airborne unicorn lands on a newly reached rainbow arc while the current chain count is at least one",
+      "expectedOutcome": "A spark particle burst appears at the unicorn, the unicorn is shown riding on the rainbow arc, and the HUD displays a chain multiplier label with an x followed by a number of 2 or above."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The unicorn reaches the end of the rainbow arc it is riding during active play",
+      "expectedOutcome": "The unicorn leaves the rainbow arc and continues through open air beyond the arc endpoint."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The rainbow arc currently carrying the unicorn fades below its support threshold during active play",
+      "expectedOutcome": "The unicorn leaves the rainbow arc and is shown moving through open air."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The unicorn riding a rainbow arc reaches an upward curve whose launch condition is met before the arc endpoint",
+      "expectedOutcome": "The unicorn leaves the rainbow bridge from the curved section and continues through open air while the rainbow bridge remains visible behind it."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The airborne unicorn lands on dirt during active play while no chain multiplier label is visible",
+      "expectedOutcome": "A dust particle burst appears at the unicorn's hooves, and the unicorn resumes running along the dirt terrain."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The unicorn lands on dirt during active play while a chain multiplier label is visible",
+      "expectedOutcome": "A dust particle burst appears at the unicorn's hooves, and the chain multiplier label is no longer visible in the HUD within 1 second."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A new void terrain segment enters the gameplay view during active play",
+      "expectedOutcome": "The dirt terrain is interrupted by a visible open gap with abyss showing between the terrain sections."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A spike obstacle generated on solid terrain enters the gameplay view during active play",
+      "expectedOutcome": "A cluster of purple triangular spikes is visible on the dirt terrain."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A regular stardust pickup generated above the course enters the gameplay view",
+      "expectedOutcome": "A glowing star-shaped stardust pickup is visible above the terrain or path."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A stardust pickup generated for a void gap enters the gameplay view",
+      "expectedOutcome": "A glowing star-shaped stardust pickup floats over the open gap."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The unicorn intersects a stardust pickup during active play while no chain multiplier is active",
+      "expectedOutcome": "The stardust pickup disappears, a star-shaped particle burst appears at the pickup position, and the HUD score readout increases by at least 50 from its pre-pickup value within 1 second."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The unicorn intersects a stardust pickup during active play while a chain multiplier label is visible",
+      "expectedOutcome": "The stardust pickup disappears, a star-shaped particle burst appears at the pickup position, and the HUD score readout increases by at least 100 from its pre-pickup value within 1 second."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The unicorn intersects a stardust pickup during active play while the HUD ink bar is not full",
+      "expectedOutcome": "The stardust pickup disappears, a star-shaped particle burst appears at the pickup position, and the ink HUD shows the text \"+STARDUST\" within 1 second."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The unicorn contacts a spike obstacle during active play",
+      "expectedOutcome": "A boom particle burst appears at the unicorn, and the game-over overlay appears over the gameplay view."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The unicorn falls below the death boundary during active play",
+      "expectedOutcome": "A boom particle burst appears at the unicorn, and the game-over overlay appears over the gameplay view."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The game-over presentation is rendered",
+      "expectedOutcome": "A \"GAME OVER\" title is visible above a central panel labeled \"SCORE\" with the run's numeric score displayed in the panel."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The game-over screen has been displayed long enough for its retry prompt on a non-touch presentation",
+      "expectedOutcome": "The game-over presentation shows the prompt text \"CLICK or SPACE to retry\" near the lower part of the screen."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The game-over presentation is rendered after a spike death",
+      "expectedOutcome": "The game-over overlay shows the reason text \"impaled on the spikes\" below the main game-over title."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The game-over presentation is rendered after a void-fall death",
+      "expectedOutcome": "The game-over overlay shows the reason text \"lost to the void\" below the main game-over title."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A game-over summary is rendered for a positive-score run whose score is not below the saved best score",
+      "expectedOutcome": "The game-over presentation shows the line \"** NEW BEST **\" below the displayed score."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A game-over summary is rendered for a run whose score is below the saved best score",
+      "expectedOutcome": "The game-over presentation shows a summary line containing \"BEST\", a distance value ending in \"m\", and \"TOP CHAIN x\" below the displayed score."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A pointer press is accepted on the game-over screen after the restart delay has elapsed",
+      "expectedOutcome": "The game-over overlay disappears, active gameplay returns, existing drawn rainbow arcs are gone, and the score display is reset to 0."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The R key is pressed during active play",
+      "expectedOutcome": "Active gameplay restarts from a clean starting stretch: existing drawn rainbow arcs are gone and the score display is reset to 0."
+    }
+  ]
+}

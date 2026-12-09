@@ -1,0 +1,202 @@
+{
+  "version": 2,
+  "name": "Lost Island Survival",
+  "description": "A top-down survival exploration game about being stranded on an island. The player starts from a story screen, enters a scrolling tile-map world, searches the terrain for food and three rescue-radio parts, and uses keyboard movement plus an action check to gather nearby items. The core loop is to navigate land while avoiding impassable water and map edges, watch the proximity indicator and hunger hearts, collect resources, and either assemble the rescue equipment to be saved or starve and reach a game-over ending.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The page has completed its initial startup display before the game has started",
+      "expectedOutcome": "The start screen is visible with the title \"Lost\", story and control instructions, and the prompt \"Press space to start\"; the gameplay canvas and ending messages are not visible."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A keypress is received while the start screen is active",
+      "expectedOutcome": "The start screen disappears and the gameplay view appears."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The player's hunger/health reaches zero during active play",
+      "expectedOutcome": "The gameplay view disappears and a message screen appears with the heading \"Game Over\" and the text \"You died from starvation. No one ever found you. You are lost forever.\""
+    },
+    {
+      "targetId": "target-004",
+      "condition": "During active play, the objective check runs with the transmitter, antenna, and battery all collected",
+      "expectedOutcome": "The gameplay view disappears and a message screen appears with the heading \"Rescued\" and the text \"A fishing boat get your call and is on its way to get you. Seems you are not lost after all :).\""
+    },
+    {
+      "targetId": "target-005",
+      "condition": "During active play, the player has an upward movement input, no horizontal movement input, and the computed destination is a valid land position",
+      "expectedOutcome": "Across consecutive gameplay frames, the surrounding terrain shifts downward relative to the player character."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "During active play, the player has a downward movement input, no horizontal movement input, and the computed destination is a valid land position",
+      "expectedOutcome": "Across consecutive gameplay frames, the surrounding terrain shifts upward relative to the player character."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "During active play, the player has a rightward movement input, no vertical movement input, and the computed destination is a valid land position",
+      "expectedOutcome": "Across consecutive gameplay frames, the surrounding terrain shifts left relative to the player character."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "During active play, the player has a leftward movement input, no vertical movement input, and the computed destination is a valid land position",
+      "expectedOutcome": "Across consecutive gameplay frames, the surrounding terrain shifts right relative to the player character."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "During active play, the player has simultaneous upward and rightward movement inputs and the computed destination is a valid land position",
+      "expectedOutcome": "Across consecutive gameplay frames, the surrounding terrain shifts down and left relative to the player character."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "During active play, the player's computed movement destination is beyond the left edge of the world map",
+      "expectedOutcome": "The player character does not advance beyond the visible world edge; consecutive gameplay frames show no displacement into off-map space."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "During active play, the player's computed movement destination is on a water-height tile",
+      "expectedOutcome": "The player character does not enter the water tile; consecutive gameplay frames show the player remaining on the adjacent land tile."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "During active play, the action check finds an apple tree in the player's pickup tiles",
+      "expectedOutcome": "The apple tree graphic is removed from its terrain tile on the following gameplay frames."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "During active play, the action check finds a berry bush in the player's pickup tiles",
+      "expectedOutcome": "The berry bush graphic is removed from its terrain tile on the following gameplay frames."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "During active play, the action check finds the transmitter in the player's pickup tiles and this pickup does not complete all required rescue parts",
+      "expectedOutcome": "The transmitter graphic is removed from its terrain tile, the transmitter row in the equipment HUD reads \"1 x\" next to the transmitter icon, and the gameplay view remains visible."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "During active play, the action check finds the antenna in the player's pickup tiles and this pickup does not complete all required rescue parts",
+      "expectedOutcome": "The antenna graphic is removed from its terrain tile, the antenna row in the equipment HUD reads \"1 x\", and the gameplay view remains visible."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "During active play, the action check finds the battery in the player's pickup tiles and this pickup does not complete all required rescue parts",
+      "expectedOutcome": "The battery graphic is removed from its terrain tile, the battery row in the equipment HUD reads \"1 x\", and the gameplay view remains visible."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "During active play, the action check finds no food, transmitter, antenna, or battery in the player's pickup tiles",
+      "expectedOutcome": "The gameplay view remains visible and no nearby collectible graphic is removed after the action check."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "During active play, the player is less than 500 world units from the current objective item when the player indicator is rendered",
+      "expectedOutcome": "The small objective indicator on the player is red."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "During active play, the player is at least 500 and less than 1000 world units from the current objective item when the player indicator is rendered",
+      "expectedOutcome": "The small objective indicator on the player is orange."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "During active play, the player is at least 1000 and less than 2000 world units from the current objective item when the player indicator is rendered",
+      "expectedOutcome": "The small objective indicator on the player is yellow."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "During active play, the player is at least 2000 and less than 3000 world units from the current objective item when the player indicator is rendered",
+      "expectedOutcome": "The small objective indicator on the player is blue."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "During active play, the player is at least 3000 world units from the current objective item when the player indicator is rendered",
+      "expectedOutcome": "The small objective indicator on the player is dark blue."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "During active play, a visible map tile with height 0 is rendered in the gameplay viewport",
+      "expectedOutcome": "That tile is drawn with the deep ocean terrain graphic."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "During active play, a visible map tile with height 2 is rendered in the gameplay viewport",
+      "expectedOutcome": "That tile is drawn with the coast terrain graphic."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "During active play, a visible map tile with height 4 is rendered in the gameplay viewport",
+      "expectedOutcome": "That tile is drawn with the sand terrain graphic."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "During active play, a visible map tile with height 5 is rendered in the gameplay viewport",
+      "expectedOutcome": "That tile is drawn with the grass terrain graphic."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "During active play, a visible map tile with height 6 is rendered in the gameplay viewport",
+      "expectedOutcome": "That tile is drawn with the forest terrain graphic."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "During active play, a visible map tile with a berry bush is rendered in the gameplay viewport",
+      "expectedOutcome": "A berry bush graphic is drawn on that terrain tile."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "During active play, a visible map tile with a palm tree is rendered in the gameplay viewport",
+      "expectedOutcome": "A palm tree graphic is drawn over that terrain tile."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "During active play, a visible map tile with an apple tree is rendered in the gameplay viewport",
+      "expectedOutcome": "An apple tree graphic is drawn over that terrain tile."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "During active play, a visible map tile with the transmitter is rendered in the gameplay viewport",
+      "expectedOutcome": "A transmitter graphic is drawn on that terrain tile."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "During active play, a visible map tile with the antenna is rendered in the gameplay viewport",
+      "expectedOutcome": "An antenna graphic is drawn on that terrain tile."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "During active play, a visible map tile with the battery is rendered in the gameplay viewport",
+      "expectedOutcome": "A battery graphic is drawn on that terrain tile."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "During active play, the player character is rendered in the gameplay viewport",
+      "expectedOutcome": "A small humanoid player figure is drawn at the center of the gameplay canvas."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "During active play, the health display is rendered while the player's rounded heart count is positive",
+      "expectedOutcome": "The top-left health display contains heart symbols."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "During active play, the equipment HUD is rendered",
+      "expectedOutcome": "Three equipment rows are visible near the right edge of the gameplay canvas: a transmitter icon row, an antenna icon row below it, and a battery icon row below the antenna row, each with white count text to its left."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "During active play, the equipment HUD is rendered while the player does not have the transmitter",
+      "expectedOutcome": "The transmitter row in the equipment HUD reads \"0 x\" next to the transmitter icon."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "During active play, the hunger timer reaches its one-second decrease point while the resulting rounded heart count is exactly one lower than the previous rounded heart count and the player remains alive",
+      "expectedOutcome": "The health display at the top-left shows one fewer heart symbol than it showed before the decrease, and the gameplay view remains visible."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "During active play, the action check finds a food tile in the player's pickup tiles and the resulting rounded heart count is exactly one higher than the previous rounded heart count",
+      "expectedOutcome": "The health display at the top-left shows one additional heart symbol compared with the display before the action check."
+    }
+  ]
+}

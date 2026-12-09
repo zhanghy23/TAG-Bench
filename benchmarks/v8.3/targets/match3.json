@@ -1,0 +1,257 @@
+{
+  "version": 2,
+  "name": "Emoji Match-3 Suite",
+  "description": "A colorful emoji-themed match-3 puzzle game where the player swaps adjacent tiles to create rows or columns of three or more matching symbols. The core loop is selecting tiles with mouse, touch, or keyboard controls, resolving valid swaps into matches, clearing tiles, dropping replacements, scoring points, and continuing through cascades. The game offers Levels mode with move limits and score targets that advance through numbered levels, Time Attack with a countdown and win target, and Endless mode for continuous scoring.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game page has completed its initial setup",
+      "expectedOutcome": "A control area is visible with three buttons labeled \"Levels\", \"Time Attack\", and \"Endless\"."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The player activates the Levels mode button",
+      "expectedOutcome": "A fresh Levels game is rendered with a full tile grid and a header displaying \"Level: 1\", \"Score: 0\", \"Moves: 20\", and \"Target: 1000\"; no game-over overlay text is visible."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The player activates the Time Attack mode button",
+      "expectedOutcome": "A fresh Time Attack game is rendered with a full tile grid and a header displaying \"Score: 0\" and \"Time: 60\"; the header does not display \"Level:\", \"Moves:\", or \"Target:\", and no game-over overlay text is visible."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The player activates the Endless mode button",
+      "expectedOutcome": "A fresh Endless game is rendered with a full tile grid and a header displaying \"Score: 0\"; the header does not display \"Level:\", \"Moves:\", \"Time:\", or \"Target:\", and no game-over overlay text is visible."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A fresh playable tile board has been generated for active play",
+      "expectedOutcome": "The full grid is visible with no three matching tiles adjacent in an unbroken horizontal row, no three matching tiles adjacent in an unbroken vertical column, and at least one adjacent tile pair whose exchange would create three matching tiles in an unbroken horizontal row or vertical column."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A game frame is rendered during active play",
+      "expectedOutcome": "The canvas background is filled with a pastel gradient behind the board."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A playable tile board is rendered during active play",
+      "expectedOutcome": "Each occupied grid cell is drawn as a rounded light tile containing a centered emoji symbol."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The player clicks an unselected grid tile during active play",
+      "expectedOutcome": "A visible selection outline appears around the clicked tile."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The player taps an unselected grid tile during active play",
+      "expectedOutcome": "A visible selection outline appears around the tapped tile."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The player clicks the currently selected grid tile during active play",
+      "expectedOutcome": "The selection outline disappears from that tile and no tiles exchange positions."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The player presses Escape while a grid tile is selected during active play",
+      "expectedOutcome": "The visible selection outline disappears from the board."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The player clicks a non-adjacent grid tile while another tile is selected during active play",
+      "expectedOutcome": "The selection outline moves from the previously selected tile to the clicked tile, and the two tiles do not exchange positions."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player clicks an adjacent grid tile that is accepted as a move while another tile is selected during active play",
+      "expectedOutcome": "The selected tile and the clicked adjacent tile visibly exchange positions on the board."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player clicks an adjacent grid tile that is rejected as an invalid swap while another tile is selected during active play",
+      "expectedOutcome": "The two tiles exchange positions, then return to their original grid cells; after the return, no selection outline is visible."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player clicks a grid tile while match animations are in progress",
+      "expectedOutcome": "The clicked tile does not gain a selection outline and no tile exchange starts from that click."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The player presses ArrowUp during active play while no keyboard cursor is visible",
+      "expectedOutcome": "A blue hover outline appears around the tile one row above the board's center tile."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The player presses ArrowUp during active play while the keyboard cursor is visible on a tile that is not in the top row",
+      "expectedOutcome": "The blue hover outline moves from its current tile to the tile directly above it."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The player presses ArrowDown during active play while the keyboard cursor is visible on a tile that is not in the bottom row",
+      "expectedOutcome": "The blue hover outline moves from its current tile to the tile directly below it."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The player presses ArrowLeft during active play while the keyboard cursor is visible on a tile that is not in the leftmost column",
+      "expectedOutcome": "The blue hover outline moves from its current tile to the tile directly to its left."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The player presses ArrowRight during active play while the keyboard cursor is visible on a tile that is not in the rightmost column",
+      "expectedOutcome": "The blue hover outline moves from its current tile to the tile directly to its right."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The player clicks outside the tile grid during active play while the keyboard cursor is visible",
+      "expectedOutcome": "The blue hover outline disappears from the board."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The player presses ArrowUp while a board tile is selected during active play and the tile directly above is accepted as a move target",
+      "expectedOutcome": "The selected tile and the tile directly above it visibly exchange positions on the board."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The player presses ArrowDown while a board tile is selected during active play and the tile directly below is accepted as a move target",
+      "expectedOutcome": "The selected tile and the tile directly below it visibly exchange positions on the board."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The player presses ArrowLeft while a board tile is selected during active play and the tile directly to the left is accepted as a move target",
+      "expectedOutcome": "The selected tile and the tile directly to the left visibly exchange positions on the board."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The player presses ArrowRight while a board tile is selected during active play and the tile directly to the right is accepted as a move target",
+      "expectedOutcome": "The selected tile and the tile directly to the right visibly exchange positions on the board."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The player presses Enter during active play while no grid tile is selected and no keyboard cursor is visible",
+      "expectedOutcome": "A visible selection outline appears around the board's center tile."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The player presses Enter during active play while no grid tile is selected and the keyboard cursor is visible on a tile",
+      "expectedOutcome": "A visible selection outline appears around the tile that has the blue hover outline."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The player presses Enter during active play while the keyboard cursor is on the currently selected grid tile",
+      "expectedOutcome": "The selection outline disappears from that tile and no tiles exchange positions."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The player presses Enter during active play while another tile is selected and the keyboard cursor is on a non-adjacent grid tile",
+      "expectedOutcome": "The selection outline moves from the previously selected tile to the keyboard cursor tile, and the two tiles do not exchange positions."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The player presses Enter during active play while another tile is selected and the keyboard cursor is on an adjacent grid tile that is accepted as a move",
+      "expectedOutcome": "The selected tile and the keyboard cursor tile visibly exchange positions on the board."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The player presses Enter during active play while another tile is selected and the keyboard cursor is on an adjacent grid tile that is rejected as an invalid swap",
+      "expectedOutcome": "The two tiles exchange positions, then return to their original grid cells; after the return, no selection outline is visible."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A match-processing step begins with at least one matched group on the board",
+      "expectedOutcome": "The matched tiles shrink out of their grid cells, particle effects appear around the matched area, the header's \"Score:\" number changes to a new displayed integer, tiles fall vertically into cleared cells, and the board returns to a full grid with no blank cells."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A match-processing step begins with a horizontal matched group on the board",
+      "expectedOutcome": "At least three adjacent tiles in one row shrink out of their grid cells, particle effects appear along that row segment, tiles fall vertically into cleared cells, and the board returns to a full grid with no blank cells."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A match-processing step begins with a vertical matched group on the board",
+      "expectedOutcome": "At least three adjacent tiles in one column shrink out of their grid cells, particle effects appear along that column segment, tiles fall vertically into cleared cells, and the board returns to a full grid with no blank cells."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A match-processing step begins with a horizontal matched group of at least four adjacent tiles on the board",
+      "expectedOutcome": "At least four adjacent tiles in one row shrink out of their grid cells, particle effects appear along that row segment, tiles fall vertically into cleared cells, and the board returns to a full grid with no blank cells."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "An apply-gravity animation begins after matched tiles have cleared and at least one replacement tile is spawned above the board",
+      "expectedOutcome": "At least one new tile enters from above the top row and moves downward into an empty grid cell; the board ends as a full grid with no blank cells."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A cascade match-processing step begins after falling tiles create another matched group from the same player move",
+      "expectedOutcome": "A second set of matched tiles shrinks out and clears without another player selection, and the header's \"Score:\" number changes again."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A completed valid move leaves the board with no valid moves available",
+      "expectedOutcome": "The tile grid is replaced with a full tile grid whose emoji arrangement is not identical to the immediately preceding grid, while the current mode header remains visible."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A valid move in Levels mode is committed while moves remain",
+      "expectedOutcome": "The header's \"Moves:\" number changes from its pre-move value to the next integer down before another player move is accepted."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "A resolved move in Levels mode leaves the score at or above the current target score",
+      "expectedOutcome": "The level indicator advances to the next level number, the board is redrawn for the new level, and no game-over overlay is visible."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A Levels mode advancement reaches level 2",
+      "expectedOutcome": "The board is replaced with a full new tile grid and the header displays \"Level: 2\", \"Score: 0\", \"Moves: 19\", and \"Target: 1500\"."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A Levels mode advancement reaches level 11",
+      "expectedOutcome": "The board is replaced with a full new tile grid and the header displays \"Level: 11\", \"Score: 0\", \"Moves: 10\", and \"Target: 6000\"."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A Levels mode advancement reaches level 12",
+      "expectedOutcome": "The board is replaced with a full new tile grid and the header displays \"Level: 12\", \"Score: 0\", \"Moves: 10\", and \"Target: 6500\"."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A resolved move in Levels mode leaves zero moves remaining while the score is below the current target score",
+      "expectedOutcome": "A game-over overlay appears with the red title text \"Out of Moves!\"."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The player clicks while the Levels loss overlay is showing",
+      "expectedOutcome": "The \"Out of Moves!\" overlay disappears and a fresh Levels game is rendered with \"Level: 1\" and \"Score: 0\" in the header."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The player presses Enter while the Levels loss overlay is showing",
+      "expectedOutcome": "The \"Out of Moves!\" overlay disappears and a fresh Levels game is rendered with \"Level: 1\" and \"Score: 0\" in the header."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The Time Attack game is active with the header showing a positive \"Time:\" value greater than 1 and one full second of countdown elapses",
+      "expectedOutcome": "The header's \"Time:\" number changes from its pre-countdown value to the next integer down, and no game-over overlay is displayed."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The Time Attack countdown update reaches zero while the game is not already over",
+      "expectedOutcome": "A game-over overlay appears with the red title text \"Time's Up!\"."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A game-over overlay is rendered after a terminal state",
+      "expectedOutcome": "A translucent white panel covers the gameplay view, with a centered title line above a centered \"Score:\" line and the instruction text \"Press Enter or click to play again\" below it."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "The player clicks while the Time Attack loss overlay is showing",
+      "expectedOutcome": "The \"Time's Up!\" overlay disappears and a new Time Attack board is rendered."
+    }
+  ]
+}

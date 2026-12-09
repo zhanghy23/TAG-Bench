@@ -1,0 +1,452 @@
+{
+  "version": 2,
+  "name": "space-huggers-target-plan",
+  "description": "Space Huggers is a side-scrolling sci-fi action platformer about assaulting procedurally generated alien bases. The player controls one or more armed space soldiers, moving, jumping, climbing, dodging, shooting, and throwing grenades through destructible terrain and props while eliminating all enemies. Levels contain varied enemy types, crates, barrels, weather, hazards, particles, and debug/editor overlays; progression advances to a newly generated level after the enemy count reaches zero, while deaths and respawns are managed through remaining lives and checkpoint areas.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "A weak enemy is created for the level",
+      "expectedOutcome": "A humanoid enemy with a green body is visible in the playfield."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A normal enemy is created for the level",
+      "expectedOutcome": "A humanoid enemy with a blue body and orange-yellow eyes is visible in the playfield."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "A red enemy type is created for the level",
+      "expectedOutcome": "A humanoid enemy with a red body and yellow eyes is visible in the playfield."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "An elite enemy is created for the level",
+      "expectedOutcome": "A humanoid enemy with a white body and red eyes is visible in the playfield."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A grenade-carrying enemy is created for the level",
+      "expectedOutcome": "A humanoid enemy with a purple body and black eyes is visible in the playfield."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A large enemy variant is created for the level",
+      "expectedOutcome": "A humanoid enemy is visible with a body height between 1.2 and 1.4 times the height of a standard enemy body of the same type."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A wood crate prop is created in the level",
+      "expectedOutcome": "A crate-shaped prop with an orange-brown color is visible in the playfield."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A metal crate prop is created in the level",
+      "expectedOutcome": "A crate-shaped prop with a pale blue-white color is visible in the playfield."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "An explosive crate prop is created in the level",
+      "expectedOutcome": "A crate-shaped prop with a dark gray color is visible in the playfield."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A metal barrel prop is created in the level",
+      "expectedOutcome": "A barrel-shaped prop with a pale blue-white color is visible in the playfield."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "An explosive barrel prop is created in the level",
+      "expectedOutcome": "A barrel-shaped prop with a dark gray color is visible in the playfield."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A high-explosive barrel prop is created in the level",
+      "expectedOutcome": "A barrel-shaped prop with a red color is visible in the playfield."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A water barrel prop is created in the level",
+      "expectedOutcome": "A barrel-shaped prop with a blue color is visible in the playfield."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A rock prop is created in the level",
+      "expectedOutcome": "A rock-shaped gray prop is visible in the playfield."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A lava rock prop is created in the level",
+      "expectedOutcome": "A rock-shaped prop with a yellow body and red additive glow is visible in the playfield."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "A grenade object is created in the playfield",
+      "expectedOutcome": "A round grenade object is visible in the playfield."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A damageable character receives damage that reduces its health to zero",
+      "expectedOutcome": "The character changes from an upright living pose into a falling or collapsed dead-body pose."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A living character receives nonlethal damage",
+      "expectedOutcome": "The character turns white on at least one rendered frame within 0.25 seconds, then returns to its prior coloration."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "All active players have been dead for more than 9 seconds",
+      "expectedOutcome": "The current level view is replaced by a reset level view with a living player at the checkpoint area."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "In a one-player game, the only player has been dead for more than 2 seconds while lives remain",
+      "expectedOutcome": "A new living player character appears at the checkpoint position."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "In multiplayer, all players have been dead for more than 2 seconds while lives remain",
+      "expectedOutcome": "Living player characters reappear at the checkpoint area."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The level-completion delay has elapsed after the enemy count reaches zero",
+      "expectedOutcome": "The playfield changes to a newly generated level view with terrain and base layout replacing the previous layout."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A player-join input is accepted for an empty player slot",
+      "expectedOutcome": "An additional player character appears at the checkpoint area."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A second or later player character is created",
+      "expectedOutcome": "The new player character is visible with a body color distinct from the first player's default color."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A left movement input is active for a living non-rolling player character",
+      "expectedOutcome": "The player character faces left, and its horizontal position shifts left across subsequent rendered frames."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A right movement input is active for a living non-rolling player character",
+      "expectedOutcome": "The player character faces right, and its horizontal position shifts right across subsequent rendered frames."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A grounded player jump input is accepted",
+      "expectedOutcome": "The player character leaves the ground and moves upward from the takeoff point."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A player continues holding jump while already moving upward during the jump-height window",
+      "expectedOutcome": "The player character's vertical position continues to rise for at least one rendered frame after the held-jump condition is true."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A wall-climbing player jump input is accepted",
+      "expectedOutcome": "The player character leaves the wall-climb contact and moves upward away from the wall."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A character touches a ladder and vertical movement input is active",
+      "expectedOutcome": "The character enters a ladder-climbing pose on the ladder and moves vertically along it."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A ladder-climbing character is no longer touching any ladder",
+      "expectedOutcome": "The character is no longer drawn in the ladder-climbing pose."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A player starts a dodge while standing on the ground",
+      "expectedOutcome": "The player character rotates into a rolling animation while moving horizontally along the ground."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A player starts a dodge while airborne and past the spawn safety interval",
+      "expectedOutcome": "The player character rotates into a rolling animation while airborne and gains upward motion during the roll."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A rolling player overlaps a living enemy and the hit is nonlethal",
+      "expectedOutcome": "The enemy turns white on at least one rendered frame within 0.25 seconds, then returns to its prior coloration."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A rolling player overlaps a living enemy and the hit reduces the enemy's health to zero",
+      "expectedOutcome": "The enemy changes into a falling or collapsed dead-body pose."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The player throw command is accepted while the character has at least one grenade and is not dodge rolling",
+      "expectedOutcome": "A round grenade appears at the character and moves away from the character."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The player throw input occurs while the character has zero grenades and is not dodge rolling",
+      "expectedOutcome": "No new round grenade object appears from the character during that throw input."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A newly spawned player is damaged during the spawn safety interval",
+      "expectedOutcome": "The player remains in a living character pose and does not change into a collapsed dead-body pose from that hit."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A character moving upward hits a destructible tile above its head",
+      "expectedOutcome": "The struck tile disappears from the level, leaving an empty space where the tile had been."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "A character is crushed by a falling crushing object from above",
+      "expectedOutcome": "A burst of blood particles appears at the character's position, and the character disappears or changes into a destroyed dead-body state."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A burnable object begins burning instantly",
+      "expectedOutcome": "Flame particles appear attached to the object."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A burnable object's pending burn delay elapses",
+      "expectedOutcome": "Flame particles appear attached to the object."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A burning game object is within a water burst radius",
+      "expectedOutcome": "The object's flame particles disappear, and the object moves away from the center of the water burst."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A burning object's burn timer elapses",
+      "expectedOutcome": "Attached flame particles are no longer visible on the object after the timer elapses."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "A water barrel is destroyed",
+      "expectedOutcome": "A water burst appears at the barrel's position, and the barrel disappears."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "A non-water, non-explosive prop is destroyed",
+      "expectedOutcome": "The prop disappears from the playfield and a burst of debris particles matching the prop's color appears at its position."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "An explosive prop is destroyed",
+      "expectedOutcome": "The prop disappears from the playfield, a burst of debris particles appears at its position, and an explosion burst appears at the same position."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "A grenade has existed for more than 3 seconds",
+      "expectedOutcome": "The grenade disappears and an explosion burst appears at its last position."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A weapon trigger is held when the weapon is ready to fire",
+      "expectedOutcome": "A bullet projectile appears at the weapon muzzle and travels away from the weapon, the weapon visibly recoils from its firing angle, and a tan shell-casing particle appears at the weapon and moves away from it."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A living enemy's automatic shoot timer is active while its held weapon is ready to fire",
+      "expectedOutcome": "A bullet projectile appears at the enemy weapon muzzle and travels away from the enemy, and the weapon visibly recoils from its firing angle."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "A bullet exhausts its travel range without hitting an object or tile",
+      "expectedOutcome": "The bullet disappears and a particle puff appears at its last position."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "A bullet overlaps an opposing non-dodging character and the damage is nonlethal",
+      "expectedOutcome": "The bullet disappears on contact, and the hit character turns white on at least one rendered frame within 0.25 seconds."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "A bullet overlaps an opposing non-dodging character and the damage reduces the character's health to zero",
+      "expectedOutcome": "The bullet disappears on contact, and the hit character changes into a falling or collapsed dead-body pose."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "A bullet overlaps a character that is currently dodge rolling",
+      "expectedOutcome": "The bullet continues past the rolling character without disappearing at the overlap point."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "A bullet overlaps a same-team character",
+      "expectedOutcome": "The bullet continues past the same-team character, and the character does not turn white or change into a dead-body pose from that overlap."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "A bullet collides with a glass tile",
+      "expectedOutcome": "The glass tile disappears from the level, leaving an empty space where the glass tile had been."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "A bullet collides with a dirt tile and the dirt-destruction chance succeeds",
+      "expectedOutcome": "The dirt tile disappears from the level, leaving an empty space where the tile had been."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "A bullet collides with a dirt tile and the dirt-destruction chance fails",
+      "expectedOutcome": "The dirt tile remains visible in the same position after the bullet impact."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "A bullet collides with a destructible non-glass, non-dirt tile and the tile-destruction chance succeeds",
+      "expectedOutcome": "The struck tile disappears from the level, leaving an empty space where the tile had been."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "A bullet collides with an indestructible solid tile",
+      "expectedOutcome": "The bullet disappears at the tile surface, a yellow-orange impact particle burst appears, and the solid tile remains visible in the same position."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "A bullet collides with a surviving damageable non-character game object",
+      "expectedOutcome": "The bullet disappears at the contact point, and impact particles appear at that contact point."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "An explosion includes a movable game object within its blast radius",
+      "expectedOutcome": "The object moves away from the explosion center after the explosion burst appears."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "An explosion includes a destructible terrain tile within its tile-destruction radius",
+      "expectedOutcome": "The affected terrain tile disappears from the level, leaving an empty space where the tile had been."
+    },
+    {
+      "targetId": "target-064",
+      "condition": "A dirt collision tile is drawn for the level",
+      "expectedOutcome": "A ground tile with the level's dirt coloration is visible in the terrain."
+    },
+    {
+      "targetId": "target-065",
+      "condition": "A horizontal pipe tile is drawn for a base structure",
+      "expectedOutcome": "A horizontal pipe-like tile is visible as part of the base floor or ceiling."
+    },
+    {
+      "targetId": "target-066",
+      "condition": "A vertical pipe tile is drawn for a base structure",
+      "expectedOutcome": "A vertical pipe-like tile is visible as part of the base wall."
+    },
+    {
+      "targetId": "target-067",
+      "condition": "A glass tile is drawn for a base structure",
+      "expectedOutcome": "A cyan translucent glass tile is visible in the base structure."
+    },
+    {
+      "targetId": "target-068",
+      "condition": "A ladder tile is drawn for the level",
+      "expectedOutcome": "A vertical ladder segment is visible in the playfield."
+    },
+    {
+      "targetId": "target-069",
+      "condition": "A background window tile is drawn for a base structure",
+      "expectedOutcome": "A cyan translucent window is visible in the background of the base."
+    },
+    {
+      "targetId": "target-070",
+      "condition": "Rain precipitation is selected for a level",
+      "expectedOutcome": "Slanted rain particles fall across the sky area of the playfield."
+    },
+    {
+      "targetId": "target-071",
+      "condition": "Snow precipitation is selected for a level",
+      "expectedOutcome": "White snow particles fall across the sky area of the playfield."
+    },
+    {
+      "targetId": "target-072",
+      "condition": "A living enemy first reacts to seeing the player",
+      "expectedOutcome": "The enemy faces toward the player and its horizontal position remains unchanged for at least one rendered frame."
+    },
+    {
+      "targetId": "target-073",
+      "condition": "A grounded living enemy first reacts to seeing the player and its jump branch is selected",
+      "expectedOutcome": "The enemy leaves the ground and moves upward while facing toward the player."
+    },
+    {
+      "targetId": "target-074",
+      "condition": "A grenade-type enemy is facing the remembered player position and its grenade-throw branch is selected",
+      "expectedOutcome": "A round grenade appears at the enemy and moves away from the enemy."
+    },
+    {
+      "targetId": "target-075",
+      "condition": "A multiplayer player moves outside the gameplay window while another living player remains on-screen and ground exists below the offscreen player",
+      "expectedOutcome": "The offscreen player is relocated to the other living player's position and becomes visible near that player."
+    },
+    {
+      "targetId": "target-076",
+      "condition": "A multiplayer player moves outside the gameplay window while another living player remains active and no ground exists below the offscreen player",
+      "expectedOutcome": "The offscreen player is not relocated to the other player; the player changes into a dead or falling body state."
+    },
+    {
+      "targetId": "target-077",
+      "condition": "A player is at the left level boundary while leftward movement would carry it past the boundary",
+      "expectedOutcome": "The player remains inside the level at the left edge and does not move beyond the playable terrain boundary."
+    },
+    {
+      "targetId": "target-078",
+      "condition": "A non-child game object falls below the bottom kill boundary of the level",
+      "expectedOutcome": "The object disappears from the playfield after crossing below the level."
+    },
+    {
+      "targetId": "target-079",
+      "condition": "A player is airborne, descending, pressing horizontally into a wall, and horizontal movement is blocked",
+      "expectedOutcome": "The player remains adjacent to the wall across consecutive rendered frames in a wall-contact movement state."
+    },
+    {
+      "targetId": "target-080",
+      "condition": "Exactly one living player is present during camera update",
+      "expectedOutcome": "The visible world scrolls while the player moves, and the player character remains visible in the gameplay view."
+    },
+    {
+      "targetId": "target-081",
+      "condition": "Multiple living players are present during camera update",
+      "expectedOutcome": "The visible world scrolls, and the living player characters are visible in the gameplay view."
+    },
+    {
+      "targetId": "target-082",
+      "condition": "The main gameplay HUD is rendered",
+      "expectedOutcome": "A centered text line is visible near the bottom of the canvas showing the labels \"Level\", \"Lives\", and \"Enemies\" with numeric values after each label."
+    },
+    {
+      "targetId": "target-083",
+      "condition": "A new game has just been reset and the first level HUD is rendered",
+      "expectedOutcome": "The bottom HUD text shows \"Level 1\" and \"Lives 10\"."
+    },
+    {
+      "targetId": "target-084",
+      "condition": "The sky background is rendered for the gameplay view",
+      "expectedOutcome": "The canvas background shows a vertical sky gradient with star points drawn over it."
+    },
+    {
+      "targetId": "target-085",
+      "condition": "A parallax background layer is rendered for the level",
+      "expectedOutcome": "A colored background terrain silhouette is visible behind the main playfield terrain."
+    },
+    {
+      "targetId": "target-086",
+      "condition": "A checkpoint object is rendered in the playfield",
+      "expectedOutcome": "A checkpoint flag with a vertical pole is visible in the playfield."
+    },
+    {
+      "targetId": "target-087",
+      "condition": "The title and credit overlay opacity is positive during rendering",
+      "expectedOutcome": "A centered title reading \"SPACE HUGGERS\" is drawn near the upper part of the canvas over the game view."
+    },
+    {
+      "targetId": "target-088",
+      "condition": "A living character is grounded and walking during rendering",
+      "expectedOutcome": "The character body alternates between two walking animation poses across consecutive rendered frames."
+    },
+    {
+      "targetId": "target-089",
+      "condition": "A living character is airborne and not climbing during rendering",
+      "expectedOutcome": "The character is drawn in an airborne body pose rather than a standing or walking pose."
+    }
+  ]
+}

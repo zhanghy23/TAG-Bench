@@ -1,0 +1,328 @@
+{
+  "schemaVersion": 1,
+  "benchmark": "TAG-Bench",
+  "version": "v8.3",
+  "requirementsPolicy": "frozen-existing-targets-do-not-regenerate",
+  "games": [
+    {
+      "id": "radius-raid",
+      "name": "Radius Raid",
+      "type": "俯视角射击",
+      "targetCount": 52,
+      "targets": "targets/radius-raid.json",
+      "sha256": "0ee1ecdc0b04070c2da77d52252c76b895da418cd7f16bc056487ea76035ecb6"
+    },
+    {
+      "id": "elematter",
+      "name": "Elematter",
+      "type": "元素塔防",
+      "targetCount": 58,
+      "targets": "targets/elematter.json",
+      "sha256": "a4d27f6c67fefdfa67353f4bbe9dfb998b7c61b35bb3cf4a4b0ff4777b553bff"
+    },
+    {
+      "id": "highway-404",
+      "name": "Highway 404",
+      "type": "公路赛车",
+      "targetCount": 47,
+      "targets": "targets/highway-404.json",
+      "sha256": "86cfdac8597d43a4abd2cb91ced83980bb65b01377425d2945b4e90dfb9aff5f"
+    },
+    {
+      "id": "kuro-neko-market",
+      "name": "Kuro Neko Market",
+      "type": "猫咪鱼票分拣",
+      "targetCount": 36,
+      "targets": "targets/kuro-neko-market.json",
+      "sha256": "2d73295b99d3740ef5ac6a89808a58c302d34e8e6b06f6f44a613866acca13cb"
+    },
+    {
+      "id": "13-steps-to-escape",
+      "name": "13 Steps to Escape",
+      "type": "步数解谜",
+      "targetCount": 75,
+      "targets": "targets/13-steps-to-escape.json",
+      "sha256": "a305fcbbb14455dd71a15cf07309899f74a605b9730ac6fbe7d9137cad85eeb5"
+    },
+    {
+      "id": "tiny-yurts",
+      "name": "Tiny Yurts",
+      "type": "聚落路径规划",
+      "targetCount": 95,
+      "targets": "targets/tiny-yurts.json",
+      "sha256": "aa31a302357519b31b9048c800dc8165cf9850288cbfd0c5fdbcf7a3a4eed443"
+    },
+    {
+      "id": "casual-crusade",
+      "name": "Casual Crusade",
+      "type": "卡牌铺路冒险",
+      "targetCount": 74,
+      "targets": "targets/casual-crusade.json",
+      "sha256": "2c2c86f6f3235c7c95ee068172375e339a44836084c08d465302ce748441042f"
+    },
+    {
+      "id": "necrotic-commander",
+      "name": "Necrotic Commander",
+      "type": "亡灵法术策略",
+      "targetCount": 38,
+      "targets": "targets/necrotic-commander.json",
+      "sha256": "e9d5346f1e8319b88a8dce891e81352fed7adef9f4b6b8c50534c15e43bf8c0b"
+    },
+    {
+      "id": "space-huggers",
+      "name": "Space Huggers",
+      "type": "程序化横版射击",
+      "targetCount": 89,
+      "targets": "targets/space-huggers.json",
+      "sha256": "e731f9876206a2f0f5f7873e792a6f5ae440efc75f8848c32718ed8982125d17"
+    },
+    {
+      "id": "catculus",
+      "name": "Catculus",
+      "type": "猫咪数理解谜",
+      "targetCount": 44,
+      "targets": "targets/catculus.json",
+      "sha256": "85d142a7b3a1e34588f58159cdf35ee7705f1f8d15721dbaaeb6f0161d87b68f"
+    },
+    {
+      "id": "non-mewtonian-cat",
+      "name": "Non-Mewtonian Cat",
+      "type": "物理解谜冒险",
+      "targetCount": 41,
+      "targets": "targets/non-mewtonian-cat.json",
+      "sha256": "7ee3a60d5a32448fb6b5d5fef0fb9c81d3c6b96162a231b8e4696bbf098872bf"
+    },
+    {
+      "id": "stolen-sword",
+      "name": "Stolen Sword",
+      "type": "横版动作冒险",
+      "targetCount": 76,
+      "targets": "targets/stolen-sword.json",
+      "sha256": "435d3c81b5d2dc75ddd4bc99b7643eca4226150755f1100a3ec09c8cde6c4c2e"
+    },
+    {
+      "id": "catapoolt",
+      "name": "Catapoolt",
+      "type": "弹射生存",
+      "targetCount": 47,
+      "targets": "targets/catapoolt.json",
+      "sha256": "3c3de2421ac5b40d4ce6501c94f57e991d14e72c4b5a9d3a9831d25139d9e070"
+    },
+    {
+      "id": "super-castle-game",
+      "name": "Super Castle Game",
+      "type": "城堡建造解谜",
+      "targetCount": 38,
+      "targets": "targets/super-castle-game.json",
+      "sha256": "c65c554d96e351ef93964245ee105d2d4fed06cae616716f1ba456e7058cb7d9"
+    },
+    {
+      "id": "witchcat",
+      "name": "Witchcat",
+      "type": "季节切换冒险",
+      "targetCount": 65,
+      "targets": "targets/witchcat.json",
+      "sha256": "3f2f87c65d817cf721a162a8dc7877bf5352b8754dbd15c7353a8b7fa69e6c4a"
+    },
+    {
+      "id": "the-neatness",
+      "name": "The Neatness",
+      "type": "第一人称线谜",
+      "targetCount": 38,
+      "targets": "targets/the-neatness.json",
+      "sha256": "7154d0b66682443a924f175af114b22210b4a7930b6de596862bfba3ab149af0"
+    },
+    {
+      "id": "q1k3",
+      "name": "Q1K3",
+      "type": "三维第一人称射击",
+      "targetCount": 35,
+      "targets": "targets/q1k3.json",
+      "sha256": "9d1d608dafa446e0392ed82aeff2c4ab58e9a4111f346f0eb74d52db5abca7d1"
+    },
+    {
+      "id": "island-not-found",
+      "name": "Island Not Found",
+      "type": "第一人称岛屿探索",
+      "targetCount": 38,
+      "targets": "targets/island-not-found.json",
+      "sha256": "ac33cc3ec4d8d527012c99ef32f3e4859172e23dfb4a13e4020e378ff1d28a28"
+    },
+    {
+      "id": "rainbow-assault",
+      "name": "Rainbow Assault",
+      "type": "动作与战斗",
+      "targetCount": 41,
+      "targets": "targets/rainbow-assault.json",
+      "sha256": "a260da2a2c6c24384b0ac96ee2f10b292f94a12547576d86abaa540a2c58ec96"
+    },
+    {
+      "id": "lepricons-rush",
+      "name": "Lepricons Rush",
+      "type": "动作与战斗",
+      "targetCount": 32,
+      "targets": "targets/lepricons-rush.json",
+      "sha256": "dadeb87fad45e8c54135f7dc09e0e5d169b2e2b41ace299a2f797368a4f953cc"
+    },
+    {
+      "id": "shooooooot",
+      "name": "Shooooooot!!",
+      "type": "动作与战斗",
+      "targetCount": 40,
+      "targets": "targets/shooooooot.json",
+      "sha256": "1afc43eafb68e961bdd82fe294d20f549600da8545cc90f50df13d77242df580"
+    },
+    {
+      "id": "fight-back",
+      "name": "Fight Back",
+      "type": "动作与战斗",
+      "targetCount": 33,
+      "targets": "targets/fight-back.json",
+      "sha256": "0c5e975c983fd804ba7486b7a4ba7a9dac7c0fa51141e525c4e0f0169149cdbf"
+    },
+    {
+      "id": "prism-paddock",
+      "name": "Prism Paddock",
+      "type": "策略与经营",
+      "targetCount": 57,
+      "targets": "targets/prism-paddock.json",
+      "sha256": "a672de57b3c5dedfb9f27fc0ee272ac02d5e946f88ddd28ab834465c9f16e8c0"
+    },
+    {
+      "id": "dewdrop-farm",
+      "name": "Dewdrop Farm",
+      "type": "策略与经营",
+      "targetCount": 72,
+      "targets": "targets/dewdrop-farm.json",
+      "sha256": "11b7c71181a027e2703959709d9c2856277a7d814c37874c14973867c1b22c99"
+    },
+    {
+      "id": "idle-necromancer",
+      "name": "Idle Necromancer",
+      "type": "策略与经营",
+      "targetCount": 50,
+      "targets": "targets/idle-necromancer.json",
+      "sha256": "dbd24b078e0ea6cfdbb16ad790163a789ceca63a74f8827c9f6ed709e13296dd"
+    },
+    {
+      "id": "the-rainbow-is-right-there",
+      "name": "The Rainbow Is Right There",
+      "type": "策略与经营",
+      "targetCount": 58,
+      "targets": "targets/the-rainbow-is-right-there.json",
+      "sha256": "797fca505a853a8a665e362f6a5ee086ab851b48c86c427b01dd42b670e45aa3"
+    },
+    {
+      "id": "7-huenicorns",
+      "name": "7 Huenicorns",
+      "type": "策略与经营",
+      "targetCount": 69,
+      "targets": "targets/7-huenicorns.json",
+      "sha256": "5303a8eef893fecb782c496e2e9019fc6bd0d9f16e2c427e49de458a2354e6f4"
+    },
+    {
+      "id": "match3",
+      "name": "Match3",
+      "type": "解谜与逻辑",
+      "targetCount": 50,
+      "targets": "targets/match3.json",
+      "sha256": "8893e4c98224104936be54d479ac84310e54fa8ff3551b350be366aa14d4ebb0"
+    },
+    {
+      "id": "unicorn-storm",
+      "name": "Unicorn Storm",
+      "type": "解谜与逻辑",
+      "targetCount": 94,
+      "targets": "targets/unicorn-storm.json",
+      "sha256": "1001d5cb2f8b0947feab1c9c9860cefa952b7966c004c5acef91ef10986e8c7d"
+    },
+    {
+      "id": "oh-no-my-rainbow",
+      "name": "Oh No My Rainbow",
+      "type": "解谜与逻辑",
+      "targetCount": 24,
+      "targets": "targets/oh-no-my-rainbow.json",
+      "sha256": "2c2e6d154c315368943cbf1f21563c262e32e5ecc4fddcf9b14a818d72863d6f"
+    },
+    {
+      "id": "an-http-story",
+      "name": "An HTTP Story",
+      "type": "解谜与逻辑",
+      "targetCount": 52,
+      "targets": "targets/an-http-story.json",
+      "sha256": "8fb21fa49f4d6133e6e14d3090f1f4cb34ef220ab5f9945aa2775281035d430f"
+    },
+    {
+      "id": "rainbow-run",
+      "name": "Rainbow Run",
+      "type": "物理与技巧",
+      "targetCount": 54,
+      "targets": "targets/rainbow-run.json",
+      "sha256": "70b306ee69ae76e4473e0b7437dd8b944c6067977cd596872a019a712f2ed203"
+    },
+    {
+      "id": "rainbowhoof",
+      "name": "Rainbowhoof",
+      "type": "物理与技巧",
+      "targetCount": 45,
+      "targets": "targets/rainbowhoof.json",
+      "sha256": "1d874747760c0c506fbfb82ce12895bed5363710a05be10f53eaf3cc8b9b0e72"
+    },
+    {
+      "id": "rainbow-runner",
+      "name": "Rainbow Runner",
+      "type": "物理与技巧",
+      "targetCount": 24,
+      "targets": "targets/rainbow-runner.json",
+      "sha256": "5a2cb9379ba8e28ffca3e5d0d2f79871faabba3a29ccd38b9f3020335355dac9"
+    },
+    {
+      "id": "tube-masters",
+      "name": "Tube Masters",
+      "type": "物理与技巧",
+      "targetCount": 24,
+      "targets": "targets/tube-masters.json",
+      "sha256": "18c67187a18c88b22e3fbfc9a46981ea0a702f7549c340b34e948e19632fbf15"
+    },
+    {
+      "id": "spacepi",
+      "name": "SpacePi",
+      "type": "物理与技巧",
+      "targetCount": 63,
+      "targets": "targets/spacepi.json",
+      "sha256": "2bc2205cc99139c87c69008a7688775c8b090c6ca334c1d11b85dc44f8248629"
+    },
+    {
+      "id": "space-garden",
+      "name": "Space Garden",
+      "type": "探索与冒险",
+      "targetCount": 58,
+      "targets": "targets/space-garden.json",
+      "sha256": "df203a873195a6f5c09fa0fbbd5928ac7d79f0c7dcd0bbfd16831fc44b20018b"
+    },
+    {
+      "id": "lost-robot",
+      "name": "Lost Robot",
+      "type": "探索与冒险",
+      "targetCount": 34,
+      "targets": "targets/lost-robot.json",
+      "sha256": "98500f6d435bec8a43fb8ba9bf4327db59a109792761f0d67dfc961a60a9fd31"
+    },
+    {
+      "id": "lost-island",
+      "name": "Lost Island",
+      "type": "探索与冒险",
+      "targetCount": 39,
+      "targets": "targets/lost-island.json",
+      "sha256": "3dec75b11c40691bd489aec53b3fc6ef45981af4dbbcd0499e42366d7356a911"
+    },
+    {
+      "id": "save-the-lost-friend",
+      "name": "Save the Lost Friend",
+      "type": "探索与冒险",
+      "targetCount": 109,
+      "targets": "targets/save-the-lost-friend.json",
+      "sha256": "af4c6cd9bff29b5fb17bcb9b3caee12bba227eaabfbc61c17b6b6bff6bf9e301"
+    }
+  ]
+}

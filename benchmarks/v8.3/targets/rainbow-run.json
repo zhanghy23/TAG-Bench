@@ -1,0 +1,277 @@
+{
+  "version": 2,
+  "name": "rainbow-run-targets",
+  "description": "Rainbow Run is a colorful endless runner about guiding a unicorn along a rainbow road, collecting crystals and power-up drops while avoiding lane obstacles and road-edge falls. The player uses lane changes, jumps, slides, and menu controls to survive, gather crystals, and extend each run. Runs end on a results screen, earned crystals support upgrades, and best distance progression is reflected back on the title screen.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The initial game page has completed setup on the title screen",
+      "expectedOutcome": "The UI shows the rainbow title text \"RAINBOW RUN\", a best-distance plate ending in \"m\", a \"CRYSTALS\" plate, and menu buttons labeled \"START\", \"UPGRADES\", and either \"SOUND: ON\" or \"SOUND: OFF\"."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The START button is activated on the title screen",
+      "expectedOutcome": "The title menu is replaced by the running gameplay view; the title text and title menu buttons are absent, and a pause control is visible over the gameplay."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The UPGRADES button is activated on the title screen",
+      "expectedOutcome": "The screen changes to an upgrades menu showing the heading \"UPGRADES\", a \"CRYSTALS\" plate, and upgrade option buttons with rank text containing a number, \"/\", and each upgrade cap."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A new active run begins after the player state is reset",
+      "expectedOutcome": "The gameplay HUD shows a distance plate ending in \"m\" near the top center, a crystal-count plate near the top-right edge, and a lives display containing 2 life markers."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The active running gameplay UI is rendered",
+      "expectedOutcome": "A dark rounded pause button appears near the upper-left corner with two white vertical bars inside it."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "Active running gameplay advances far enough for the displayed distance counter to reach its next meter value",
+      "expectedOutcome": "The distance plate near the top center changes from its immediately previous number to a new number ending in \"m\"."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The pause control is activated during active running gameplay",
+      "expectedOutcome": "A translucent dark overlay covers the gameplay, the text \"PAUSED\" appears, and menu buttons labeled \"RESUME\" and \"QUIT\" are visible."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The game is paused and the RESUME button is activated",
+      "expectedOutcome": "The pause overlay, \"PAUSED\" text, and pause menu buttons disappear, returning to the running gameplay view with the pause control visible."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The game is paused and the QUIT button is activated",
+      "expectedOutcome": "The game leaves the paused run and returns to the title screen with the \"RAINBOW RUN\" title and the \"START\", \"UPGRADES\", and sound menu buttons visible."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The BACK button is activated from the upgrades menu",
+      "expectedOutcome": "The upgrades heading and upgrade buttons disappear, and the title screen returns with the \"RAINBOW RUN\" title and the \"START\", \"UPGRADES\", and sound menu buttons visible."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A completed run reaches the death screen with recorded distance and collected-crystal values",
+      "expectedOutcome": "A translucent dark overlay covers the gameplay, the death overlay shows the rainbow heading \"RUN OVER\", a distance value ending in \"m\", a line beginning with \"+\" and ending with \"CRYSTALS\", and the prompt \"TAP TO CONTINUE\" near the bottom of the screen."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The death screen is displayed and the player taps or clicks",
+      "expectedOutcome": "The death overlay disappears and the title screen returns with the \"RAINBOW RUN\" title and the \"START\", \"UPGRADES\", and sound menu buttons visible."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The ArrowLeft lane command is processed during active running gameplay while the adjacent screen-left lane is available",
+      "expectedOutcome": "The runner leaves the current lane and moves toward the adjacent lane on the screen-left side of the track."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The ArrowRight lane command is processed during active running gameplay while the adjacent screen-right lane is available",
+      "expectedOutcome": "The runner leaves the current lane and moves toward the adjacent lane on the screen-right side of the track."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The ArrowUp jump command is processed during active running gameplay while jumping is available",
+      "expectedOutcome": "The runner rises above the running surface while continuing forward along the track."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The ArrowDown slide command is processed during active running gameplay while sliding is available",
+      "expectedOutcome": "The runner lowers into a sliding posture on the track while continuing forward."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A jump command is processed during active running gameplay while the runner is sliding and slide cancellation is available",
+      "expectedOutcome": "The runner leaves the lowered sliding posture and returns to an upright running posture without rising above the running surface."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A jump command is processed during active running gameplay while the runner is sliding and slide cancellation is unavailable",
+      "expectedOutcome": "The runner remains in the lowered sliding posture and does not rise above the running surface within the next 0.5 seconds."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A slide command is processed during active running gameplay while the runner is airborne and jump cancellation is available",
+      "expectedOutcome": "Within the next 0.5 seconds, the runner descends toward the running surface and does not remain on its immediately previous upward jump arc."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A slide command is processed during active running gameplay while the runner is airborne and jump cancellation is unavailable",
+      "expectedOutcome": "The runner remains airborne on its current arc and does not enter the lowered sliding posture within the next 0.5 seconds."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A screen-left lane-change command is processed during active running gameplay while the runner is already in the outer screen-left lane, charge is inactive, and invincibility is inactive",
+      "expectedOutcome": "Within 1 second, the runner moves sideways off the screen-left road edge, the lives display contains exactly 1 fewer life marker than it contained immediately before the command, and the running gameplay remains visible if at least 1 life marker remains."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A screen-left lane-change command is processed during active running gameplay while the runner is already in the outer screen-left lane and charge is active",
+      "expectedOutcome": "The runner remains on the road in the screen-left outer lane, the charge meter remains visible, and the lives display contains the same number of life markers as immediately before the command."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A screen-left lane-change command is processed during active running gameplay while the runner is already in the outer screen-left lane, charge is inactive, and invincibility is active",
+      "expectedOutcome": "The runner remains on the road in the screen-left outer lane, and the lives display contains the same number of life markers as immediately before the command."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The player takes a hit during active running gameplay while exactly 1 life marker is shown and invincibility is not active",
+      "expectedOutcome": "The lives display reaches 0 life markers and the run transitions into the death-screen overlay with the \"TAP TO CONTINUE\" prompt."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The active running gameplay is in an invincibility-frames state while the runner is not falling, swooping, or dying",
+      "expectedOutcome": "During the invincibility interval, the unicorn alternates between rendered frames where it is visible and rendered frames where it is hidden, while the road and HUD remain visible."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The runner collects a crystal at a visible pickup position during active running gameplay",
+      "expectedOutcome": "The crystal is no longer visible at the pickup position, and the crystal-count plate near the top-right edge shows a number exactly 1 higher than it showed immediately before the pickup."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A crystal is within magnet attraction range during active running gameplay while the runner is on the track and the crystal is outside the immediate pickup radius",
+      "expectedOutcome": "Across the next 0.5 seconds, the crystal leaves its prior path position and moves toward the runner before it is collected or passes out of view."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A shield drop is present ahead during active running gameplay",
+      "expectedOutcome": "A golden spinning octahedron-shaped pickup is visible above the road."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The runner collects a shield drop during active running gameplay",
+      "expectedOutcome": "The collected drop disappears, and a translucent golden shield bubble appears around the unicorn."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The runner takes a non-falling hit during active running gameplay while the shield bubble is visible and invincibility is inactive",
+      "expectedOutcome": "Within the next rendered frame, the shield bubble is no longer visible and the lives display contains the same number of life markers as immediately before the hit."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The runner collects a wings drop during active running gameplay",
+      "expectedOutcome": "The collected drop disappears, and a pair of wings becomes visible on the unicorn."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The runner takes a falling hit during active running gameplay while wings are visible and invincibility is inactive",
+      "expectedOutcome": "Within 1 second, the unicorn performs a swooping recovery motion back toward the road, the wings remain visible during the recovery, and the lives display contains the same number of life markers as immediately before the hit."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The runner collects a charge drop during active running gameplay",
+      "expectedOutcome": "The collected drop disappears, and a horizontal charge meter appears below the lives display."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "An active charge overlaps an obstacle in the runner's lane during active running gameplay",
+      "expectedOutcome": "The obstacle breaks into visible fragments and is removed from the road, while the lives display contains the same number of life markers as immediately before the overlap."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The active charge meter depletes during active running gameplay",
+      "expectedOutcome": "The horizontal charge meter below the lives display disappears."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The runner reaches a crystal during active charge while the crystal is inside the charge pickup range",
+      "expectedOutcome": "The crystal disappears from the track, and the crystal-count plate near the top-right edge increases by 1 compared with immediately before the pickup."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The runner collects a heart drop during active running gameplay while the current lives count is below the maximum lives count",
+      "expectedOutcome": "The collected drop disappears, and within the next rendered frame the lives display contains exactly 1 additional life marker compared with immediately before collection."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The runner overlaps a blocking obstacle during active running gameplay while charge is inactive, invincibility is inactive, the runner is on the track, and no pass-through state is active",
+      "expectedOutcome": "The obstacle breaks into visible fragments, and within the next rendered frame the lives display contains exactly 1 fewer life marker than it contained immediately before the overlap."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The runner reaches a high obstacle in the same lane during active running gameplay while sliding low enough to pass under it",
+      "expectedOutcome": "The runner passes under the high obstacle with no obstacle fragments appearing, and the lives display contains the same number of life markers as immediately before reaching the obstacle."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The runner reaches a low obstacle in the same lane during active running gameplay while airborne high enough to pass over it",
+      "expectedOutcome": "The runner passes over the low obstacle with no obstacle fragments appearing, and the lives display contains the same number of life markers as immediately before reaching the obstacle."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The runner overlaps an obstacle during active running gameplay while invincibility is active",
+      "expectedOutcome": "The lives display contains the same number of life markers as immediately before the overlap."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "An affordable, not-maxed upgrade option is activated from the upgrades menu",
+      "expectedOutcome": "The selected upgrade option's displayed rank changes from N/C to (N+1)/C, and the crystals total shown on the upgrades menu changes from its previous number to that previous number minus the price number that was shown on the selected upgrade option immediately before activation."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "An unaffordable, not-maxed upgrade option is activated from the upgrades menu",
+      "expectedOutcome": "The upgrades menu remains visible, the selected upgrade option's displayed rank is unchanged from immediately before activation, and the crystals total is unchanged from immediately before activation."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A completed run reaches the death screen after recording a new best distance",
+      "expectedOutcome": "The death overlay includes the text \"NEW BEST!\" in addition to the run-over information and the \"TAP TO CONTINUE\" prompt."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The title screen is shown after a completed run recorded a new best distance",
+      "expectedOutcome": "The best-distance plate displays the completed run's distance in meters instead of the previous best value."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The upgrades menu is displaying a not-maxed upgrade row",
+      "expectedOutcome": "That upgrade row label includes the upgrade name, a rank shown as a number followed by \"/\" and its cap, and a price number after the rank text."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The upgrades menu is displaying a maxed upgrade row",
+      "expectedOutcome": "That upgrade row label includes the upgrade name and its cap rank shown as cap-number, \"/\", cap-number, with no price number after the rank text."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "An upgrade row is selected from the upgrades menu",
+      "expectedOutcome": "The selected upgrade row is visibly highlighted, and the flavor-description panel displays text for that selected upgrade."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A straight road segment is visible ahead during active running gameplay",
+      "expectedOutcome": "The visible rainbow road continues forward without a lateral bend through that segment."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A screen-left curving road segment is visible ahead during active running gameplay",
+      "expectedOutcome": "The visible rainbow road bends toward the screen-left side through that segment."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "A low obstacle is present ahead in a lane during active running gameplay",
+      "expectedOutcome": "A short block-like obstacle appears close to the road surface in that lane, with open space above it."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "A high obstacle is present ahead in a lane during active running gameplay",
+      "expectedOutcome": "An overhead obstacle appears in that lane with a visible gap between the road surface and the obstacle body."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "A gate obstacle is present ahead in a lane during active running gameplay",
+      "expectedOutcome": "A gate-shaped obstacle appears in that lane with side posts, a horizontal bar, and an additional upper block above the bar."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "A tower obstacle is present ahead in a lane during active running gameplay",
+      "expectedOutcome": "A tall solid obstacle rises from the road surface in that lane with no visible under-gap."
+    }
+  ]
+}

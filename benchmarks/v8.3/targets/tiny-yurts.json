@@ -1,0 +1,482 @@
+{
+  "version": 2,
+  "name": "Tiny Yurts Core Behavior",
+  "description": "A pastoral grid-based strategy game where the player connects yurts to animal farms by drawing limited path tiles. The objective is to keep farms tended by routing settlers along paths, manage path placement and deletion, and survive as new farms, yurts, ponds, trees, animals, and seasonal time progression appear. Play is primarily mouse-driven with drag-to-build paths, deletion and grid assistance controls, plus pause, sound, fullscreen, restart, and menu controls. The game progresses through timed reveals, spawns, animal growth and breeding, path rewards, farm warnings, and ends when a farm remains underserved for too long.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The initial game presentation layout has completed setup",
+      "expectedOutcome": "A grass-colored game container fills the viewport, and the SVG playfield is centered inside it."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The menu overlay reveal sequence has completed",
+      "expectedOutcome": "The menu overlay shows the title \"Tiny Yurts\" and two buttons labeled \"Fullscreen\" and \"Start\"."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The initial menu screen has completed setup with no stored highscore available",
+      "expectedOutcome": "A menu overlay is visible with a button labeled \"Start\", and the menu text shows the tip \"Tip: Left click & drag to connect yurts to\" followed by \"farms, or delete paths with right click.\""
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The Start button is accepted while the menu playfield is shown in its angled zoomed-in presentation",
+      "expectedOutcome": "The menu overlay is no longer visible, and the main gameplay playfield is visible in an unrotated view."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A new active game begins from the menu while the path inventory is at its reset value",
+      "expectedOutcome": "The path tile counter displays \"18\"."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The early active game reaches the score-counter reveal moment",
+      "expectedOutcome": "The animal score counters are visible on the HUD."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The early active game reaches the path-tile indicator reveal moment",
+      "expectedOutcome": "The path-tile indicator is visible on the HUD."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The early active game reaches the clock reveal moment",
+      "expectedOutcome": "The clock display is visible on the HUD."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The early active game reaches the pause-control reveal moment",
+      "expectedOutcome": "The pause control is visible on the HUD."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The pause control is accepted during active gameplay after pausing is enabled",
+      "expectedOutcome": "The pause control changes from a pause-bars symbol to a play symbol while the gameplay playfield remains visible."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The pause control is accepted while gameplay is paused",
+      "expectedOutcome": "The pause control changes to a two-vertical-bars pause symbol while the gameplay playfield remains visible."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The grid toggle control is accepted during gameplay when the standard grid lock is off",
+      "expectedOutcome": "The standard grid overlay is visible, and the standard grid button shows a grid/hash icon."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The grid toggle control is accepted during gameplay when the standard grid lock is on",
+      "expectedOutcome": "The standard grid overlay is hidden, and the standard grid button shows an A-shaped automatic-mode icon."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The red grid toggle control is accepted during gameplay when the red grid lock is off",
+      "expectedOutcome": "The red delete grid overlay is visible, and the red grid button shows a delete-box icon."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The red grid toggle control is accepted during gameplay when the red grid lock is on",
+      "expectedOutcome": "The red delete grid overlay is hidden, and the red grid button shows a right-mouse-button icon."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The active-game clock update reaches the January month phase while the clock HUD is visible",
+      "expectedOutcome": "The clock month text reads \"Jan\"."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The active-game clock update reaches the February month phase while the clock HUD is visible",
+      "expectedOutcome": "The clock month text reads \"Feb\"."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The active-game clock updates while the clock HUD is visible",
+      "expectedOutcome": "The clock hand is shown at a different angle than in the immediately preceding rendered clock update."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The first active-game object spawn cycle creates the starting trees",
+      "expectedOutcome": "Nine tree cells are visible on the playfield."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The first active-game pond spawn chooses the large-pond branch and a valid position is available",
+      "expectedOutcome": "A pond occupying a 6 by 4 cell area appears on the playfield."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A pond shape is rendered on the playfield",
+      "expectedOutcome": "The pond appears as a blue water area with a blurred blue shade around its edge."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The first active-game farm spawn has a valid position",
+      "expectedOutcome": "A fenced farm appears on the playfield."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A newly spawned farm with a predefined starting path reaches its delayed starting-path creation moment",
+      "expectedOutcome": "A short visible path segment appears connected to the farm."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A new farm is created on cells that contain visible trees",
+      "expectedOutcome": "The trees inside the new farm footprint disappear as the farm appears."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The fish-farm spawn opportunity occurs after the fish-farm threshold while no fish farm exists and a large pond is available",
+      "expectedOutcome": "A fish farm appears on the pond with a visible stone path segment at the pond edge."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A stone path segment is rendered on the playfield",
+      "expectedOutcome": "The segment is displayed as a light gray dotted line."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A yurt spawn opportunity has a valid position",
+      "expectedOutcome": "A yurt appears on the playfield with a short starting path segment next to it."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A newly spawned yurt reaches its delayed starting-path creation moment",
+      "expectedOutcome": "A short visible path segment appears connected to the yurt."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A newly spawned yurt reaches its resident-arrival moment",
+      "expectedOutcome": "Two person icons appear at the yurt."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A yurt rotation to a new facing direction is accepted",
+      "expectedOutcome": "The yurt has a short starting path segment on the new facing side, and the previous short starting path segment is absent."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A valid left-click path drag begins while the standard grid lock is off",
+      "expectedOutcome": "The standard grid overlay and hazard guide lines become visible on the playfield."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A left-click path drag begins on a non-yurt buildable grid cell during active gameplay",
+      "expectedOutcome": "A path drag indicator is visible at the drag-start cell."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A valid left-click path drag update reaches an adjacent grid cell before the placement is finalized",
+      "expectedOutcome": "A visible drag preview line is drawn from the drag-start cell toward the adjacent cell."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A pointer release ends a left-click path drag while the standard grid is in automatic mode",
+      "expectedOutcome": "The standard grid overlay, hazard guide lines, and path drag indicator are not visible."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A delete-mode pointer drag is active over the playfield",
+      "expectedOutcome": "The red delete grid overlay is visible and the standard grid overlay is hidden."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A pointer release ends delete-mode dragging while the red delete grid is in automatic mode",
+      "expectedOutcome": "The red delete grid overlay and red hazard guide lines are not visible."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A left-click drag path placement is accepted between two adjacent non-yurt cells while at least one path tile remains in inventory",
+      "expectedOutcome": "A new visible path segment is drawn between the previous cell and the adjacent cell, and the path tile counter decreases by 1 from its pre-placement displayed number."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A left-click drag path placement is accepted from one cell into the cell directly above while at least one path tile remains in inventory",
+      "expectedOutcome": "A new visible path segment is drawn from the previous cell to the cell directly above it."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A left-click drag path placement is accepted from one cell into the cell directly above and to the right while at least one path tile remains in inventory",
+      "expectedOutcome": "A new visible diagonal path segment is drawn from the previous cell to the cell above and to the right."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "A left-click drag path placement is accepted from one cell into the cell directly to the right while at least one path tile remains in inventory",
+      "expectedOutcome": "A new visible path segment is drawn from the previous cell to the cell directly to the right."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A left-click drag path placement is accepted from one cell into the cell directly below and to the right while at least one path tile remains in inventory",
+      "expectedOutcome": "A new visible diagonal path segment is drawn from the previous cell to the cell below and to the right."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A left-click drag path placement is accepted from one cell into the cell directly below while at least one path tile remains in inventory",
+      "expectedOutcome": "A new visible path segment is drawn from the previous cell to the cell directly below it."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A left-click drag path placement is accepted from one cell into the cell directly below and to the left while at least one path tile remains in inventory",
+      "expectedOutcome": "A new visible diagonal path segment is drawn from the previous cell to the cell below and to the left."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A left-click drag path placement is accepted from one cell into the cell directly to the left while at least one path tile remains in inventory",
+      "expectedOutcome": "A new visible path segment is drawn from the previous cell to the cell directly to the left."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "A left-click drag path placement is accepted from one cell into the cell directly above and to the left while at least one path tile remains in inventory",
+      "expectedOutcome": "A new visible diagonal path segment is drawn from the previous cell to the cell above and to the left."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "A left-click drag connection from a yurt to a farm is completed during active gameplay",
+      "expectedOutcome": "A visible path of connected tiles is drawn between the yurt and the farm."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "A new path is created through grid cells containing visible trees during active gameplay",
+      "expectedOutcome": "The trees in the path cells disappear as the new visible path is drawn."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "A drag path placement reaches a valid adjacent non-yurt cell while the path tile counter is at zero",
+      "expectedOutcome": "The path tile counter displays \"!\" and no new path segment appears at that placement."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A drag path placement reaches an adjacent cell that is already connected to the drag-start cell by the same path",
+      "expectedOutcome": "The browser pointer cursor is shown as a not-allowed cursor and no additional path segment is drawn between those two cells."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A left-click path drag update remains in the same grid cell as the previous drag cell",
+      "expectedOutcome": "No path preview segment is visible from that drag update."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "A left-click path drag update reaches a grid cell more than one cell away horizontally from the previous drag cell",
+      "expectedOutcome": "No path preview segment is visible from that drag update."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "A right-click path deletion is accepted on an existing path during active gameplay",
+      "expectedOutcome": "The selected visible path is removed from the playfield."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "A left-click path deletion is accepted on an existing path while the red delete grid lock is on",
+      "expectedOutcome": "The selected visible path is removed from the playfield."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "A path tile is removed while the path inventory displayed count is below 99",
+      "expectedOutcome": "The selected visible path tile is removed and the path tile counter increases by 1 from its pre-removal displayed number."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "A path deletion request targets a fixed yurt starting path during active gameplay",
+      "expectedOutcome": "The yurt's short starting path segment remains visible during the next 0.5 seconds."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "The periodic path inventory reward begins while the path inventory displayed count is below 99",
+      "expectedOutcome": "The path tile counter displays \"+9\" and then returns to a numeric path count during the reward sequence."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "The periodic path inventory reward opportunity occurs while the path tile counter displays \"99\"",
+      "expectedOutcome": "The path tile counter continues to display \"99\" and does not switch to \"+9\" during the next 3 seconds."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "A newly spawned ox farm reaches its first scheduled animal-arrival moment",
+      "expectedOutcome": "One ox appears inside the farm."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "A newly spawned ox farm reaches its third scheduled animal-arrival moment",
+      "expectedOutcome": "A third ox appears inside the farm."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "A newly spawned goat farm reaches its first scheduled animal-arrival moment",
+      "expectedOutcome": "One goat appears inside the farm."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "A newly spawned goat farm reaches its third scheduled animal-arrival moment",
+      "expectedOutcome": "A third goat appears inside the farm."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "A newly spawned fish farm reaches its first scheduled fish-arrival moment",
+      "expectedOutcome": "One fish appears in the fish farm."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "A newly spawned fish farm reaches its fifth scheduled fish-arrival moment",
+      "expectedOutcome": "A fifth fish appears in the fish farm."
+    },
+    {
+      "targetId": "target-064",
+      "condition": "A new ox is added to the playfield",
+      "expectedOutcome": "The ox counter area is visible, and the ox counter displays a number one greater than its displayed number before the ox was added."
+    },
+    {
+      "targetId": "target-065",
+      "condition": "A new goat is added to the playfield",
+      "expectedOutcome": "The goat counter area is visible, and the goat counter displays a number one greater than its displayed number before the goat was added."
+    },
+    {
+      "targetId": "target-066",
+      "condition": "A new fish is added to the playfield",
+      "expectedOutcome": "The fish counter area is visible, and the fish counter displays a number one greater than its displayed number before the fish was added."
+    },
+    {
+      "targetId": "target-067",
+      "condition": "An ox update occurs while the ox has a movement target more than 1 SVG unit away, the ox's current rotation differs from the target angle by more than 0.1 radians, and the proposed movement is not blocked by another ox",
+      "expectedOutcome": "The ox's rendered body position and body orientation both change between consecutive animation frames."
+    },
+    {
+      "targetId": "target-068",
+      "condition": "A goat update occurs while the goat has a movement target more than 1 SVG unit away, the goat's current rotation differs from the target angle by more than 0.1 radians, and the proposed movement is not blocked by another goat",
+      "expectedOutcome": "The goat's rendered body position and body orientation both change between consecutive animation frames."
+    },
+    {
+      "targetId": "target-069",
+      "condition": "A fish update occurs while the fish has a movement target more than 1 SVG unit away, the fish's current rotation differs from the target angle by more than 0.1 radians, and the proposed movement is not blocked by another fish",
+      "expectedOutcome": "The fish's rendered body position and body orientation both change between consecutive animation frames."
+    },
+    {
+      "targetId": "target-070",
+      "condition": "A farm assigns an available same-type person a route to an undersupplied farm over connected paths",
+      "expectedOutcome": "A person icon leaves its yurt and travels along the drawn path toward the farm."
+    },
+    {
+      "targetId": "target-071",
+      "condition": "A person at a farm begins a return-home route over connected paths",
+      "expectedOutcome": "The person icon leaves the farm and travels along the drawn path toward its yurt."
+    },
+    {
+      "targetId": "target-072",
+      "condition": "A person reaches the fish-service tick while at a fish farm",
+      "expectedOutcome": "The fish bodies in that fish farm change to the orange fish color one after another."
+    },
+    {
+      "targetId": "target-073",
+      "condition": "A person begins leaving a fish farm after the service duration",
+      "expectedOutcome": "The person icon leaves the fish farm and travels along the drawn path toward its yurt; the fish bodies in that fish farm change to the shaded water color one after another."
+    },
+    {
+      "targetId": "target-074",
+      "condition": "A farm warning is toggled on",
+      "expectedOutcome": "A warning marker is visible on the farm."
+    },
+    {
+      "targetId": "target-075",
+      "condition": "A farm warning is toggled off",
+      "expectedOutcome": "The farm warning marker is no longer visible."
+    },
+    {
+      "targetId": "target-076",
+      "condition": "An animal warning is toggled on",
+      "expectedOutcome": "A warning marker is visible on the animal."
+    },
+    {
+      "targetId": "target-077",
+      "condition": "An animal warning is toggled off",
+      "expectedOutcome": "The animal warning marker is no longer visible."
+    },
+    {
+      "targetId": "target-078",
+      "condition": "An ox farm upgrade is accepted while the farm has two visible adult oxen",
+      "expectedOutcome": "The two adult oxen display love indicators, and one baby ox appears at the farm."
+    },
+    {
+      "targetId": "target-079",
+      "condition": "A goat farm upgrade is accepted while the farm has two visible adult goats",
+      "expectedOutcome": "The two adult goats display love indicators, and one baby goat appears at the farm."
+    },
+    {
+      "targetId": "target-080",
+      "condition": "An ox farm upgrade is accepted while the farm has three visible adult oxen and fewer than five total visible oxen",
+      "expectedOutcome": "The three adult oxen display love indicators, and two baby oxen appear at the farm."
+    },
+    {
+      "targetId": "target-081",
+      "condition": "A fish farm upgrade is accepted while the farm has fewer than nine visible fish",
+      "expectedOutcome": "Four additional fish appear in the fish farm."
+    },
+    {
+      "targetId": "target-082",
+      "condition": "An ox farm upgrade is rejected because the farm already has at least five visible oxen",
+      "expectedOutcome": "The farm's visible ox count remains at its pre-upgrade count and no love indicators appear at that farm during the next 9 seconds."
+    },
+    {
+      "targetId": "target-083",
+      "condition": "A goat farm upgrade is rejected while the farm has six visible goats",
+      "expectedOutcome": "The farm's visible goat count remains six and no love indicators appear at that farm during the next 9 seconds."
+    },
+    {
+      "targetId": "target-084",
+      "condition": "A fish farm upgrade is rejected because the farm already has at least nine visible fish",
+      "expectedOutcome": "The farm's visible fish count remains at its pre-upgrade count during the next 11 seconds."
+    },
+    {
+      "targetId": "target-085",
+      "condition": "A baby ox becomes an adult during active gameplay",
+      "expectedOutcome": "The ox changes from baby rendering to adult rendering, and the ox horns are visible."
+    },
+    {
+      "targetId": "target-086",
+      "condition": "A baby fish reaches adulthood during active gameplay",
+      "expectedOutcome": "The fish changes from baby rendering to adult rendering."
+    },
+    {
+      "targetId": "target-087",
+      "condition": "A farm warning reaches the maximum overflow threshold during active gameplay",
+      "expectedOutcome": "A game-over overlay with buttons labeled \"Restart\" and \"Menu\" appears within 1 second."
+    },
+    {
+      "targetId": "target-088",
+      "condition": "The terminal game-over camera transition begins for the lost farm",
+      "expectedOutcome": "The playfield is rotated and zoomed toward the lost farm, and the animal counters, clock, path-tile indicator, and pause control are hidden."
+    },
+    {
+      "targetId": "target-089",
+      "condition": "The game-over overlay content reveal sequence completes",
+      "expectedOutcome": "The overlay shows the header text \"Game Over\", the sentence \"Too few people could tend to this farm in time.\", and a button labeled \"Overlay On/Off\"."
+    },
+    {
+      "targetId": "target-090",
+      "condition": "The game-over screen is shown with the current game score available",
+      "expectedOutcome": "The game-over overlay includes a text label beginning with \"Score:\"."
+    },
+    {
+      "targetId": "target-091",
+      "condition": "The game-over screen is shown with oxen, goats, and fishes counted",
+      "expectedOutcome": "The game-over overlay shows ox, goat, and fish icons, each followed by a multiplication sign and a numeric count."
+    },
+    {
+      "targetId": "target-092",
+      "condition": "The game-over screen is shown with yurt, ox, goat, and fish counts available",
+      "expectedOutcome": "The game-over overlay includes a numeric text label ending with \"settlers\", and the number after \"Score:\" equals the displayed settlers number plus the displayed ox, goat, and fish counts."
+    },
+    {
+      "targetId": "target-093",
+      "condition": "The Restart button is accepted on the game-over screen",
+      "expectedOutcome": "The game-over overlay disappears and the main gameplay playfield is visible again."
+    },
+    {
+      "targetId": "target-094",
+      "condition": "A new active game begins from the game-over restart flow",
+      "expectedOutcome": "The path tile counter displays \"18\"."
+    },
+    {
+      "targetId": "target-095",
+      "condition": "The Menu button is accepted on the game-over screen",
+      "expectedOutcome": "The game-over overlay is replaced by the menu overlay with a button labeled \"Start\"."
+    }
+  ]
+}

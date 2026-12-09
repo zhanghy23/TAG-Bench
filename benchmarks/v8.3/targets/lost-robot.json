@@ -1,0 +1,177 @@
+{
+  "version": 2,
+  "name": "Lost Robot Gameplay Suite",
+  "description": "Lost Robot is a top-down robot navigation puzzle game about steering a small robot through selectable maze-like maps. The player uses differential drive controls to move and rotate the robot, collects point items, opens doors when linked pickups are collected, avoids obstacle collisions that reduce score, and tries to reach the cyan goal quickly. The game starts from a title screen, moves through a map selection screen that displays saved scores and times, then runs timed gameplay with a visible HUD and returns to map selection after a level is completed.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game page is first presented before startup initialization has enabled play",
+      "expectedOutcome": "A full-screen title screen is visible with the heading \"LOST ROBOT\" and a disabled start button labeled \"Loading … Please wait.\""
+    },
+    {
+      "targetId": "target-002",
+      "condition": "Startup initialization completes while the title screen is shown",
+      "expectedOutcome": "The title screen remains visible and the start button label changes to \"Start\"."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The enabled Start button is activated on the title screen",
+      "expectedOutcome": "The title screen is hidden and the \"CHOOSE A MAP\" level selection screen is shown."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The level selection menu is populated while the level selection screen is being shown",
+      "expectedOutcome": "Under the \"CHOOSE A MAP\" heading, the screen displays map selection buttons whose visible labels include a map number line, a \"Points:\" line, and a \"Time:\" line."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The level selection menu is populated for a map that has a saved completion state",
+      "expectedOutcome": "That map's selection button shows a \"Time:\" line in MM:SS:mmm format with at least one digit from 1 through 9."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A level is selected from the level selection screen",
+      "expectedOutcome": "The level selection screen is hidden and the gameplay view is shown."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A level has begun and the robot is not disabled while the map timer is running",
+      "expectedOutcome": "The gameplay HUD shows a time readout in the upper-left corner of the canvas and a points readout below the time readout."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The map timer continues running during active gameplay while the robot is enabled",
+      "expectedOutcome": "The visible time readout advances; within 2 seconds of gameplay video, the seconds portion of the time display increases by at least 1."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A gameplay map is rendered during active play",
+      "expectedOutcome": "The robot is visible in the playfield."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A gameplay map containing the goal is rendered before the robot reaches the goal radius",
+      "expectedOutcome": "A cyan circular goal marker is visible at the goal location in the playfield."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The robot enters the goal radius while it is enabled during active play",
+      "expectedOutcome": "A white overlay is visible over the gameplay canvas, and the time and points readouts are drawn inside the central half of the canvas."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The scheduled post-goal return delay elapses after the robot has reached the goal",
+      "expectedOutcome": "The gameplay view is hidden and the level selection screen is shown."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The Escape key is accepted during active gameplay while the robot is enabled",
+      "expectedOutcome": "The gameplay view is hidden and the level selection screen is shown."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The camera mode toggle is newly accepted during active gameplay while fixed camera mode is active",
+      "expectedOutcome": "The gameplay camera switches to robot-relative view, with the map rotated so the robot's current heading is oriented upward in the view."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The camera mode toggle is newly accepted during active gameplay while robot-relative camera mode is active",
+      "expectedOutcome": "The gameplay camera switches back to fixed-map view, with the map drawn in its normal unrotated orientation instead of being kept aligned to the robot heading."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "During active gameplay, the robot receives equal forward acceleration on its left and right drives",
+      "expectedOutcome": "While the condition is maintained, the robot body translates in the direction its nose faces and its orientation stays unchanged."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "During active gameplay, the robot receives equal backward acceleration on its left and right drives",
+      "expectedOutcome": "While the condition is maintained, the robot body translates opposite the direction its nose faces and its orientation stays unchanged."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "During active gameplay, the robot receives forward acceleration on the left drive and backward acceleration on the right drive",
+      "expectedOutcome": "While the condition is maintained, the robot rotates right in place without translating across the map."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "During active gameplay, the robot receives backward acceleration on the left drive and forward acceleration on the right drive",
+      "expectedOutcome": "While the condition is maintained, the robot rotates left in place without translating across the map."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "During active gameplay, the robot receives forward acceleration on only the left drive",
+      "expectedOutcome": "While the condition is maintained, the robot turns right while translating forward."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "During active gameplay, the robot receives forward acceleration on only the right drive",
+      "expectedOutcome": "While the condition is maintained, the robot turns left while translating forward."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "During active gameplay, the robot receives backward acceleration on only the left drive",
+      "expectedOutcome": "While the condition is maintained, the robot turns left while translating backward."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "During active gameplay, the robot receives backward acceleration on only the right drive",
+      "expectedOutcome": "While the condition is maintained, the robot turns right while translating backward."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "During active gameplay, the robot receives no nonzero drive acceleration",
+      "expectedOutcome": "While the condition is maintained, the robot's visible position and orientation remain unchanged."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "During active gameplay, the left robot drive has nonzero forward acceleration while the robot is rendered",
+      "expectedOutcome": "An arrow is drawn on the left drive pointing toward the robot's front."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "During active gameplay, the left robot drive has nonzero backward acceleration while the robot is rendered",
+      "expectedOutcome": "An arrow is drawn on the left drive pointing toward the robot's rear."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "During active gameplay, the left robot drive has zero acceleration while the robot is rendered",
+      "expectedOutcome": "No arrow is drawn on the left drive."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The robot collides with an obstacle while the point-loss cooldown is expired",
+      "expectedOutcome": "The visible points readout decreases by 10 from its pre-collision value."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The robot collides with an obstacle while the point-loss cooldown is active",
+      "expectedOutcome": "The visible points readout remains unchanged during that collision."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The robot enters the pickup radius of an uncollected collectible that has no active door-opening trigger listener",
+      "expectedOutcome": "The collectible changes from a filled circle to a hollow shell, and the visible points readout increases by 100."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The robot enters the pickup radius of an uncollected collectible that has an active door-opening trigger listener",
+      "expectedOutcome": "The collectible changes from a filled circle to a hollow shell, the visible points readout increases by 100, and the linked door changes from a blocking door segment to an open gap."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "An open door's closed state is applied during gameplay",
+      "expectedOutcome": "The open gap changes back into a visible blocking door segment."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The robot moves while turbo mode is active",
+      "expectedOutcome": "Colored trail segments appear behind the robot as it moves."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "Movement input is received while the robot is disabled after reaching the goal",
+      "expectedOutcome": "The robot remains stationary while the white fade overlay remains on the gameplay view."
+    }
+  ]
+}

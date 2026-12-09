@@ -1,0 +1,267 @@
+{
+  "version": 2,
+  "name": "Space Shooter Core Behavior",
+  "description": "A neon-styled top-down space shooter in which the player pilots a ship through a scrolling starfield, avoids and destroys incoming circular enemies, collects timed powerups, and survives as long as possible. The core loop is movement, automatic or held firing, enemy destruction, score gain, health management, and level progression through kill thresholds, with menu, pause, stats, credits, and game-over screens framing each run.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game page has finished its initial load and setup",
+      "expectedOutcome": "The game shows the menu screen with a visible PLAY button."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The PLAY button is activated while the menu screen is showing",
+      "expectedOutcome": "The menu screen is replaced by the active gameplay view."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The active gameplay scene is rendered",
+      "expectedOutcome": "The playfield shows a dark layered space background with star points, grid lines, a radial dark vignette, and horizontal scanline bands behind the entities and HUD."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The gameplay view is first rendered for a newly reset run",
+      "expectedOutcome": "The HUD SCORE value reads 000000, the PROGRESS bar has no filled segment extending from its left edge, and a level notification showing 01 is visible in the gameplay view."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The initial gameplay instruction display timer is active during gameplay rendering",
+      "expectedOutcome": "Instruction text is visible over the gameplay view."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The gameplay viewport position changes during active play",
+      "expectedOutcome": "The background star and grid layers shift their positions relative to the fixed 800-by-600 viewport while the HUD remains fixed in place."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The pause key is pressed during active gameplay",
+      "expectedOutcome": "The gameplay view changes to the paused view with PAUSED text over the frozen gameplay image."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The paused view has been entered from active gameplay",
+      "expectedOutcome": "The paused view shows the frozen gameplay image with PAUSED text and visible RESUME and MENU buttons."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The RESUME button is activated while the paused view is showing",
+      "expectedOutcome": "The paused overlay is removed and active gameplay is shown again."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The MENU button is activated from the paused screen and the return-to-menu confirmation is accepted",
+      "expectedOutcome": "The game returns to the menu screen with the PLAY button visible."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The Up movement input is held while the player ship is alive during active gameplay",
+      "expectedOutcome": "The player ship's position shifts upward in the playfield on subsequent frames while the input remains held."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The Down movement input is held while the player ship is alive during active gameplay and the Up movement input is not held",
+      "expectedOutcome": "The player ship's position shifts downward in the playfield on subsequent frames while the input remains held."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The Left movement input is held while the player ship is alive during active gameplay",
+      "expectedOutcome": "The player ship's position shifts leftward in the playfield on subsequent frames while the input remains held."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The Right movement input is held while the player ship is alive during active gameplay and the Left movement input is not held",
+      "expectedOutcome": "The player ship's position shifts rightward in the playfield on subsequent frames while the input remains held."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player ship reaches the right boundary of the playfield while alive",
+      "expectedOutcome": "The player ship remains fully inside the playfield with its right edge aligned to the playfield boundary."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The weapon cooldown has completed during active gameplay while autofire is enabled and triple shot is not active",
+      "expectedOutcome": "One bullet line segment originates from the player ship and travels away from it."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The weapon cooldown has completed during active gameplay while autofire is disabled, the mouse button is held, and triple shot is not active",
+      "expectedOutcome": "One bullet line segment originates from the player ship and travels away from it."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The weapon cooldown has completed during active gameplay while triple shot is active",
+      "expectedOutcome": "Three bullet line segments originate from the player ship in a spread pattern."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The weapon cooldown has completed during active gameplay while the fast-shot powerup is active and firing is accepted",
+      "expectedOutcome": "A non-white bullet line segment originates from the player ship."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The weapon cooldown has completed during active gameplay after the triple-shot powerup timer has expired and firing is accepted",
+      "expectedOutcome": "Exactly one bullet line segment originates from the player ship."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A non-piercing bullet collides with an enemy during active gameplay",
+      "expectedOutcome": "The bullet line disappears after the impact and hit particle effects appear at the enemy."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A piercing bullet collides with an enemy it has not already hit before reaching its hit limit",
+      "expectedOutcome": "Hit particle effects appear at the enemy and the bullet line continues past the impact point."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A piercing bullet collides with its fourth distinct enemy during active gameplay",
+      "expectedOutcome": "Hit particle effects appear at the enemy and the bullet line disappears after the impact."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A bullet collides with a visible enemy and the enemy remains alive after the hit",
+      "expectedOutcome": "Hit particle effects appear at the enemy, the enemy flashes, and a health bar is shown above the enemy with a filled segment that does not span the full background bar width."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A non-spawning enemy is destroyed during active gameplay",
+      "expectedOutcome": "The destroyed enemy is absent from the playfield, an explosion effect appears at its position, and within the next rendered gameplay frame the SCORE display changes from its pre-destruction six-digit value to a six-digit value with a greater numeric value."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A spawning enemy is destroyed during active gameplay",
+      "expectedOutcome": "The destroyed enemy is absent from the playfield, an explosion effect appears at its position, within the next rendered gameplay frame the SCORE display changes from its pre-destruction six-digit value to a six-digit value with a greater numeric value, and four smaller circular enemies appear around that position."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A visible enemy with spawning capability completes its spawn interval during active gameplay",
+      "expectedOutcome": "A new enemy appears at the spawning enemy's position."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "An enemy is spawned from the top edge of the playfield",
+      "expectedOutcome": "A circular enemy appears along the top boundary and moves downward into the playfield."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A visible enemy of the orbiting type updates during active gameplay",
+      "expectedOutcome": "The enemy's position changes around the player ship on successive gameplay frames."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A visible enemy of the grower type updates during active gameplay",
+      "expectedOutcome": "The enemy circle expands outward from its center on successive gameplay frames."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A visible enemy of the direct-homing type updates during active gameplay",
+      "expectedOutcome": "The enemy circle moves along a path toward the player ship on successive gameplay frames."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A visible enemy of the random-direction type updates during active gameplay",
+      "expectedOutcome": "The enemy circle moves along a straight path on successive gameplay frames."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A visible enemy of the wavering homing type updates during active gameplay",
+      "expectedOutcome": "The enemy advances toward the player ship along a path that bends side-to-side on successive gameplay frames."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A powerup drop is generated after an enemy is destroyed",
+      "expectedOutcome": "A rectangular powerup item appears at the destroyed enemy's position."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A powerup item is visible during gameplay rendering",
+      "expectedOutcome": "The item is drawn as a rectangular box with a black outer border, a gray inner border, a dark interior, colored label text, and a translucent highlight across the upper half."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A living player ship collects a powerup item",
+      "expectedOutcome": "The powerup item disappears, collection particle effects appear at the item position, and the corresponding powerup indicator in the HUD shows an active timer bar."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A powerup timer is active during gameplay HUD rendering",
+      "expectedOutcome": "The corresponding powerup label is drawn in bright white and a horizontal timer bar is visible to the right of that label."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A powerup timer reaches zero during gameplay",
+      "expectedOutcome": "The corresponding HUD powerup timer bar is no longer drawn for that powerup label."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A health powerup timer is active while the player health bar is not full",
+      "expectedOutcome": "The filled portion of the player health bar extends to the right during successive gameplay frames until it reaches the full bar width or the timer ends."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "A slow-enemies powerup timer is active during gameplay",
+      "expectedOutcome": "A translucent blue overlay covers the gameplay view and visible enemies are drawn with a blue-tinted overlay."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The player is taking contact damage from an enemy during active gameplay",
+      "expectedOutcome": "Damage particle effects appear at the player ship, and the gameplay layer is drawn at changing horizontal or vertical offsets on successive gameplay frames."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "The player health bar is rendered while the player is taking contact damage and still alive",
+      "expectedOutcome": "Particle effects appear at the right end of the health bar's filled portion, and the filled portion of the health bar retracts leftward on subsequent frames while damage continues."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "The player death sequence begins during active gameplay",
+      "expectedOutcome": "Explosion effects appear around the player ship, and the gameplay layer is drawn at changing horizontal or vertical offsets on successive gameplay frames."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "The game-over screen is showing after a run has ended",
+      "expectedOutcome": "The frozen gameplay image is overlaid with PLAY AGAIN and MENU buttons, and a results table displays the labels SCORE, LEVEL, KILLS, BULLETS, POWERUPS, and TIME beside the run's values."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The PLAY AGAIN button is activated on the game-over screen",
+      "expectedOutcome": "The game-over screen is replaced by the active gameplay view for a new run."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The MENU button is activated on the game-over screen",
+      "expectedOutcome": "The game returns to the menu screen with the PLAY button visible."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The gameplay HUD renders while the player health is full",
+      "expectedOutcome": "The HEALTH label is visible beside a dark 10-pixel-high health bar whose colored filled segment spans the full background bar width with a lighter highlight across the upper half."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The gameplay HUD renders while the player health is above zero and below full health and the player is not currently taking contact damage",
+      "expectedOutcome": "The HEALTH label is visible beside a dark 10-pixel-high health bar whose colored filled segment starts at the left edge and ends inside the background bar before the right edge."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "The gameplay HUD renders while the current kill count is greater than zero and less than the level target",
+      "expectedOutcome": "The PROGRESS label is visible beside a progress bar whose filled segment starts at the left edge and ends inside the background bar before the right edge."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "The active game reaches the kill threshold for advancing from the current level to the next level",
+      "expectedOutcome": "A level notification appears in the gameplay view showing the new level number, and the PROGRESS bar is reset with no filled segment extending from its left edge."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "The minimap is rendered during active gameplay",
+      "expectedOutcome": "A rectangular minimap with a visible border is shown on the HUD, a translucent rectangle inside it marks the current viewport, and a 2-by-2 player marker appears at the player's scaled position."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "A visible enemy is within the world area represented by the minimap",
+      "expectedOutcome": "A colored 2-by-2 square marker appears on the minimap at the enemy's scaled position."
+    }
+  ]
+}

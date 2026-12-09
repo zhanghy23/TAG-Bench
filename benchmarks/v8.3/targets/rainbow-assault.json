@@ -1,0 +1,212 @@
+{
+  "version": 2,
+  "name": "Unicorn Soldier Shooter",
+  "description": "A side-scrolling arcade action game where the player controls a unicorn-themed soldier, starts from a menu, moves and jumps through a purple fantasy battlefield, shoots enemies, collects power-ups, builds score, and tries to survive escalating enemy waves including flying enemies and bosses. The game uses keyboard/touch-style movement, jumping, aiming, firing, and an on-screen joystick, with HUD feedback for health and score and a mission-failure screen when health is depleted.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The initial page setup completes before gameplay has started",
+      "expectedOutcome": "A menu overlay is visible over the game presentation with a start button shown before the player character begins active play."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The start menu button is activated while the initial menu overlay is visible",
+      "expectedOutcome": "The menu overlay disappears and the gameplay view is shown with the player character and HUD visible."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The gameplay HUD is visible in a new run before any score is earned",
+      "expectedOutcome": "The HUD shows a \"HEALTH\" label with a health bar and a \"SCORE\" label with the score text \"00000\"."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The gameplay background is rendered during active play",
+      "expectedOutcome": "The background shows a purple sky, six rounded hill silhouettes, four dark castle-like structures, and a ground strip across the bottom of the gameplay area."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The player character is rendered during active gameplay",
+      "expectedOutcome": "The player character appears as a unicorn-themed soldier with two visible legs, a green armor block on its body, and a rectangular gun extending from the character."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The right movement control is held during active gameplay",
+      "expectedOutcome": "The player character moves to the right across the gameplay area while the control remains held."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The left movement control is held during active gameplay",
+      "expectedOutcome": "The player character moves to the left across the gameplay area while the control remains held."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The jump control is pressed while the player character is standing during active gameplay",
+      "expectedOutcome": "The player character leaves the ground and follows an upward jump arc."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The falling player character reaches the ground level during active gameplay",
+      "expectedOutcome": "The player character lands with its feet on the ground and stops descending."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The left movement control is held while the player character is at the left edge of the current camera view during active gameplay",
+      "expectedOutcome": "The player character stays inside the gameplay view with its left side aligned at the left camera boundary instead of moving off the left edge."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The player character moves beyond 45% of the gameplay view width from the left side during active gameplay",
+      "expectedOutcome": "The world scenery and ground scroll left across the canvas while the player character remains visible in the gameplay view."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The on-screen joystick is dragged to the right from its neutral position",
+      "expectedOutcome": "The joystick knob is displayed to the right of the center of the joystick base."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The on-screen joystick is released after being dragged away from its neutral position",
+      "expectedOutcome": "The joystick knob returns to the center of the joystick base."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The fire control is pressed while the player has the normal weapon ready, is facing right, and is not aiming upward",
+      "expectedOutcome": "One projectile appears at the player character and travels to the right across the gameplay area."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The fire control is pressed while the player has the normal weapon ready, is facing left, and is not aiming upward",
+      "expectedOutcome": "One projectile appears at the player character and travels to the left across the gameplay area."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The fire control is pressed while the player has the normal weapon ready and is aiming upward",
+      "expectedOutcome": "One projectile appears above the player character and travels upward through the gameplay area."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The fire control is pressed while the player has the fan weapon ready and is not aiming upward",
+      "expectedOutcome": "Three projectiles appear at the player character in a spread: one travels straight in the facing direction, one travels diagonally upward in that direction, and one travels diagonally downward in that direction."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The fire control is pressed while the player has the fan weapon ready and is aiming upward",
+      "expectedOutcome": "Three projectiles appear above the player character in an upward spread: one travels straight upward, one travels diagonally up-left, and one travels diagonally up-right."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A soldier enemy spawn is selected during active gameplay",
+      "expectedOutcome": "A dark unicorn enemy appears on the right side of the gameplay area on the ground."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A flying enemy spawn is selected during active gameplay",
+      "expectedOutcome": "A winged dark unicorn enemy appears at an elevated position above the ground on the right side of the gameplay area."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A flying enemy is active during gameplay",
+      "expectedOutcome": "The winged dark unicorn enemy moves horizontally while its vertical position oscillates up and down."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A boss enemy spawn is selected while the score is above 1200 and no other boss is present",
+      "expectedOutcome": "A boss enemy appears on the right side of the gameplay area with a visible health bar above it."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A boss enemy is farther than its stopping distance to the right of the player character during active gameplay",
+      "expectedOutcome": "The boss moves left toward the player character while both remain visible."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A non-boss enemy's firing interval is reached while the player character is within its firing range",
+      "expectedOutcome": "One enemy projectile appears at the enemy and travels toward the player character."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A boss enemy's firing interval is reached while the player character is within its firing range",
+      "expectedOutcome": "Three enemy projectiles appear at the boss: one central projectile and two angled projectiles on either side, all traveling toward the player character."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A player-fired projectile collides with an enemy that survives the hit",
+      "expectedOutcome": "The projectile disappears at the enemy and pink hit particles appear at the collision point."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A player-fired projectile defeats a non-boss enemy",
+      "expectedOutcome": "The enemy is no longer visible at its collision position, explosion particles are visible at that position, and within 1 second the score readout changes to a value 100 points higher than the score readout visible immediately before the projectile hit."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A player-fired projectile defeats a boss enemy",
+      "expectedOutcome": "The boss is no longer visible at its collision position, explosion particles are visible at that position, and within 1 second the score readout changes to a value 500 points higher than the score readout visible immediately before the projectile hit."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "An enemy defeat produces a power-up drop",
+      "expectedOutcome": "A power-up icon appears at the defeated enemy's position."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A rapid power-up is visible during active gameplay",
+      "expectedOutcome": "The power-up is shown as an icon with the letter \"R\" centered inside it."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A fan-weapon power-up is visible during active gameplay",
+      "expectedOutcome": "The power-up is shown as an icon with the letter \"S\" centered inside it."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A healing power-up is visible during active gameplay",
+      "expectedOutcome": "The power-up is shown as an icon with a heart symbol centered inside it."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A power-up is above its resting ground height during active gameplay",
+      "expectedOutcome": "The power-up descends toward the ground."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The player character contacts a non-healing power-up during active gameplay",
+      "expectedOutcome": "The power-up icon disappears from the gameplay area."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The player character with 70% health or less contacts a healing power-up during active gameplay",
+      "expectedOutcome": "The healing power-up icon disappears, and the health bar fill endpoint shifts right by 30% of the full health-bar frame width within 1 second, with a tolerance of ±10% of the full frame width."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The player character with above 70% health contacts a healing power-up during active gameplay",
+      "expectedOutcome": "The healing power-up icon disappears, and the health bar fill reaches the full width of the health-bar frame within 1 second."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "An enemy projectile collides with the player character while the player has more than 10% health",
+      "expectedOutcome": "The enemy projectile disappears, red hit particles appear at the player character, and the health bar fill endpoint shifts left by 10% of the full health-bar frame width within 1 second, with a tolerance of ±5% of the full frame width."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "An enemy projectile collides with the player character when the hit reduces player health to zero",
+      "expectedOutcome": "The enemy projectile disappears and a menu overlay is shown with the title text \"MISSION FAILED!\", a subtitle beginning with \"Final Score:\", and a button labeled \"RETRY\"."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The player character remains in contact with an enemy during active gameplay while the player has more than 30% health",
+      "expectedOutcome": "During 1 second of uninterrupted contact, the health bar fill endpoint shifts left by 30% of the full health-bar frame width, with a tolerance of ±10% of the full frame width."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The player character remains in contact with an enemy when the contact damage reduces player health to zero",
+      "expectedOutcome": "A menu overlay is shown with the title text \"MISSION FAILED!\", a subtitle beginning with \"Final Score:\", and a button labeled \"RETRY\"."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The retry button is activated while the mission-failed menu overlay is visible",
+      "expectedOutcome": "The mission-failed menu overlay disappears and a new gameplay run is shown with the HUD visible."
+    }
+  ]
+}

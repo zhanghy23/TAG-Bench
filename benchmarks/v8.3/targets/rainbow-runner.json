@@ -1,0 +1,127 @@
+{
+  "version": 2,
+  "name": "Unicorn Runner",
+  "description": "A side-scrolling unicorn platform runner in which the player controls jumps while the unicorn advances through a continuous course of platforms, gaps, rain effects, and rainbow objects. The objective is to stay on the platforms and keep progressing as distance accumulates; falling off the course ends the run and shows a restartable end overlay. Progression is continuous, with generated platform patterns, visual effects, camera movement, and distance feedback supporting the core loop of timing jumps over hazards and gaps.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game has completed its initial page and play-scene setup",
+      "expectedOutcome": "The rendered view is the active side-scrolling gameplay scene, with no title menu or mode-selection screen shown."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "An active gameplay frame is rendered after the canvas has been set up",
+      "expectedOutcome": "The gameplay area is filled with a solid tan background behind the platforms and character."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "A grounded player character is in active gameplay with solid ground underfoot and no accepted jump starting on that frame",
+      "expectedOutcome": "The unicorn runs to the right along the top of the platform while the gameplay scene remains active."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A grounded player character has an accepted jump opportunity during active gameplay",
+      "expectedOutcome": "The player character leaves the ground and moves upward from its standing position."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A jump input is received while the player character is airborne in the rising jump state",
+      "expectedOutcome": "The unicorn remains airborne in its current rising jump motion, with no separate second jump restart visible at that moment."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A non-jumping player character has no solid surface directly underneath during active gameplay",
+      "expectedOutcome": "The player character enters a downward fall through the open space below."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A jumping player character reaches the end of its upward jump motion during active gameplay",
+      "expectedOutcome": "The player character stops moving upward and begins moving downward."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A falling player character reaches the top surface of a solid platform during active gameplay",
+      "expectedOutcome": "The player character stops descending and remains positioned on the platform surface."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A buffered jump input is still active when the player character reaches the grounded landing state",
+      "expectedOutcome": "The player character immediately leaves the platform again in a new upward jump instead of remaining on the landing frame."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The player character overlaps a platform with a side collision as the shallowest collision axis during active gameplay",
+      "expectedOutcome": "The unicorn is pushed to the side of the platform and remains outside the platform block instead of passing through its side."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A rising player character collides with the underside of a platform during active gameplay",
+      "expectedOutcome": "The unicorn is blocked beneath the platform and does not pass upward through the platform block."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A non-rain-reactive platform is rendered in the gameplay view",
+      "expectedOutcome": "The platform is drawn as a tiled rectangular block using the normal platform tile artwork."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A rain-reactive platform is rendered in the gameplay view",
+      "expectedOutcome": "The platform is drawn with alternate platform tile artwork while retaining the same tiled rectangular platform shape."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The platform generator advances to a blank gap pattern during active gameplay progression",
+      "expectedOutcome": "The upcoming course contains an empty horizontal gap between the end of one platform and the start of the next platform."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A generated platform has the rainbow-spawning label during active gameplay progression",
+      "expectedOutcome": "A rainbow object sprite appears above the course near that generated platform."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The player character reaches the horizontal proximity zone around the rainbow object during active gameplay",
+      "expectedOutcome": "The unicorn is drawn with its rainbow-proximity sprite appearance."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The player character moves outside the rainbow object's horizontal proximity zone during active gameplay",
+      "expectedOutcome": "The unicorn is drawn with its normal sprite appearance."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The rain shower timer reaches its trigger point during active gameplay",
+      "expectedOutcome": "Multiple raindrops appear near the top of the gameplay view and descend through the scene."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A falling raindrop reaches the top surface of a rain-reactive platform",
+      "expectedOutcome": "The raindrop disappears at the platform surface and a splash effect appears at that contact point."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A falling raindrop reaches the top-surface height of a non-rain-reactive platform during active gameplay",
+      "expectedOutcome": "The raindrop continues descending past the platform surface and no splash effect appears at that contact height."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The player character moves beyond the camera's right deadzone during active gameplay",
+      "expectedOutcome": "The camera pans right so the platforms and background shift left across the viewport while the player remains visible."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The displayed rounded distance value reaches a new displayed value during active gameplay",
+      "expectedOutcome": "Across the rendered frame where the update occurs, the visible \"Distance: \" readout changes from its immediately preceding numeric value and still ends with the \"m\" suffix."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The player character falls below the lower gameplay boundary during active gameplay while the end menu is not already showing",
+      "expectedOutcome": "An end-menu overlay appears over the gameplay scene with a visible distance readout ending in \"m\"."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The end menu is showing with reset enabled and a jump input is received",
+      "expectedOutcome": "The end-menu overlay disappears and the gameplay scene restarts with the unicorn back in active play on a platform."
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "version": 2,
+  "name": "Leprechaun Binary Patrol",
+  "description": "A top-down 640-by-360 canvas game where the player guides a small leprechaun marker through a whimsical playfield with flowers, unicorns, a bomber, homing bombs, dust, explosions, and drag-defined patrol regions. The core loop combines directional movement, collision and knock feedback, automated creature and projectile motion, and score changes shown as a six-position binary display, with progression culminating in a score wrap that triggers a temporary game-over overlay.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game has completed its initial load and first play-scene initialization",
+      "expectedOutcome": "A 640-by-360 landscape gameplay view is rendered with the play scene active; the initial scene includes a small dark-yellow triangular leprechaun marker in the playfield and a six-position binary score display initialized to all zero symbols."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A score increment reaches a binary score digit that is currently displayed as zero before the maximum score is reached",
+      "expectedOutcome": "That score digit changes from the zero symbol to the one symbol in the six-position binary score display."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "A score increment reaches a binary score digit that is currently displayed as one before the maximum score is reached",
+      "expectedOutcome": "That score digit changes from the one symbol to the zero symbol in the six-position binary score display."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A score increment is accepted while the six-position binary score display reads 111111",
+      "expectedOutcome": "The six-position binary score display changes to 000000, and at least one wide light-red horizontal line stroke is drawn across the playfield."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A left movement request is processed during active play while movement input cooldown is inactive",
+      "expectedOutcome": "Within 0.5 seconds, the leprechaun marker's center shifts left from its position at the moment the request is accepted."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A right movement request is processed during active play while movement input cooldown is inactive",
+      "expectedOutcome": "Within 0.5 seconds, the leprechaun marker's center shifts right from its position at the moment the request is accepted."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "An up movement request is processed during active play while movement input cooldown is inactive",
+      "expectedOutcome": "Within 0.5 seconds, the leprechaun marker's center shifts upward from its position at the moment the request is accepted."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A down movement request is processed during active play while movement input cooldown is inactive",
+      "expectedOutcome": "Within 0.5 seconds, the leprechaun marker's center shifts downward from its position at the moment the request is accepted."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The leprechaun crosses the left playfield boundary while knock flash and movement cooldown are inactive",
+      "expectedOutcome": "The leprechaun marker is rendered at the left boundary margin; within 0.5 seconds after the boundary crossing, the marker is shown in at least one dark-yellow frame and at least one distinct flash-color frame."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A score drop is processed while the six-position binary score display contains at least one one symbol",
+      "expectedOutcome": "The rightmost one symbol in the six-position binary score display changes to a zero symbol."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A score drop is processed while the six-position binary score display contains no one symbols",
+      "expectedOutcome": "The six-position binary score display remains 000000 after the score-drop opportunity."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The leprechaun reaches a flower while knock flash and movement cooldown are inactive",
+      "expectedOutcome": "Within 0.5 seconds after reaching the flower, the leprechaun marker is shown in at least one dark-yellow frame and at least one distinct flash-color frame."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The leprechaun reaches a unicorn while knock flash and movement cooldown are inactive",
+      "expectedOutcome": "Within 0.5 seconds after reaching the unicorn, the leprechaun marker is shown in at least one dark-yellow frame and at least one distinct flash-color frame."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The plant generator becomes ready while fewer than ten flowers are visible",
+      "expectedOutcome": "One new flower marker appears in the playfield, increasing the visible flower count by one."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The plant generator becomes ready while ten flowers are visible",
+      "expectedOutcome": "The playfield remains at ten visible flower markers after the generator opportunity."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "A drag selection is active during gameplay",
+      "expectedOutcome": "A rectangular outline is drawn from the drag start point to the current cursor position."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "An active drag selection has an area below 10000 square game units",
+      "expectedOutcome": "The drag-selection rectangle is rendered in light red."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A drag selection is released with an area below 10000 square game units",
+      "expectedOutcome": "The drag-selection rectangle disappears and no persistent patrol-region rectangle remains from that release."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A drag selection is released with an area of at least 10000 square game units",
+      "expectedOutcome": "The drag-selection rectangle is replaced by a persistent patrol-region rectangle in the playfield."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A bomber firing opportunity occurs while at least one unicorn exists, the bomber is within the visible playfield, and the bomber is facing left",
+      "expectedOutcome": "A homing bomb projectile appears at the bomber's position."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The bomber reaches its first patrol endpoint",
+      "expectedOutcome": "Within 1 second after reaching the first patrol endpoint, the bomber polygon is rendered away from that endpoint and oriented toward the opposite patrol endpoint."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The bomber is active during gameplay update while its current patrol endpoint is not within 60 game units",
+      "expectedOutcome": "Within 1 second, the bomber polygon's center is rendered at a different playfield position than it occupied when the update condition began."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A homing bomb projectile is active during gameplay update before exploding",
+      "expectedOutcome": "Within 0.5 seconds, the homing bomb projectile's center is rendered at a different playfield position than it occupied when the update condition began."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A homing bomb has less than 1700 milliseconds of life remaining and its speed is below 300 game units per second",
+      "expectedOutcome": "The homing bomb projectile disappears from the playfield, and a light-cyan circular explosion flash appears at the projectile's last position."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A male unicorn is in the after-meet state during herd update",
+      "expectedOutcome": "That unicorn's polygon is rendered light yellow."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A female unicorn is in the after-meet state during herd update",
+      "expectedOutcome": "That unicorn's polygon is rendered light cyan."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A unicorn is active during gameplay update",
+      "expectedOutcome": "Within 1 second, that unicorn polygon's center is rendered at a different playfield position than it occupied when the update condition began."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A unicorn is in the after-meet state during herd update while a patrol-region rectangle is visible",
+      "expectedOutcome": "The patrol-region rectangle disappears from the playfield."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The game-over display timer is decremented to zero from a positive value during gameplay update",
+      "expectedOutcome": "The dense dark-brown game-over line overlay is no longer drawn over the playfield."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A leprechaun knock is accepted while knock flash and movement cooldown are inactive",
+      "expectedOutcome": "Within 0.5 seconds after the knock is accepted, the playfield background and entities are rendered at a screen alignment offset from their alignment at the moment of the knock, and the leprechaun marker is shown in at least one dark-yellow frame and at least one distinct flash-color frame."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A leprechaun knock is processed while at least three flowers are visible",
+      "expectedOutcome": "The visible flower count decreases by three flower markers."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The leprechaun is moving while fewer than three dust particles are visible",
+      "expectedOutcome": "A dust particle appears at the leprechaun's current position."
+    }
+  ]
+}

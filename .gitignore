@@ -7,3 +7,5 @@ node_modules/
 games/*/source/node_modules/
 games/*/source/dist/
 games/*/source/zipped/
+__pycache__/
+*.pyc

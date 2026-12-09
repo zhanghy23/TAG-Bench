@@ -1,0 +1,297 @@
+{
+  "version": 2,
+  "name": "Planet Sprite Space Quest",
+  "description": "A 2D space exploration game where the player pilots a small character through a wraparound star field, conserves and replenishes energy, finds artifacts, charges incomplete planet nodes to complete planets, and avoids or overcomes red enemies. The core loop is thrusting and turning through space or moving on planet surfaces, absorbing energy masses, completing planets to gain helpful planet sprites, using map and help overlays for navigation, and progressing by converting hostile or incomplete planetary areas into completed worlds with companion support.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game has loaded into the initial preload screen before audio generation has been started",
+      "expectedOutcome": "The screen displays the two-line prompt text \"CLICK TO INITIALIZE\" and \"GENERATION SEQUENCE\"."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The initial preload screen is clicked while audio generation has not been started",
+      "expectedOutcome": "The preload prompt changes to text beginning with \"SOUNDS RENDERING...\" followed by a number."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The preload screen is active after all sounds have finished rendering",
+      "expectedOutcome": "The screen displays the two-line prompt text \"ALL SOUNDS RENDERED.\" and \"PRESS UP/W/Z TO CONTINUE\", with a star field moving horizontally behind the prompt."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The title screen is rendered",
+      "expectedOutcome": "A dark horizontal strip spans the bottom tenth of the screen, separated from the rest of the title screen by a horizontal line."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The title screen is initialized",
+      "expectedOutcome": "Five planet-sprite companions are visible near the player character on the title screen."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The player releases the Up key on the title screen",
+      "expectedOutcome": "The display changes from the title screen to the active gameplay view."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The active gameplay view is rendered",
+      "expectedOutcome": "The bottom-right of the gameplay screen displays the control hint text \"M MAP/STATS H TOGGLE HELP\"."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The player releases the M key during active gameplay while the minimap is hidden",
+      "expectedOutcome": "A minimap overlay appears, showing a scaled star field with markers for world objects."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The player releases the M key during active gameplay while the minimap is displayed",
+      "expectedOutcome": "The minimap overlay is removed from the gameplay view."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The player releases the H key during active gameplay while the help overlay is hidden",
+      "expectedOutcome": "A help text overlay appears over the gameplay view."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The player releases the H key during active gameplay while the help overlay is displayed",
+      "expectedOutcome": "The help text overlay disappears from the gameplay view."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The help overlay is displayed during active gameplay",
+      "expectedOutcome": "The help overlay includes the two-line text \"HUD INDICATES\" and \"NEARBY PLANETS\" next to a circular HUD diagram."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The help overlay is displayed while the player is not near a planet, is not being drained, has fuel below 5, and the low-fuel blink interval is active",
+      "expectedOutcome": "The help overlay displays the three-line message \"FIND ENERGY MASS TO ABSORB\", \"OR TRAVEL NEAR COMPLETE PLANETS\", and \"TO RECHARGE\"."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The help overlay is displayed while the player is within an incomplete planet's gravity field, that planet has at least one harvester, and the player is not being drained",
+      "expectedOutcome": "The help overlay displays the two-line message \"THE RED CAN ONLY\" and \"BE KILLED BY PLANET SPRITES\"."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The help overlay is displayed while the player is within an incomplete planet's gravity field, that planet has no harvesters, the charge-up help interval is active, and the player is not being drained",
+      "expectedOutcome": "The help overlay displays the two-line message \"CHARGE UP PLANET NODES\" and \"TO COMPLETE PLANETS\"."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The help overlay is displayed while the player is within an incomplete planet's gravity field, that planet has no harvesters, the planet-sprite reward help interval is active, and the player is not being drained",
+      "expectedOutcome": "The help overlay displays the two-line message \"COMPLETING A PLANET GIVES\" and \"YOU A PLANET SPRITE\"."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The help overlay is displayed while the player is within a completed planet's gravity field, the recharge help interval is active, and the player is not being drained",
+      "expectedOutcome": "The help overlay displays the two-line message \"COMPLETED PLANETS RECHARGE\" and \"YOUR ENERGY WHEN CLOSE\"."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The help overlay is displayed while the player is being drained by a red enemy",
+      "expectedOutcome": "The help overlay displays the two-line message \"THE RED DRAIN YOUR ENERGIES\" and \"KEEP YOUR DISTANCE\"."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The gameplay HUD is drawn while the player's fuel is at maximum",
+      "expectedOutcome": "A horizontal fuel bar is visible near the top center of the gameplay screen, with the colored filled segment extending across the full dark backing bar."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The gameplay HUD is drawn while the player's fuel is above zero and below maximum",
+      "expectedOutcome": "A horizontal fuel bar is visible near the top center of the gameplay screen, with the colored filled segment starting at the left edge of the dark backing bar and ending before the backing bar's right edge."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The gameplay HUD is drawn while the player's fuel is zero",
+      "expectedOutcome": "A horizontal dark backing bar is visible near the top center of the gameplay screen with no colored filled segment visible inside it."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The Left arrow key is held during active gameplay while the player is in open space outside planet gravity",
+      "expectedOutcome": "Across consecutive gameplay frames, the player character rotates counterclockwise and a particle burst appears at one arm."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The Right arrow key is held during active gameplay while the player is in open space outside planet gravity",
+      "expectedOutcome": "Across consecutive gameplay frames, the player character rotates clockwise and a particle burst appears at the opposite arm."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The Up arrow key is held during active gameplay while the player is in open space outside planet gravity",
+      "expectedOutcome": "Across consecutive gameplay frames, the player moves in the direction they are facing and paired particle bursts appear at the feet."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The Down arrow key is held during active gameplay while the player is in open space outside planet gravity",
+      "expectedOutcome": "Across consecutive gameplay frames, the player moves backward relative to the direction they are facing and particle bursts appear at both arms."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The Left arrow key is held while the player is standing on a planet surface",
+      "expectedOutcome": "Across consecutive gameplay frames, the player changes position along the planet surface in one tangential direction, and no jet particle burst appears from the player."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The Right arrow key is held while the player is standing on a planet surface",
+      "expectedOutcome": "Across consecutive gameplay frames, the player changes position along the planet surface in the opposite tangential direction from Left-arrow surface movement, and no jet particle burst appears from the player."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The Up arrow key is held while the player is standing on a planet surface",
+      "expectedOutcome": "The player jumps outward from the planet surface."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The Down arrow key is held while the player is standing on a planet surface",
+      "expectedOutcome": "The player remains on the planet surface and no jet particle burst appears from the player during the input."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A collectible artifact is within the normal gameplay view",
+      "expectedOutcome": "The artifact is drawn at its world position as a cluster of colored rectangular blocks."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The player overlaps a collectible artifact during active gameplay",
+      "expectedOutcome": "The artifact disappears and a burst of particles appears at its position."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "At least one artifact has been collected when the collected-artifacts display is drawn",
+      "expectedOutcome": "A colored square with a thin outline appears near the bottom-left of the screen for each collected artifact."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The player is within absorption range of an energy mass while the player's fuel is below maximum",
+      "expectedOutcome": "The energy mass shows a reaching effect toward the player; by the end of a 1-second observation interval, the energy mass circle has at least a 3 in-game-pixel smaller visible radius than it had at the beginning of the interval."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The player is within absorption range of an energy mass while the player's fuel is at maximum",
+      "expectedOutcome": "The energy mass keeps its pre-contact visible radius for the next 1 second and no reaching effect is drawn from the energy mass toward the player."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "An energy mass reaches zero visible radius after being absorbed",
+      "expectedOutcome": "The energy mass disappears and a particle burst appears at its position."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "An incomplete planet is within the normal gameplay view",
+      "expectedOutcome": "The planet is drawn without a colored atmospheric halo and has a red body outline plus a thin outer gravity-field ring."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The player is within charging range of an incomplete planet node while the player has fuel remaining and the node is below its full size",
+      "expectedOutcome": "The node shows a reaching effect toward the player; within 0.5 seconds after the condition is reached, the node's visible circle radius increases by at least 1 in-game pixel from its radius at the beginning of the interval."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The player is within charging range of an incomplete planet node while the player has no fuel remaining",
+      "expectedOutcome": "The node keeps its pre-contact visible radius for the next 1 second and no reaching effect is drawn from the node toward the player."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "An incomplete planet node exceeds its full charge size",
+      "expectedOutcome": "The node stops appearing as an uncompleted energy mass and a particle burst appears at its position."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "A planet's final incomplete node has just been completed",
+      "expectedOutcome": "The planet changes to its completed appearance with a colored atmospheric halo around it."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The player is close enough to a completed planet for its recharge reach effect",
+      "expectedOutcome": "The completed planet displays a reaching visual effect around its halo toward the player."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A planet is outside the normal gameplay view but within the radar indicator range",
+      "expectedOutcome": "An off-screen planet indicator appears near the edge of the gameplay view in the direction of that planet."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "The minimap is displayed while an incomplete planet is present",
+      "expectedOutcome": "The incomplete planet appears on the minimap as a small marker without an outline ring."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "The minimap is displayed while a completed planet is present",
+      "expectedOutcome": "The completed planet appears on the minimap as a colored marker with an outline ring."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The minimap is displayed during a frame when the player marker is enabled",
+      "expectedOutcome": "The player's position is marked on the minimap by a cluster of bright pixels."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "A red drone is within its approach range during active gameplay",
+      "expectedOutcome": "Over a 1-second observation interval with the player visible, the red drone's screen-space position shifts toward the player's screen-space position by at least 1 in-game pixel."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The player is within a red drone's drain range during active gameplay",
+      "expectedOutcome": "The red drone displays reaching tendrils toward the player and drain particles appear around the player."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The player contacts a red drone at low speed while the player's fuel is above 100",
+      "expectedOutcome": "A burst of concentric explosion rings appears at the red drone's position."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A red drone's health reaches zero",
+      "expectedOutcome": "The red drone disappears from the gameplay view, a burst of explosion rings appears at the red drone's position, and five energy masses appear around the former drone position."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A red harvester is alive and attached to its planet during active gameplay",
+      "expectedOutcome": "Over a 1-second observation interval, the red harvester is visible at different positions on the planet's perimeter."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "A red harvester is within its drain range during active gameplay",
+      "expectedOutcome": "The red harvester displays reaching tendrils toward the player and drain particles appear around the player."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "The player contacts a red harvester at low speed",
+      "expectedOutcome": "A particle burst appears at the harvester and the player is knocked away from the contact point."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "A red harvester's health reaches zero",
+      "expectedOutcome": "The red harvester disappears from the gameplay view, a burst of explosion rings appears at the red harvester's position, and two energy masses appear around the former harvester position."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "A planet sprite has no red enemy in view and the player is outside planet gravity",
+      "expectedOutcome": "The planet sprite is visible near the player as a colored circular body with trail particles."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "A planet sprite has no red enemy in view while the player is within a planet gravity field",
+      "expectedOutcome": "Over a 1-second observation interval, the planet sprite is visible at different positions around the planet, with a colored circular body and trail particles."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "A planet sprite has a red enemy in view while it is not already attacking",
+      "expectedOutcome": "The planet sprite moves away from its following or orbiting position to circle the red enemy, and it is drawn with a red-orange outline and trail."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "The player's world position crosses beyond the right boundary of the world",
+      "expectedOutcome": "The gameplay view jumps to the left side of the world, with the player still visible after the wrap."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "The player's world position crosses beyond the bottom boundary of the world",
+      "expectedOutcome": "The gameplay view jumps to the top side of the world, with the player still visible after the wrap."
+    }
+  ]
+}

@@ -1,0 +1,477 @@
+{
+  "version": 2,
+  "name": "unicorn-storm-target-plan",
+  "description": "Unicorn Storm is a rhythm memory game themed around a herd of colorful unicorns. The player watches unicorns perform a growing musical pattern, then repeats it by tapping herd columns or pressing number keys with accurate timing. Runs progress by passing rounds to add notes, with score, best records, timing feedback, midair bonus effects, retries, and a harder height-matching mode. The game also includes song selection, free jam recording, custom pattern creation, share links, and playful storm, rainbow, and unicorn animation feedback.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The normal unshared title screen is rendered after initial setup with no run starting",
+      "expectedOutcome": "The title screen shows \"UNICORN STORM\" near the upper center, the subtitle \"Simon says repeat after the unicorns\" directly below it, the text \"turn on yer sound\" near the bottom, buttons labeled \"SONGS\", \"JAM\", and \"PATTERN\", and a decorative \"HARDCORE\" button."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A gameplay frame is rendered while the game is paused because the audio context is not running",
+      "expectedOutcome": "A dark translucent overlay covers the playfield with the centered text \"paused\" and the instruction \"tap anywhere to resume\" below it."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The player taps the screen while the paused overlay is visible and audio can resume",
+      "expectedOutcome": "The \"paused\" and \"tap anywhere to resume\" overlay is no longer visible, revealing the gameplay screen underneath."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A gameplay frame is rendered while a mid-pattern restart prompt is active",
+      "expectedOutcome": "A dark overlay shows the text \"start this pattern over\" near the upper center with \"your score and streak carry on\" directly below it."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A gameplay frame is rendered with persistent controls while beat visualization is enabled",
+      "expectedOutcome": "Three labeled controls are visible: \"RESTART\", \"BEAT ON\", and \"HOME\"."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The player activates the beat toggle while its visible label reads \"BEAT ON\"",
+      "expectedOutcome": "The beat toggle's visible label changes to \"BEAT OFF\"."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The player activates the beat toggle while its visible label reads \"BEAT OFF\"",
+      "expectedOutcome": "The beat toggle's visible label changes to \"BEAT ON\"."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The player activates the home control during a non-title gameplay screen",
+      "expectedOutcome": "The display returns to the title screen with \"UNICORN STORM\" near the upper center."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The player activates the restart control during an in-progress pattern",
+      "expectedOutcome": "A dark overlay appears with the text \"start this pattern over\" and the line \"your score and streak carry on\" below it."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The player presses keyboard key 1 during a phase that accepts herd note input",
+      "expectedOutcome": "The leftmost unicorn performs a visible note-response animation from the herd row."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The player gives a quick pointer tap on the leftmost unicorn's herd column during a phase that accepts herd note input",
+      "expectedOutcome": "The leftmost unicorn performs a visible note-response animation from the herd row."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The player gives a quick pointer tap on the second unicorn's herd column during a phase that accepts herd note input",
+      "expectedOutcome": "The second unicorn from the left performs a visible note-response animation from the herd row."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player gives a quick pointer tap on the center unicorn's herd column during a phase that accepts herd note input",
+      "expectedOutcome": "The center unicorn performs a visible note-response animation from the herd row."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player gives a quick pointer tap on the fourth unicorn's herd column during a phase that accepts herd note input",
+      "expectedOutcome": "The second unicorn from the right performs a visible note-response animation from the herd row."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player gives a quick pointer tap on the rightmost unicorn's herd column during a phase that accepts herd note input",
+      "expectedOutcome": "The rightmost unicorn performs a visible note-response animation from the herd row."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The player drags from one herd column into a different herd column during a phase that accepts slide input",
+      "expectedOutcome": "The newly entered unicorn column performs its own visible note-response animation after the previous column's animation."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The player presses and holds a numbered keyboard key while the game page has not yet shown keyboard controls",
+      "expectedOutcome": "Small keycap boxes appear below the five unicorns on the ground row."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The title screen is rendered after loading a valid shared pattern link with a shared name",
+      "expectedOutcome": "The title screen shows a line beginning with \"someone sent you\" and containing the shared name, and the normal decorative \"HARDCORE\" button is replaced by a button labeled \"NEW GAME\"."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The player activates the \"SONGS\" menu button on the title screen",
+      "expectedOutcome": "The screen changes to a song-pick menu with the heading \"songs\" and the subtitle \"real tunes, revealed a note at a time\"."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A song-pick menu frame is rendered with the built-in song list",
+      "expectedOutcome": "At least three song choice rows are visible, and each row shows a song title with a subtitle ending in \"notes\"."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The player activates a song choice row on the song-pick menu",
+      "expectedOutcome": "A run begins and the gameplay screen shows a countdown message beginning with \"the unicorns play in\"."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The player activates the back control on the song-pick menu",
+      "expectedOutcome": "The display returns to the title screen with \"UNICORN STORM\" near the upper center."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The player activates the normal unshared \"HARDCORE\" title button",
+      "expectedOutcome": "A hardcore briefing screen appears with the heading \"HARDCORE\", the text \"TAP for a low hop\", \"HOLD for a high leap\", and \"match the jump height\", and buttons labeled \"BRING IT ON\" and \"BACK\"."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The player activates the \"BACK\" control on the hardcore briefing screen",
+      "expectedOutcome": "The display returns to the title screen with \"UNICORN STORM\" near the upper center."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The player activates the \"BRING IT ON\" control on the hardcore briefing screen",
+      "expectedOutcome": "A run begins and the gameplay screen shows a countdown message beginning with \"the unicorns play in\"."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The player starts a normal run from the title screen",
+      "expectedOutcome": "A run begins and the gameplay screen shows a countdown message beginning with \"the unicorns play in\"."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The player activates the \"JAM\" menu button on the title screen",
+      "expectedOutcome": "The screen changes to jam mode with visible controls labeled \"BACK\", a beat toggle, and \"REC\"."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The player activates the jam \"BACK\" control",
+      "expectedOutcome": "The display returns to the title screen with \"UNICORN STORM\" near the upper center."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The player activates the jam record control while recording is inactive",
+      "expectedOutcome": "The jam record control changes to \"STOP\" and the text \"recording — 0 notes\" is displayed."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The player activates the jam stop control after recording fewer than two notes",
+      "expectedOutcome": "The jam record control changes back to \"REC\" and no share-link input is visible."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The player activates the jam stop control after recording at least two notes",
+      "expectedOutcome": "A share panel opens with a visible share-link input containing a URL."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A shared jam replay frame is rendered for a shared jam with a name",
+      "expectedOutcome": "The screen shows the shared jam name and the normal score HUD line is not displayed."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A shared jam replay reaches its end",
+      "expectedOutcome": "The display returns to the title screen with \"UNICORN STORM\" near the upper center."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The player activates the \"PATTERN\" menu button on the title screen",
+      "expectedOutcome": "The screen changes to pattern-composition mode with the heading \"make a pattern\" and controls including \"NORMAL\", \"HEAR\", \"CLEAR\", \"DONE\", and \"BACK\"."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A pattern-composition frame is rendered while the composed pattern is empty",
+      "expectedOutcome": "The \"HEAR\", \"CLEAR\", and \"DONE\" controls are visible in a locked gray style."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The player activates the \"NORMAL\" control in pattern-composition mode",
+      "expectedOutcome": "The same control changes from \"NORMAL\" to rainbow \"HARDCORE\" lettering."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The player activates the decorative hardcore control in pattern-composition mode",
+      "expectedOutcome": "The same control changes back to the label \"NORMAL\"."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The player enters the first note in an empty pattern-composition sequence",
+      "expectedOutcome": "A visible pattern timeline appears with one colored note marker."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A pattern-composition frame is rendered while the composed pattern contains exactly one note",
+      "expectedOutcome": "The \"HEAR\" and \"CLEAR\" controls are visible in their enabled style, while the \"DONE\" control remains in a locked gray style."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The player enters a note while the pattern-composition timeline contains exactly one note",
+      "expectedOutcome": "The visible pattern timeline contains two colored note markers and the \"DONE\" control is shown as the gold action button."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The player activates \"DONE\" in pattern-composition mode while the pattern contains at least two notes",
+      "expectedOutcome": "A share panel opens with a visible share-link input containing a URL."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "The player activates \"CLEAR\" in pattern-composition mode after at least one note has been added",
+      "expectedOutcome": "The pattern timeline note markers disappear and the screen remains on the \"make a pattern\" composer."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "The player activates \"BACK\" in pattern-composition mode",
+      "expectedOutcome": "The display returns to the title screen with \"UNICORN STORM\" near the upper center."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "The player activates \"HEAR\" in pattern-composition mode after at least one note has been added",
+      "expectedOutcome": "The composed notes play back visibly as unicorn note-response animations in the pattern order."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "A share panel frame is rendered for a recorded jam",
+      "expectedOutcome": "The panel shows the heading \"share your jam!!\", the instruction \"tap the link, then long-press to copy\", an \"OK\" button, and the share-link input."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "A share panel frame is rendered for a composed pattern",
+      "expectedOutcome": "The panel shows the heading \"share your pattern!!\", the instruction \"tap the link, then long-press to copy\", an \"OK\" button, and the share-link input."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "A share panel frame is rendered with the share-link input visible",
+      "expectedOutcome": "A second text input is visible for naming the share, showing the placeholder text \"name it (optional)\" when it is empty."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The player types into the name input while the share panel is open and the share-link input is visible",
+      "expectedOutcome": "The typed name appears in the name input, and the visible URL text in the share-link input updates."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A countdown frame is rendered during a play-in or turn-handoff countdown",
+      "expectedOutcome": "A large countdown numeral is shown below the countdown label, with a thin white circular timing ring drawn around the numeral area."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A call phase frame is rendered after the initial play-in countdown and before the response handoff countdown",
+      "expectedOutcome": "The text \"watch the unicorns\" appears near the upper part of the playfield."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "The call phase reaches a pattern note for a unicorn",
+      "expectedOutcome": "That unicorn performs a visible note-response leap and the corresponding progress marker changes from a dim marker to that unicorn's color."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "The call phase reaches a high-note slot in a height-enabled pattern",
+      "expectedOutcome": "The calling unicorn performs a high soar with visible wings."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "The run transitions from the unicorn call phase into the player's response phase",
+      "expectedOutcome": "A large \"GO\" text appears near the upper part of the playfield."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "A response phase frame is rendered after the \"GO\" text has faded and before the player has entered the first response note",
+      "expectedOutcome": "The text \"your turn\" is shown near the upper part of the playfield with \"the beat starts on your first note\" directly below it."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "A normal gameplay frame is rendered while the score HUD is available",
+      "expectedOutcome": "A bottom HUD line is visible in the format \"N pts · best M\", with a current score number followed by \"pts\" and a best score number after \"best\"."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "A gameplay pattern with 16 or fewer notes is displayed",
+      "expectedOutcome": "The progress display uses individual note dots laid out across the top of the playfield."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "A gameplay pattern with more than 16 notes is displayed",
+      "expectedOutcome": "The progress display uses a compact bar instead of individual note dots across the top of the playfield."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "The player enters the correct first note of a pattern during the first accepted input slot while the bottom score HUD reads \"0 pts\" and the current score multiplier is x1",
+      "expectedOutcome": "A floating green \"go!\" label appears at the activated unicorn, and the bottom score HUD updates to begin with \"100 pts\"."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "The player enters a note that is not the correct first note of a pattern during the first accepted input slot",
+      "expectedOutcome": "A floating red \"wrong one\" label appears at the activated unicorn."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "The player enters a correct later pattern note with the PERFECT timing tier while the current score multiplier is x1",
+      "expectedOutcome": "A floating \"PERFECT\" label appears at the activated unicorn, and the bottom score HUD current-score number increases by 100 points from its pre-input displayed value."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "The player enters a correct later pattern note with the GOOD timing tier while the current score multiplier is x1",
+      "expectedOutcome": "A floating \"GOOD\" label appears at the activated unicorn, and the bottom score HUD current-score number increases by 60 points from its pre-input displayed value."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "The player enters a correct later pattern note inside the timing window with an unnamed early timing tier while the current score multiplier is x1",
+      "expectedOutcome": "A floating label appears at the activated unicorn beginning with \"early \" and ending with \"ms\", and the bottom score HUD current-score number increases by 30 points from its pre-input displayed value."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "The player enters a correct later pattern note inside the timing window with an unnamed late timing tier while the current score multiplier is x1",
+      "expectedOutcome": "A floating label appears at the activated unicorn beginning with \"late \" and ending with \"ms\", and the bottom score HUD current-score number increases by 30 points from its pre-input displayed value."
+    },
+    {
+      "targetId": "target-064",
+      "condition": "The player enters the wrong unicorn for a later pattern note inside its timing window while the score HUD is visible",
+      "expectedOutcome": "A floating red \"wrong one\" label appears at the activated unicorn, and the bottom score HUD current-score number remains unchanged during the following half second."
+    },
+    {
+      "targetId": "target-065",
+      "condition": "The player enters an extra note during response when no unjudged pattern slot is inside the timing window while the score HUD is visible",
+      "expectedOutcome": "A floating \"extra\" label appears at the activated unicorn, and the bottom score HUD current-score number remains unchanged during the following half second."
+    },
+    {
+      "targetId": "target-066",
+      "condition": "The response window ends while one or more pattern notes have not been played",
+      "expectedOutcome": "A red \"missed\" label appears above each unicorn whose expected note was not played, and the round advances to the result overlay."
+    },
+    {
+      "targetId": "target-067",
+      "condition": "The player keeps holding a launched note until the high-jump threshold in a height-enabled response",
+      "expectedOutcome": "The flying unicorn switches into a high soar with visible wings and a white glow around it."
+    },
+    {
+      "targetId": "target-068",
+      "condition": "The player releases a held note before the high-jump threshold in a height-enabled response",
+      "expectedOutcome": "The launched unicorn continues as a low hop without wings appearing."
+    },
+    {
+      "targetId": "target-069",
+      "condition": "A live metronome beat begins while beat visualization is enabled during a phase where the beat pulse is active",
+      "expectedOutcome": "The ground band below the herd changes from its pre-beat dark blue state to a blue flash, and the thin cyan line along the top of the ground band changes to a vivid cyan line; both return to the pre-beat state within one third of a beat."
+    },
+    {
+      "targetId": "target-070",
+      "condition": "A scheduled unicorn leap effect reaches its scheduled display time",
+      "expectedOutcome": "A flying unicorn copy appears from the herd row at the scheduled unicorn position and begins moving through the playfield."
+    },
+    {
+      "targetId": "target-071",
+      "condition": "A flying unicorn copy reaches the left playfield wall",
+      "expectedOutcome": "The copy remains inside the playfield and reverses from leftward motion to rightward motion."
+    },
+    {
+      "targetId": "target-072",
+      "condition": "A flying unicorn copy reaches the top playfield boundary",
+      "expectedOutcome": "The copy remains inside the playfield and reverses from upward motion to downward motion."
+    },
+    {
+      "targetId": "target-073",
+      "condition": "A flying unicorn copy falls below the bottom of the playfield",
+      "expectedOutcome": "The copy is no longer visible in the playfield."
+    },
+    {
+      "targetId": "target-074",
+      "condition": "Two bonus-eligible unicorn leap effects intersect in midair while the current score multiplier is x1",
+      "expectedOutcome": "A burst effect appears at the intersection point and a yellow floating \"+250\" score popup appears there."
+    },
+    {
+      "targetId": "target-075",
+      "condition": "Two bonus-eligible unicorn leap effects intersect in midair while the current score multiplier is x5",
+      "expectedOutcome": "A burst effect appears at the intersection point and a yellow floating \"+1250\" score popup appears there."
+    },
+    {
+      "targetId": "target-076",
+      "condition": "Two unicorn leap effects intersect in midair while at least one is not bonus-eligible",
+      "expectedOutcome": "A burst effect appears at the intersection point."
+    },
+    {
+      "targetId": "target-077",
+      "condition": "A round celebration is triggered with accuracy at least 0.95",
+      "expectedOutcome": "The screen shows a blue-white flash, three rainbow arcs, and fireworks effects."
+    },
+    {
+      "targetId": "target-078",
+      "condition": "A round celebration is triggered with accuracy at least 0.9 and below 0.95",
+      "expectedOutcome": "Two rainbow arcs appear behind the playfield and at least four unicorn leap effects occur during the celebration."
+    },
+    {
+      "targetId": "target-079",
+      "condition": "A round celebration is triggered with accuracy at least 0.8 and below 0.9",
+      "expectedOutcome": "Three unicorn leap effects occur in sequence during the celebration, and no rainbow arc appears from this celebration."
+    },
+    {
+      "targetId": "target-080",
+      "condition": "A round celebration is triggered with accuracy at least 0.5 and below 0.8",
+      "expectedOutcome": "One center-unicorn leap effect occurs during the celebration, and no rainbow arc appears from this celebration."
+    },
+    {
+      "targetId": "target-081",
+      "condition": "A round is evaluated with accuracy greater than 0.98",
+      "expectedOutcome": "The round result message \"PERFECT\" is displayed."
+    },
+    {
+      "targetId": "target-082",
+      "condition": "A round is evaluated with accuracy at least 0.5 and at most 0.98 when the round message selector chooses the first pass message",
+      "expectedOutcome": "The round result message \"nice\" is displayed."
+    },
+    {
+      "targetId": "target-083",
+      "condition": "A round is evaluated with accuracy below 0.5 when the round message selector chooses the first fail message",
+      "expectedOutcome": "The round result message \"not quite\" is displayed."
+    },
+    {
+      "targetId": "target-084",
+      "condition": "A completed round result overlay is rendered with no mid-pattern restart",
+      "expectedOutcome": "The overlay shows the round message near the upper center with a line directly below it formatted as an integer followed by \"% match\", and choices labeled \"TRY AGAIN\" and \"HEAR IT AGAIN\" are visible."
+    },
+    {
+      "targetId": "target-085",
+      "condition": "A round result overlay is shown after at least one midair bonus collision occurred during the round",
+      "expectedOutcome": "A line ending in \"midair bonus\" appears below the match percentage on the result overlay."
+    },
+    {
+      "targetId": "target-086",
+      "condition": "A round result overlay is shown after a mid-pattern restart",
+      "expectedOutcome": "The result choices include \"TRY AGAIN\" with \"same pattern, play now\", \"HEAR IT AGAIN\" with \"the unicorns play it first\", and a locked \"NEXT!\" choice with \"finish the pattern first\"."
+    },
+    {
+      "targetId": "target-087",
+      "condition": "A round result overlay is shown after a completed round with accuracy at least 0.5 and no mid-pattern restart",
+      "expectedOutcome": "The result choices include \"NEXT!\" with the subtitle \"one note longer\"."
+    },
+    {
+      "targetId": "target-088",
+      "condition": "A round result overlay is shown after a completed round with accuracy below 0.5",
+      "expectedOutcome": "The result choices include a locked \"NEXT!\" choice with the subtitle \"needs 50%\"."
+    },
+    {
+      "targetId": "target-089",
+      "condition": "The player activates \"NEXT!\" on an eligible non-restart passing result overlay",
+      "expectedOutcome": "A new round begins and the gameplay screen shows a countdown message beginning with \"the unicorns play in\"."
+    },
+    {
+      "targetId": "target-090",
+      "condition": "The player activates \"HEAR IT AGAIN\" on a result overlay after the input guard interval has passed",
+      "expectedOutcome": "The same pattern begins again with the unicorn call countdown beginning with \"the unicorns play in\"."
+    },
+    {
+      "targetId": "target-091",
+      "condition": "The player activates an enabled \"TRY AGAIN\" choice on a result overlay after the input guard interval has passed",
+      "expectedOutcome": "The result overlay disappears, the gameplay response screen appears, and a large \"GO\" text is visible near the upper part of the playfield without a \"the unicorns play in\" countdown."
+    },
+    {
+      "targetId": "target-092",
+      "condition": "A round is evaluated with a current score greater than the previously displayed best score",
+      "expectedOutcome": "The bottom score HUD shows the best score number updated to match the current score number."
+    },
+    {
+      "targetId": "target-093",
+      "condition": "A new passing round begins after a completed round whose visible progress display used 15 or fewer individual note dots",
+      "expectedOutcome": "The new round's progress display uses individual note dots and contains exactly one additional note dot compared with the previous completed round's progress display."
+    },
+    {
+      "targetId": "target-094",
+      "condition": "A weather lightning timer elapses during a rendered frame",
+      "expectedOutcome": "A forked lightning bolt appears in the sky and a pale flash overlays the scene."
+    }
+  ]
+}

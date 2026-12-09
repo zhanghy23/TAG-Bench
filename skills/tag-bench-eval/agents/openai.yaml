@@ -1,0 +1,4 @@
+interface:
+  display_name: "TAG-Bench 模型评测"
+  short_description: "固定评测模型，复用40款需求并导出评分报告与视频压缩包"
+  default_prompt: "使用 $tag-bench-eval 评测一个新的游戏生成模型，沿用固定需求和评测模型，安全获取密钥，最后导出评分、报告和视频 ZIP。"

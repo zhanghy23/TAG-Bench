@@ -1,0 +1,297 @@
+{
+  "version": 2,
+  "name": "rainbow-unicorn-idle-suite",
+  "description": "A pixel-art idle/incremental game about a galloping unicorn chasing a leprechaun's pot of gold beneath a rainbow. The player watches coins spawn and get collected for gold, spends gold on upgrades in a modal panel, and eventually unlocks a Catch the Rainbow finale that grants permanent Stubbornness choices. Interaction is primarily through on-screen buttons and modal dialogs, with persistent run progress, reset confirmation, responsive layout changes, and a looping animated fantasy landscape.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game completes initial startup with no unresolved Stubbornness choice in saved progress",
+      "expectedOutcome": "The game shows the pixel-art play scene on the canvas with no loading overlay text, the GOLD HUD is visible, the Spend Gold button is visible, and the New Game control shows ↺."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The game completes startup with an unresolved Stubbornness point in saved progress",
+      "expectedOutcome": "A centered Stubbornness dialog is visible with the title Radiant Resolve, an ATTEMPTS counter area, and the gameplay HUD controls are not visible."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The player activates the Spend Gold control during active running play",
+      "expectedOutcome": "A centered upgrade panel appears over a darkened backdrop, the upgrade content is visible, and the gameplay HUD and Spend Gold control are not visible."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The player activates the close control in the open upgrade panel",
+      "expectedOutcome": "Within 0.2 seconds, the upgrade panel and its dark backdrop are not visible, and the gameplay HUD and Spend Gold control are visible again."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The player activates the scroll cue control while the upgrade panel is open and its upgrade list has additional content below the visible area",
+      "expectedOutcome": "The visible upgrade list content scrolls downward, revealing lower upgrade rows within the same open panel."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The upgrade panel is opened while its upgrade list has content below the visible area",
+      "expectedOutcome": "A scroll cue is visible at the bottom of the upgrade panel, including a band over the lower list edge and small sparkle icons."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The player activates the New Game control during active running play while no New Game confirmation is armed",
+      "expectedOutcome": "The New Game control changes from ↺ to !."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "An armed New Game confirmation reaches its four-second timeout without a second activation",
+      "expectedOutcome": "The New Game control changes from ! back to ↺."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The player activates the New Game control while the New Game confirmation is armed and saving succeeds",
+      "expectedOutcome": "The run returns to a fresh visible state: the GOLD HUD reads 0 and the New Game control shows ↺."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The player activates the New Game control while the game is in the throw phase of the catch cinematic",
+      "expectedOutcome": "The New Game control remains ↺ and the catch cinematic stays on screen without switching to a fresh run."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The catch sequence is in its throw phase and the boot animation is rendered",
+      "expectedOutcome": "A boot sprite is visible rotating as it travels along an arc across the gameplay scene."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The catch sequence changes from the throw phase into the tumble phase",
+      "expectedOutcome": "The boot is no longer visible, and the unicorn sprite is shown rotating in quarter-turn orientations during the tumble animation."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The catch cinematic completes its tumble phase",
+      "expectedOutcome": "The Stubbornness dialog opens over the gameplay scene and the Spend Gold control is not visible."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player activates a legal Stubbornness choice while the Stubbornness dialog has exactly one available point and saving succeeds",
+      "expectedOutcome": "The Stubbornness dialog closes and the active gameplay HUD with the Spend Gold control becomes visible again."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player activates a legal Stubbornness choice while the Stubbornness dialog has more than one available point and saving succeeds",
+      "expectedOutcome": "The Stubbornness dialog remains visible for another choice."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The player presses Escape while the Stubbornness dialog is open with an unresolved point",
+      "expectedOutcome": "The Stubbornness dialog remains visible and continues blocking the gameplay HUD controls."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "One second of update time elapses while the Stubbornness dialog is open with an unresolved point",
+      "expectedOutcome": "The Stubbornness dialog remains visible with its choice rows, the gameplay HUD controls remain hidden, and no new gold coin launches from the pot during that one-second interval."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The Stubbornness dialog is rendered with at least one available choice",
+      "expectedOutcome": "Each visible choice row is arranged with a small flag icon on the left, descriptive copy in the middle, and a Choose button on the right."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The Stubbornness dialog is rendered with one permanent trait already at its cap while at least one unresolved point remains",
+      "expectedOutcome": "The capped trait's Choose button is visibly disabled with reduced opacity, while the dialog remains open for the unresolved point."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The Stubbornness dialog is rendered with the Weaponised Optimism permanent trait below its cap",
+      "expectedOutcome": "The dialog shows a Weaponised Optimism choice row with Permanent level text, a current value, an arrow to a next value, and an enabled Choose button."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The Stubbornness dialog is rendered with the pickup-value permanent trait at level 0 and below its cap",
+      "expectedOutcome": "The pickup-value choice row shows Permanent level 0, a current value of 1, an arrow, a next value of 2 gold per pickup, and an enabled Choose button."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The Stubbornness dialog is rendered with the cost-discount permanent trait at level 1 and below its cap",
+      "expectedOutcome": "The cost-discount choice row shows a current value of 5%, an arrow, a next value of 10%, and an enabled Choose button."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The Stubbornness dialog is rendered from saved progress with one unresolved point and three recorded catches",
+      "expectedOutcome": "The centered Stubbornness dialog is visible and its ATTEMPTS counter displays 3."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The game completes startup from saved running progress that contains a positive whole-number gold amount and no unresolved Stubbornness choice",
+      "expectedOutcome": "The gameplay scene is visible and the GOLD HUD displays the saved whole-number gold amount instead of 0."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "Active running play advances for one second with no modal dialog or upgrade panel covering the scene",
+      "expectedOutcome": "Clouds, hill bands, and ground decorations translate horizontally across the canvas, and the unicorn cycles vertically above its shadow while the play HUD remains visible."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The unicorn is rendered through one second of active running play",
+      "expectedOutcome": "The unicorn changes through at least three distinct gallop poses during the interval and is visible above its shadow throughout the interval."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The leprechaun beside the pot is rendered through one second of active running play",
+      "expectedOutcome": "The leprechaun changes through at least two distinct body or leg poses during the interval, and the green shadow beneath it changes width as it hops."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "Foliage and the rainbow are rendered through one second of active running play while the rainbow remains in view",
+      "expectedOutcome": "Grass, flower, or tree tip pixels shift between adjacent positions during the interval, while the rainbow arc keeps the same band shape and size."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The active gameplay view is rendered while chase approach progress is complete",
+      "expectedOutcome": "The unicorn is drawn immediately to the left of the pot of gold with a visible gap between the unicorn sprite and the pot, and both sprites remain on the grass under the rainbow."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The active gameplay HUD is rendered during running play",
+      "expectedOutcome": "The GOLD label and number and the Spend Gold button are joined in one centered bottom ribbon, and no separate distance or progress meter is visible in the HUD."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The top-right scene controls are rendered during active running play",
+      "expectedOutcome": "The New Game control is shown as a square button in a compact control group pinned near the top-right corner of the scene."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The coin drop timer elapses during running play while the visible coin limit has not been reached",
+      "expectedOutcome": "A gold coin appears near the pot of gold and moves away from the pot on a curved path; small gold-colored particles appear around the pot at the same time."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A launched gold coin finishes its landing motion and becomes settled on the grass",
+      "expectedOutcome": "The gold coin remains above a small green shadow on the grass and alternates between narrow and wide gold shapes as it bobs."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A gold coin is within the unicorn's magnetic pull range but still outside the collection range during running play",
+      "expectedOutcome": "The coin bends toward the unicorn's body and continues moving without an immediate GOLD HUD increase at that moment."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A collectible gold coin reaches the unicorn collection range during running play while the HUD is visible, with no Sparkle upgrade and no permanent pickup-value bonus active",
+      "expectedOutcome": "The GOLD HUD number changes from its pre-collection value to that value plus 1 within 0.2 seconds, and a burst of colored sparkle particles appears at the unicorn."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A collectible gold coin reaches the unicorn collection range during running play while the HUD is visible, with exactly one Sparkle upgrade level and no permanent pickup-value bonus active",
+      "expectedOutcome": "The GOLD HUD number changes from its pre-collection value to that value plus 2 within 0.2 seconds, and a burst of colored sparkle particles appears at the unicorn."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A collectible gold coin reaches the unicorn collection range during running play while the HUD is visible, with no Sparkle upgrade and exactly one permanent pickup-value bonus active",
+      "expectedOutcome": "The GOLD HUD number changes from its pre-collection value to that value plus 2 within 0.2 seconds, and a burst of colored sparkle particles appears at the unicorn."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A collectible gold coin reaches the unicorn collection range during running play while the upgrade panel is open",
+      "expectedOutcome": "The upgrade panel stays open, and within 0.2 seconds the panel's displayed GOLD number is different from the value shown immediately before the collection."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A sparkle burst from a collected gold coin is rendered before the burst expires",
+      "expectedOutcome": "The burst contains both compact square sparkle particles and thin one-pixel-like streak particles around the unicorn."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "Active running play advances for one second while the upgrade panel is open",
+      "expectedOutcome": "The upgrade panel remains open in the foreground, and the darkened gameplay scene visible around it continues horizontal scrolling behind the panel."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The upgrade panel header is rendered while the panel is open",
+      "expectedOutcome": "The panel header shows a round unicorn portrait, a unicorn name with a short bio, and two stacked stat blocks labeled GOLD and CHASE."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "An ordinary upgrade row is rendered in the upgrade panel while that upgrade is below its maximum level",
+      "expectedOutcome": "The row shows a current-effect value, an arrow pointing to a next-effect value, a visible Cost label with a gold price, and a purchase button labeled Upgrade."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "An ordinary upgrade row is rendered in the upgrade panel while that upgrade is at its maximum level",
+      "expectedOutcome": "The row shows ten lit level pips, its Cost label is not visible, and its purchase button displays Maxed."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "The upgrade panel is rendered during a fresh run with no permanent discount and Shimmering Mane at level 0",
+      "expectedOutcome": "The Shimmering Mane row is visible with effect text showing Gold drops every, level text indicating 0 of 10, no lit level pips, a cost of 12 gold, and an Upgrade button."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The upgrade panel is rendered during a fresh run with exactly one permanent cost-discount trait active and Shimmering Mane at level 0",
+      "expectedOutcome": "The Shimmering Mane row shows a visible cost of 11 gold and an Upgrade button."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The player activates an affordable ordinary upgrade row below level 9 while the upgrade panel is open during running play",
+      "expectedOutcome": "The selected upgrade row refreshes in place: its visible level indicator increases by 1, its displayed next-effect text and Cost label show different text than immediately before activation, and its button remains labeled Upgrade."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The player activates an affordable ordinary upgrade row at level 9 while the upgrade panel is open during running play",
+      "expectedOutcome": "The selected upgrade row changes to level 10 of 10 with ten lit pips, its Cost label is not visible, and its purchase button displays Maxed."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The player activates an ordinary upgrade row while the player has insufficient gold for that row",
+      "expectedOutcome": "The upgrade panel remains open, and the selected upgrade row keeps the same visible level indicator, effect text, and purchase button state."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "The player activates a maxed ordinary upgrade row while the upgrade panel is open during running play",
+      "expectedOutcome": "The upgrade panel remains open, and the selected upgrade row continues to show Maxed with the same visible level and effect text."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "The Catch the Rainbow row is rendered in the upgrade panel",
+      "expectedOutcome": "The row displays the title Catch the Rainbow and a visible cost of 1,000 gold."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "The upgrade panel is rendered during running play while at least one ordinary upgrade is not maxed and permanent saving is available",
+      "expectedOutcome": "The Catch the Rainbow row shows the button text Locked and the requirement text Max every upgrade to unlock."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "The upgrade panel is rendered during running play while every ordinary upgrade is maxed, the catch toll is payable, permanent saving is available, and permanent reward caps have not been reached",
+      "expectedOutcome": "The Catch the Rainbow row shows the button text Catch it and the requirement text The rainbow is finally within reach."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "The upgrade panel is rendered during running play while every ordinary upgrade is maxed, permanent saving is available, permanent reward caps have not been reached, and the player does not have enough gold for the catch toll",
+      "expectedOutcome": "The Catch the Rainbow row shows the requirement text One last treasure toll stands in the way."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "The player activates the Catch the Rainbow control while the catch prerequisites are not satisfied and permanent saving is available",
+      "expectedOutcome": "The upgrade panel remains open, the catch control remains in its locked state, and the catch requirement text remains visible."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "The player activates the Catch the Rainbow control while the catch is ready, the toll is payable, and saving succeeds",
+      "expectedOutcome": "The upgrade list is no longer visible, and the gameplay catch cinematic is visible before the Stubbornness dialog appears."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "The upgrade panel is rendered in a narrow viewport at or below the mobile layout breakpoint",
+      "expectedOutcome": "The upgrade panel header wraps its stats onto a second row, and each visible upgrade row places its buy controls beneath the upgrade description rather than in a separate right column."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "Active gameplay is rendered in a very narrow portrait viewport",
+      "expectedOutcome": "The unicorn, the pot of gold, and the leprechaun remain inside the visible canvas area without being cropped off the left or right edge."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "The browser viewport is resized during active gameplay",
+      "expectedOutcome": "The pixel-art gameplay scene redraws to fill the visible canvas area with no blank gap around the scene, and the HUD controls remain overlaid on the play scene."
+    }
+  ]
+}

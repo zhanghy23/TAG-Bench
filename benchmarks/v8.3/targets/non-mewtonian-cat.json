@@ -1,0 +1,212 @@
+{
+  "version": 2,
+  "name": "Non-Mewtonian Cat",
+  "description": "A cat-themed grid puzzle game where the player guides a segmented cat through discrete tile-based levels. The objective is to collect size-changing items, avoid hazards and blocked spaces, and reach the win block only after the required collectibles are cleared. Play centers on directional movement, gravity-driven falling, undo/reset recovery, and level-by-level progression through a selectable grid of stages.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game has completed initial startup with no player selection made",
+      "expectedOutcome": "The title scene is the visible game scene rather than the level-select scene or an active level."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The title scene is rendered",
+      "expectedOutcome": "The text \"NON-MEWTONIAN CAT\" is displayed on the title screen, with \"made by saud\" and \"js13kgames 2025\" displayed below it."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The select/confirm input is newly pressed while the title scene is active",
+      "expectedOutcome": "A dark-blue transition animation starts from the center of the game view, then the level-select scene replaces the title scene."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A level start is accepted from the level-select scene",
+      "expectedOutcome": "A dark-blue transition animation starts from the center of the game view, then an active level gameplay scene replaces the level-select scene."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The level-select scene is rendered with no completed levels saved",
+      "expectedOutcome": "The first level tile is drawn as an available tile without a lock icon."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The level-select scene is rendered with a level tile visible",
+      "expectedOutcome": "The level tile displays its level number centered inside the tile."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The level-select scene is rendered with a completed level tile visible",
+      "expectedOutcome": "That completed level tile displays a white checkmark inside the tile."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The level-select scene is rendered with an unavailable level tile visible",
+      "expectedOutcome": "That unavailable level tile displays a dark-blue lock icon inside the tile."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The level-select scene is rendered when all levels are completed",
+      "expectedOutcome": "The text \"THANK YOU FOR PLAYING!\" is displayed centered near the lower part of the game view."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A left navigation input is newly pressed on the level-select scene when an available level exists to the left of the currently highlighted level",
+      "expectedOutcome": "The highlighted level tile changes to the nearest available level tile to the left, skipping unavailable tiles."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A right navigation input is newly pressed on the level-select scene when an available level exists to the right of the currently highlighted level",
+      "expectedOutcome": "The highlighted level tile changes to the nearest available level tile to the right, skipping unavailable tiles."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "An up navigation input is newly pressed on the level-select scene when an available level exists in the same column above the currently highlighted level",
+      "expectedOutcome": "The highlighted level tile changes to the nearest available level tile above it in the same column, skipping unavailable tiles."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A down navigation input is newly pressed on the level-select scene when an available level exists in the same column below the currently highlighted level",
+      "expectedOutcome": "The highlighted level tile changes to the nearest available level tile below it in the same column, skipping unavailable tiles."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A left navigation input is newly pressed on the level-select scene when no available level exists to the left of the currently highlighted level",
+      "expectedOutcome": "The highlighted level tile remains on the same level tile and the level-select scene stays visible."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A pointer click is pressed on an unavailable level tile while the level-select scene is active",
+      "expectedOutcome": "The level-select scene remains visible and no transition animation to gameplay begins."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "An active level is loaded from level data that contains player head or body tiles",
+      "expectedOutcome": "The active gameplay scene shows the player as a segmented body on the level grid."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The active level is rendered while at least one size-change item remains uncollected",
+      "expectedOutcome": "The win block is drawn with a dark-blue outline."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The active level is rendered when no size-change items remain uncollected",
+      "expectedOutcome": "The win block is drawn with an orange outline."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "An active level renders a grow item",
+      "expectedOutcome": "The grow item is drawn as a collectible that oscillates vertically over time."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "An active level renders a shrink item",
+      "expectedOutcome": "The shrink item is drawn as a collectible that oscillates vertically over time."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "An up movement input is accepted during active play while the player is idle and the tile above the head is an empty passable tile",
+      "expectedOutcome": "The player animates one tile upward into the previously empty tile."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A down movement input is accepted during active play while the player is idle and the tile below the head is an empty passable tile",
+      "expectedOutcome": "The player animates one tile downward into the previously empty tile."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A left movement input is accepted during active play while the player is idle and the tile to the left of the head is an empty passable tile",
+      "expectedOutcome": "The player animates one tile left into the previously empty tile."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A right movement input is accepted during active play while the player is idle and the tile to the right of the head is an empty passable tile",
+      "expectedOutcome": "The player animates one tile right into the previously empty tile."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "An up movement input is attempted during active play while the player is idle and the tile above the head is a solid collision tile",
+      "expectedOutcome": "The player remains in its current tile positions and does not enter the solid tile above the head."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "An up movement input is attempted during active play while the player is idle and the tile above the head is occupied by the player's body",
+      "expectedOutcome": "The player remains in its current tile positions and does not enter the body-occupied tile above the head."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "An up movement input is accepted during active play while the tile above the head contains a grow item and at least one other size-change item is uncollected",
+      "expectedOutcome": "The player moves one tile upward, the grow item above the head disappears, particles appear at that item tile, the player body is drawn with one additional segment after the move completes, and the win block outline remains dark-blue."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "An up movement input is accepted during active play while the tile above the head contains the only remaining size-change item and that item is a grow item",
+      "expectedOutcome": "The player moves one tile upward, the grow item above the head disappears, particles appear at that item tile, the player body is drawn with one additional segment after the move completes, and the win block outline changes to orange."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "An up movement input is accepted during active play while the player has at least two segments, the tile above the head contains a shrink item, and at least one other size-change item is uncollected",
+      "expectedOutcome": "The player moves one tile upward, the shrink item above the head disappears, particles appear at that item tile, the player body is drawn with one fewer segment after the move completes, and the win block outline remains dark-blue."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "An up movement input is accepted during active play while the player has at least two segments and the tile above the head contains the only remaining size-change item and that item is a shrink item",
+      "expectedOutcome": "The player moves one tile upward, the shrink item above the head disappears, particles appear at that item tile, the player body is drawn with one fewer segment after the move completes, and the win block outline changes to orange."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "An up movement input is accepted during active play while the player has one segment and the tile above the head contains a shrink item",
+      "expectedOutcome": "The player sprite stops being drawn during the loss recovery interval."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "An up movement input is accepted during active play while the tile above the head is the win block and at least one size-change item remains uncollected",
+      "expectedOutcome": "The player animates one tile upward onto the win block, and the active level remains visible without a transition to the level-select scene."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A movement animation completes during active play with open space directly below every player segment",
+      "expectedOutcome": "The player immediately begins animating one tile downward from its completed position."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A movement animation completes during active play with at least one player segment on a lose block",
+      "expectedOutcome": "The player sprite stops being drawn during the loss recovery interval."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A movement animation completes during active play with the player below the bottom loss boundary",
+      "expectedOutcome": "The player sprite stops being drawn during the loss recovery interval."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A movement animation completes during active play with the player on the win block and no size-change items remain uncollected",
+      "expectedOutcome": "A dark-blue transition animation starts from the center of the game view, then the level-select scene replaces the active level gameplay scene."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The undo command is accepted during an active level when a previous move state is available",
+      "expectedOutcome": "The player body is redrawn at its prior visible position from before the most recent move; any level objects or size-change items that were visible in that prior state are shown in their prior positions again."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The undo command is attempted during an active level when no previous move state is available",
+      "expectedOutcome": "The player body stays in its current visible position, and the visible level objects stay in their current positions."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The reset command is newly pressed during an active level while the player is idle",
+      "expectedOutcome": "A dark-blue transition animation starts from the center of the game view, then the same level is redrawn from its starting state with the player visible again."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The loss recovery interval completes after the player has disappeared during an active level",
+      "expectedOutcome": "The player body is drawn again in the active level after the loss recovery interval."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The scrolling sky background is rendered",
+      "expectedOutcome": "The full game view is filled with a vertical blue gradient background."
+    }
+  ]
+}

@@ -1,0 +1,257 @@
+{
+  "version": 2,
+  "name": "necromancer-card-merge-suite",
+  "description": "A dark, minimalist card-based incremental board game where the player builds a grid of occult cards, spends death energy to buy new ranks of cards, drags cards to rearrange or merge matching pairs, and activates card abilities to generate or modify resources. The objective is to progress by leveling card ranks, unlocking stronger or special cards, expanding the board, and using sacrifice or restart mechanics for longer-term soul-power advancement. Interaction is primarily pointer or touch based, with desktop hover feedback, drag-and-drop movement, mobile move/use mode switching, and optional autoplay for repeated card activation.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game is in the suspended no-update screen state",
+      "expectedOutcome": "The current gameplay view is drawn with the centered prompt text \"Click on the Screen to Continue the Game\" visible near the lower part of the play area."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The player clicks or taps the suspended no-update screen while the continue prompt is being shown",
+      "expectedOutcome": "The prompt text \"Click on the Screen to Continue the Game\" is no longer visible, and the gameplay view is shown without the suspended-screen overlay."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The player right-clicks a card when the Harvest interaction is available for that card",
+      "expectedOutcome": "The death energy value shown in the game UI changes to a higher number than its pre-interaction number, and cards shown in a dead or inactive visual state are drawn again in their active card state."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A new card is created for a rank whose current rank level is above that card's existing level",
+      "expectedOutcome": "The created card is drawn with the current rank level value, and its displayed skill-number text reflects that rank level."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "Two compatible selected cards are merged",
+      "expectedOutcome": "The surviving card is drawn with its level increased by 1, and its displayed skill-number text changes to the merged value."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The game starts while no saved game record is available",
+      "expectedOutcome": "The board begins with a single starting card visible in the play area, and the resource counters are shown in their new-game starting state."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "An unlocked empty board cell is rendered",
+      "expectedOutcome": "The cell is drawn as an empty card slot with a visible \"+\" symbol inside it."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A locked empty board cell is rendered",
+      "expectedOutcome": "The cell is drawn as an empty card slot without a visible \"+\" symbol inside it."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The player begins dragging a movable card while card movement is allowed",
+      "expectedOutcome": "The selected card is drawn away from its grid slot and follows the pointer position over the board."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A dragged card is held over an unlocked empty destination cell",
+      "expectedOutcome": "The destination cell is outlined with a white rectangular border."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A dragged card is held over a compatible twin card that can be merged",
+      "expectedOutcome": "The target card cell is outlined with a red rectangular border."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A dragged eligible special card is held over a Necromancer card that can shatter it",
+      "expectedOutcome": "The Necromancer target cell is outlined with a red rectangular border."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player releases a dragged card over an unlocked empty destination cell",
+      "expectedOutcome": "The card is drawn settled in the destination cell, and its previous board cell no longer contains that card."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player releases a dragged card without a valid empty destination cell or valid target card",
+      "expectedOutcome": "The card is drawn back in its original board cell on the next frame."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player drops an eligible special card onto a Necromancer card while shattering is allowed",
+      "expectedOutcome": "The dropped card is no longer drawn in its board cell, and the BUILT UP ENERGY display changes from its pre-drop number."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The player activates the RANK I CARD purchase button while the displayed death energy is at least the displayed cost and an unlocked board cell is available",
+      "expectedOutcome": "A new card appears in a board cell that was empty immediately before activation, the DEATH ENERGY display shows a numeric value below its immediately pre-activation value, and the RANK I CARD numeric cost text is different from its immediately pre-activation text."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The player activates the RANK II CARD purchase button while the displayed death energy is at least the displayed cost and an unlocked board cell is available",
+      "expectedOutcome": "A new card appears in a board cell that was empty immediately before activation, the DEATH ENERGY display shows a numeric value below its immediately pre-activation value, and the RANK II CARD numeric cost text is different from its immediately pre-activation text."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The player activates the RANK III CARD purchase button while the displayed death energy is at least the displayed cost and an unlocked board cell is available",
+      "expectedOutcome": "A new special-rank card appears in a board cell that was empty immediately before activation, the DEATH ENERGY display shows a numeric value below its immediately pre-activation value, and the RANK III CARD button display is different from its immediately pre-activation display."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The player activates a rank purchase button while the displayed death energy is below that button's displayed cost",
+      "expectedOutcome": "No new card appears on the board, and the DEATH ENERGY number remains the same through the next rendered frame."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The player activates a rank purchase button when the board is at its card capacity for that purchase state",
+      "expectedOutcome": "No new card appears on the board, and the DEATH ENERGY number remains the same through the next rendered frame."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A rank purchase slot has no further purchasable card available",
+      "expectedOutcome": "That rank purchase button displays the text \"MAX\" instead of a numeric cost."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A purchase unlocks the board-expanding special rank card",
+      "expectedOutcome": "Previously locked empty card slots change into empty card slots with visible \"+\" symbols."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A rank receives its third qualifying level-up credit from merging",
+      "expectedOutcome": "The roman numeral shown above that rank's purchase button advances by one numeral from its pre-credit display."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A card with a current rank and level that maps to a star pattern is rendered",
+      "expectedOutcome": "Plus-sign markers are drawn around the card frame in that card's current star pattern."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A Blood-type card is created",
+      "expectedOutcome": "The created Blood-type card is drawn with blood-stain pixel markings on it."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The player activates a Blood-type card while at least one eligible neighboring card is in its blood-transfer range",
+      "expectedOutcome": "Blood-stain pixel markings appear on at least one neighboring card in range, and the activated Blood-type card no longer shows its transferred stain set."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The player activates a Blood-type card while no eligible neighboring card is in its blood-transfer range",
+      "expectedOutcome": "The activated Blood-type card no longer shows its blood-stain pixel markings, and no neighboring card gains blood-stain markings during the next rendered second."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The player activates a death-energy multiplier card with an eligible non-Necromancer neighboring card in a marked direction",
+      "expectedOutcome": "The neighboring card's skill-number text is different from its immediately pre-activation text, and that skill-number text is drawn in red."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The player activates a death-energy transfer card with an eligible non-Necromancer neighboring card in a marked direction",
+      "expectedOutcome": "The neighboring card's skill-number text is different from its immediately pre-activation text, and that skill-number text is drawn in red."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The player activates a death-energy multiplier card with an eligible Necromancer neighboring card in a marked direction",
+      "expectedOutcome": "The BUILT UP ENERGY number changes from its pre-activation value."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The player activates a death-energy transfer card with an eligible Necromancer neighboring card in a marked direction",
+      "expectedOutcome": "The BUILT UP ENERGY number changes from its pre-activation value."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "An accepted card activation begins its use animation",
+      "expectedOutcome": "The activated card is covered by a red rectangular overlay for the use animation frames."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A no-move blockade state is rendered",
+      "expectedOutcome": "A red rectangular outline is drawn around the main board area."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The player tries to drag a card while the no-move blockade state is active",
+      "expectedOutcome": "No card is displaced from its board cell during the attempted drag."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The pointer remains over the same card until the card-description delay has elapsed",
+      "expectedOutcome": "The card description text appears in the information area of the UI."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The mobile UI is rendered while move-card mode is off",
+      "expectedOutcome": "The mobile mode button displays the text \"MOVE CARDS\"."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The mobile UI is rendered while move-card mode is on",
+      "expectedOutcome": "The mobile mode button displays the text \"USE CARDS\"."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The player activates the mobile move-mode button while move-card mode is off and the board is not blockaded",
+      "expectedOutcome": "The mobile mode button text changes from \"MOVE CARDS\" to \"USE CARDS\"."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The player activates the mobile move-mode button while move-card mode is on and the board is not blockaded",
+      "expectedOutcome": "The mobile mode button text changes from \"USE CARDS\" to \"MOVE CARDS\"."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The player completes the fourth reset-button activation before the reset counter expires",
+      "expectedOutcome": "The board resets to a new-game layout with a single starting card visible and the previous board cards removed."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The player completes the fourth accepted activation of the restart/sacrifice card",
+      "expectedOutcome": "The board resets to a single starting card, the previous board cards are removed, and the SOUL POWER display changes from its pre-activation value."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A manual activation enables autoplay",
+      "expectedOutcome": "Within one second after the manual activation, at least two red use overlays appear on cards without further pointer input."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A manual activation disables autoplay",
+      "expectedOutcome": "No new red use overlay appears on any card without another pointer input during the next rendered second."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A Demon-eye card is rendered while the pointer is to the right of that card",
+      "expectedOutcome": "The eye pixels inside the card portrait are offset toward the right side of the portrait."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "A rank-I card is rendered in its normal active card state",
+      "expectedOutcome": "The card frame contains one white rectangular outline around the portrait area."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "A rank-II card is rendered in its normal active card state",
+      "expectedOutcome": "The card frame contains two nested white rectangular outlines around the portrait area."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "A rank-III card is rendered in its normal active card state",
+      "expectedOutcome": "The card frame contains three nested white rectangular outlines around the portrait area."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "A special-rank card is rendered in its normal active card state",
+      "expectedOutcome": "The card frame contains four nested white rectangular outlines around the portrait area."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "The Necromancer card is activated while a Blood-type card is awaiting blood restoration",
+      "expectedOutcome": "Blood-stain pixel markings reappear on the Blood-type card."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "The UI is rendered while soul power is above zero and built-up energy is at its baseline value of 1",
+      "expectedOutcome": "The BUILT UP ENERGY number shows the same numeric value as the SOUL POWER display."
+    }
+  ]
+}

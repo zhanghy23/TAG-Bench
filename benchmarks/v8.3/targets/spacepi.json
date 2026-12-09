@@ -1,0 +1,322 @@
+{
+  "version": 2,
+  "name": "SpacePi Core Behavior",
+  "description": "SpacePi is a space-themed defensive line-drawing game where the player protects a growing circular base from incoming enemy lines. The core loop is to choose a level, spend regenerating power by dragging with the mouse to draw defensive line segments, destroy enemy lines before they hit the base, collect coins and powerups, and survive until the base reaches its goal size. Progression is organized across 13 levels with saved best scores, perfect-completion markers, earned funds, and purchasable upgrades that improve power, base resilience, drops, and powerup duration.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game presentation has completed its initial page setup",
+      "expectedOutcome": "A SpacePi main menu is visible over the game area, showing the title \"SpacePi\", an Overview section with objective and controls text, a guide map with labeled Defensive Line and Enemy Line examples, and buttons labeled \"Play Game\", \"Overall Stats\", and \"Reset Game Data\"."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The player activates the Play Game control from the main menu",
+      "expectedOutcome": "The main menu is replaced by a level-selection and upgrades menu for starting a game."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The player presses the spacebar during an active level while no menu is open",
+      "expectedOutcome": "A pause menu appears with the heading \"Level 1 Paused\" for the first level and buttons labeled \"Resume Level\" and \"Quit Level\"."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The player activates the Resume Level control on the pause menu",
+      "expectedOutcome": "The pause menu disappears and the active level view is visible again."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The player activates the Quit Level control on the pause menu",
+      "expectedOutcome": "The pause menu is replaced by the level-selection and upgrades menu."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The level-selection and upgrades menu is displayed",
+      "expectedOutcome": "A level status line is visible showing completed-level and perfect-level counts in the format \"#/13 Completed - #/13 Perfect\", and the level list contains buttons labeled 1 through 13."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The level-selection and upgrades menu is displayed while at least one upgrade is not at its final level",
+      "expectedOutcome": "The funds display shows a dollar sign followed by a numeric funds amount."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The level-selection and upgrades menu is displayed while every upgrade has reached its final level",
+      "expectedOutcome": "The funds display shows the text \"$ Maxed\"."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The player activates the Return to Menu control from the level-selection and upgrades menu",
+      "expectedOutcome": "The level-selection and upgrades menu is replaced by the SpacePi main menu."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The level-selection menu is displayed with a level at or below the player's unlocked progression",
+      "expectedOutcome": "That level button is shown in an enabled state."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The level-selection menu is displayed with a level above the player's unlocked progression",
+      "expectedOutcome": "That level button is shown in a disabled state."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The player activates an enabled level button from the level-selection menu",
+      "expectedOutcome": "The selected level starts and the gameplay playfield is shown."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player activates a disabled level button from the level-selection menu",
+      "expectedOutcome": "The level-selection and upgrades menu remains visible and the gameplay playfield does not replace it."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The level-selection menu is displayed for a level that has no saved best score",
+      "expectedOutcome": "That level button's score area shows the empty-set symbol \"∅\"."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The level-selection menu is displayed for a level that has a saved best score",
+      "expectedOutcome": "That level button's score area shows a numeric best score."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The level-selection menu is displayed for a level completed with zero base hits",
+      "expectedOutcome": "That level button shows its \"P\" perfect marker."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The level-selection and upgrades menu is displayed with a non-maxed upgrade whose next cost is affordable",
+      "expectedOutcome": "That upgrade row shows a cost followed by the word \"Available\"."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The level-selection and upgrades menu is displayed with a non-maxed upgrade whose next cost is not affordable",
+      "expectedOutcome": "That upgrade row shows a cost followed by the word \"Unavailable\" and is shown in a disabled state."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The level-selection and upgrades menu is displayed with an upgrade that has reached its final level",
+      "expectedOutcome": "That upgrade row shows the text \"Maxed\"."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The player activates an upgrade control from the upgrades menu while that upgrade is disabled because it is unaffordable",
+      "expectedOutcome": "The upgrades menu remains visible, the activated upgrade row shows \"Unavailable\", and the funds display is shown in a red not-enough feedback state."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The player activates an upgrade control from the upgrades menu while that upgrade is already maxed",
+      "expectedOutcome": "The upgrades menu remains visible and that upgrade row continues to show \"Maxed\"."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The player activates an available upgrade control whose purchase raises that upgrade to its final level",
+      "expectedOutcome": "The upgrades menu remains visible and the activated upgrade row shows \"Maxed\"."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The player activates an available upgrade control whose purchase leaves that upgrade below its final level and the next upgrade cost is affordable with the remaining funds",
+      "expectedOutcome": "The upgrades menu remains visible and the activated upgrade row shows the next cost followed by the word \"Available\"."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The player activates an available upgrade control whose purchase leaves that upgrade below its final level and the next upgrade cost is not affordable with the remaining funds",
+      "expectedOutcome": "The upgrades menu remains visible and the activated upgrade row shows the next cost followed by the word \"Unavailable\" in a disabled state."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "The active level gameplay HUD is rendered",
+      "expectedOutcome": "The top HUD shows a Completion text value in the format \"Completion: current/goal (percent%)\", a Power text value in the format \"Power: current/capacity (percent%)\", and a Score label with a numeric score value."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The active level gameplay HUD is rendered while at least one upgrade is not at its final level",
+      "expectedOutcome": "The top-right HUD shows the label \"Profit\" with a dollar amount below it."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The active level gameplay HUD is rendered while the base completion value is above zero and below the goal value",
+      "expectedOutcome": "A horizontal completion meter is visible beneath the Completion text, with a colored filled segment that occupies part of the dark meter track and does not fill the full track width."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "An active level is still in its initial delay period",
+      "expectedOutcome": "A large level-start overlay is visible over the playfield, the base goal circle is still being drawn outward from the center, and no harmful enemy lines are visible."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "An active level's initial delay period has ended",
+      "expectedOutcome": "The large level-start overlay text is no longer visible, and the base goal circle is drawn at its full target radius."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "An active level is past its initial delay while the base has not reached its goal and the level has not ended",
+      "expectedOutcome": "Across consecutive gameplay frames, the base circle's outer edge moves outward from its center until it reaches the goal circle."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "An active level has current power below its capacity and no unlimited-power powerup active",
+      "expectedOutcome": "Across consecutive gameplay frames, the filled portion of the power meter extends toward the meter's full width until it reaches full."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "An active level has current power at its capacity",
+      "expectedOutcome": "The power meter is filled across its full visible width and remains full across consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The player holds a drag during an active level with the pointer within the current available power distance and no unlimited-power powerup active",
+      "expectedOutcome": "The temporary defensive line preview is drawn from the drag starting point to the pointer position."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The player holds a drag during an active level while unlimited power is active",
+      "expectedOutcome": "The temporary defensive line preview is drawn from the drag starting point to the pointer position."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The player holds a drag during an active level with the pointer beyond the current available power distance and no unlimited-power powerup active",
+      "expectedOutcome": "The temporary defensive line preview is drawn only from the drag starting point to the available-power limit along the drag direction, and the preview endpoint is not at the pointer."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The player releases the mouse button after dragging a nonzero distance during an active level while no menu is open and no unlimited-power powerup is active and the current power can pay for the drawn line",
+      "expectedOutcome": "A defensive line remains visible in the playfield after the mouse button is released."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The player releases the mouse button after dragging a nonzero distance during an active level while unlimited power is active",
+      "expectedOutcome": "A defensive line remains visible in the playfield from the drag starting point to the release point."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The player releases the mouse button during an active level without moving the drag endpoint away from the drag start",
+      "expectedOutcome": "No new defensive line appears in the playfield after the mouse button is released."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A new harmful enemy line is generated from the top edge of the playfield",
+      "expectedOutcome": "A harmful line segment appears with one endpoint on the top border of the playfield and extends inward toward the base."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "A visible harmful enemy line is present in active gameplay",
+      "expectedOutcome": "Across consecutive gameplay frames, the harmful line alternates between two visible pulse states while moving toward the base."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A harmful enemy line endpoint reaches the base during an active level before the level has ended",
+      "expectedOutcome": "The base is covered by a white flash overlay, and the enemy line that reached the base is no longer visible at the contact point."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A defensive line intersects a harmful enemy line during active gameplay",
+      "expectedOutcome": "The defensive line and the harmful enemy line disappear, a circular blast effect appears at the intersection point, and debris particles appear along the destroyed line and at the intersection point."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A defeated harmful enemy line produces coins",
+      "expectedOutcome": "At least one coin icon appears at the defeat location and moves away from that point."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A defeated harmful enemy line produces a powerup",
+      "expectedOutcome": "A powerup icon appears at the defeat location."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "An uncollected coin is within the magnet range of the pointer during active gameplay",
+      "expectedOutcome": "Using the first observed frame as the baseline, within the following 1 second the distance between the coin center and the pointer is reduced by at least 5 pixels at the fixed 960x600 presentation, with a tolerance of 2 pixels."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "An uncollected coin reaches the collection distance from the pointer during active gameplay",
+      "expectedOutcome": "The coin disappears from the playfield."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "An uncollected powerup is within the magnet range of the pointer during active gameplay",
+      "expectedOutcome": "Using the first observed frame as the baseline, within the following 1 second the distance between the powerup icon center and the pointer is reduced by at least 3 pixels at the fixed 960x600 presentation, with a tolerance of 2 pixels."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "An uncollected powerup reaches the collection distance from the pointer during active gameplay",
+      "expectedOutcome": "The powerup icon disappears and the HUD displays a powerup text label with a horizontal timer bar."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "An active powerup is in effect during gameplay and its timer is above zero",
+      "expectedOutcome": "The HUD shows the active powerup name above a horizontal timer meter; using the first observed frame as the baseline, within the following 1 second the timer meter's filled segment right edge is at least 6 pixels to the left of its baseline position at the fixed 960x600 presentation, with a tolerance of 2 pixels."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "An active powerup's timer reaches zero during gameplay",
+      "expectedOutcome": "The powerup text label and horizontal timer bar disappear from the HUD."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "An active unlimited-power powerup is in effect during gameplay",
+      "expectedOutcome": "The power meter is displayed as full."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "An active base-generation-boost powerup is in effect during gameplay",
+      "expectedOutcome": "The base circle cycles through changing hues and an additional ring is drawn over the base."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "An active slow-enemies powerup is in effect while harmful enemy lines are visible during gameplay",
+      "expectedOutcome": "The harmful enemy lines are rendered in a blue powerup color."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "An active coin-scatter powerup reaches its coin-spawn interval during gameplay while upgrades are not maxed",
+      "expectedOutcome": "New coin icons appear in the playfield."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "An active level ends successfully",
+      "expectedOutcome": "The gameplay view is replaced by a Level Stats menu whose status line reads \"Level 1 Completed Successfully\" for the first level, with rows for Duration, Lines Created, Total Line Length, Base Hits, Powerups Collected, Coins Collected, Profit, and Score; the Retry Level button is not shown and the Return to Upgrades/Levels button is shown."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "An active level ends in failure",
+      "expectedOutcome": "The gameplay view is replaced by a Level Stats menu whose status line reads \"Level 1 Failed\" for the first level, with rows for Duration, Lines Created, Total Line Length, Base Hits, Powerups Collected, Coins Collected, Profit, and Score; the Retry Level button and Return to Upgrades/Levels button are shown."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "An active level ends successfully with zero base hits",
+      "expectedOutcome": "The Level Stats menu shows the Base Hits row as \"0\" followed by a \"Perfect!\" label."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "An active level ends successfully with a score that becomes the saved best score for that level",
+      "expectedOutcome": "The Level Stats menu shows the Score row with a numeric score, the note \"(Lower is Better)\", and a \"New Best Score!\" label."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "An active level ends in failure after any scored play",
+      "expectedOutcome": "The Level Stats menu shows the Score row with a numeric score followed by the note \"(Not Applied)\"."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "The player activates the Retry Level control from the Level Stats menu after a failed level",
+      "expectedOutcome": "The Level Stats menu is replaced by a restarted gameplay playfield for the same level."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "The player activates the Return to Upgrades/Levels control from the Level Stats menu",
+      "expectedOutcome": "The Level Stats menu is replaced by the level-selection and upgrades menu."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "The player activates the Return to Upgrades/Levels control from the Level Stats menu after the first successful completion of Level 1",
+      "expectedOutcome": "The Level Stats menu is replaced by the level-selection and upgrades menu, the level status line shows \"1/13 Completed\", and the Level 2 button is enabled."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "The player activates the Return to Upgrades/Levels control from the Level Stats menu after the first successful zero-base-hit completion of Level 1",
+      "expectedOutcome": "The Level Stats menu is replaced by the level-selection and upgrades menu, the level status line shows \"1/13 Perfect\", and the Level 1 button shows its \"P\" perfect marker."
+    }
+  ]
+}

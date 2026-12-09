@@ -1,0 +1,197 @@
+{
+  "version": 2,
+  "name": "Necrotic Commander Core Behaviors",
+  "description": "A dark fantasy defensive spellcasting game where the player controls a necromancer trying to survive successive peasant waves. The player selects spells through numbered buttons or keys, fires bolts, drains enemies for mana, raises summons from graves, and sacrifices summons as bombs while enemies and summons automatically pursue targets. Guided, Endless, and Certain Death modes start from an intro menu, with Guided Mode pausing at tutorial milestones and later play progressing through escalating waves until the necromancer dies and the game can be restarted.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game has completed initial startup while the intro screen is active",
+      "expectedOutcome": "A black intro screen is shown with the title text \"Necrotic Commander\" and three red menu buttons labeled \"Guided Mode\", \"Endless Mode\", and \"Certain Death Mode\"."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The \"Guided Mode\" intro menu button is selected while the intro screen is active",
+      "expectedOutcome": "The intro title and three mode buttons disappear, and the game view replaces them with the playable battlefield and in-game controls."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The \"Endless Mode\" intro menu button is selected while the intro screen is active",
+      "expectedOutcome": "The intro title and three mode buttons disappear, and the game view replaces them with the playable battlefield and in-game controls."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The \"Certain Death Mode\" intro menu button is selected while the intro screen is active",
+      "expectedOutcome": "The intro title and three mode buttons disappear, and the game view replaces them with the playable battlefield and in-game controls."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "Active gameplay has initialized with the necromancer present",
+      "expectedOutcome": "The in-game HUD shows \"Health (100)\" and \"Mana (100)\" for the necromancer."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "Active gameplay has initialized with graves placed around the battlefield",
+      "expectedOutcome": "Grave stones are arranged in a grid on the left and right sides of the battlefield, with an open vertical gap through the center column near the necromancer."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "Active gameplay renders while a peasant wave number is available",
+      "expectedOutcome": "The HUD shows the text \"Peasant wave\" followed by the current wave number near the upper-left of the gameplay view."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The 1 key is held during active gameplay",
+      "expectedOutcome": "The in-game spell button marked with the number 1 is rendered with a magenta foreground and purple background, while the other numbered spell buttons remain in their red unselected styling."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The 2 key is held during active gameplay",
+      "expectedOutcome": "The in-game spell button marked with the number 2 is rendered with a magenta foreground and purple background, while the other numbered spell buttons remain in their red unselected styling."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The 3 key is held during active gameplay",
+      "expectedOutcome": "The in-game spell button marked with the number 3 is rendered with a magenta foreground and purple background, while the other numbered spell buttons remain in their red unselected styling."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The 4 key is held during active gameplay",
+      "expectedOutcome": "The in-game spell button marked with the number 4 is rendered with a magenta foreground and purple background, while the other numbered spell buttons remain in their red unselected styling."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A pointer or touch press occurs in the battlefield while Nether Bolt is selected, the necromancer has enough mana for Nether Bolt, and the bolt cooldown has elapsed",
+      "expectedOutcome": "A projectile appears at the necromancer's position and travels from the necromancer toward the pressed battlefield point, and the Mana number in the HUD decreases."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A pointer or touch press occurs in the battlefield while Nether Bolt is selected and the necromancer does not have enough mana for Nether Bolt",
+      "expectedOutcome": "No projectile appears from the necromancer on the next rendered frame, and the Mana number in the HUD does not change on the next rendered HUD update."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A pointer or touch press occurs in the battlefield while Nether Bolt is selected, the necromancer has enough mana for Nether Bolt, and the bolt cooldown has not elapsed",
+      "expectedOutcome": "No projectile appears from the necromancer on the next rendered frame, and the Mana number in the HUD does not change on the next rendered HUD update."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A damaging projectile collides with a damageable object during active gameplay",
+      "expectedOutcome": "The projectile disappears, a green-and-black particle burst appears at the collision point, and the hit object begins moving in the projectile's direction."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "A full grave is clicked while Raise Dead is selected and the necromancer has enough mana for the spell",
+      "expectedOutcome": "A summon appears at the grave position, the grave changes to an empty-grave tile, and the Mana number in the HUD decreases."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "An empty grave is clicked while Raise Dead is selected",
+      "expectedOutcome": "The grave remains in its empty-grave tile appearance and no new summon appears at that grave position during the next rendered frame."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A summon is clicked while Corpse Bomb is selected and the necromancer has enough mana for the spell",
+      "expectedOutcome": "The clicked summon disappears from the battlefield and the Mana number in the HUD decreases."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A bomb explosion occurs with a non-necromancer unit inside its outer blast area",
+      "expectedOutcome": "The affected unit begins moving away from the bomb's position during the following frames."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "An enemy is clicked while Drain Soul is selected and no different enemy is already being drained",
+      "expectedOutcome": "The clicked enemy is shown cyan on following frames and a drain particle effect appears attached to that enemy."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "An enemy is clicked while Drain Soul is selected and a different enemy is already being drained",
+      "expectedOutcome": "The previously drained enemy returns to its normal non-cyan color and loses its attached drain particle effect, while the clicked enemy becomes cyan with a drain particle effect attached."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A drained enemy updates while the necromancer's displayed Mana value is below 100",
+      "expectedOutcome": "The drained enemy is drawn cyan, and within 1 second the HUD Mana number changes from its value at the start of the condition to an integer at least 1 higher, while every visible Mana value during that 1-second interval is 100 or below; tolerance is 0 HUD integer units."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The necromancer's mana regeneration timer expires while the necromancer has at most 95 mana",
+      "expectedOutcome": "On the next rendered HUD update, the Mana number is exactly 5 higher than the value shown immediately before the timer expired, and the blue mana bar endpoint advances by the corresponding 5-mana fraction of the mana track; tolerance is 0 HUD integer units."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "Non-tutorial active gameplay has no enemies remaining and the spawn timer has elapsed before the first enemy wave",
+      "expectedOutcome": "One peasant enemy appears near the top side of the battlefield, and no tutorial panel covers the play area."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "Non-tutorial active gameplay has no enemies remaining and the spawn timer has elapsed after enemy wave 1 has been cleared",
+      "expectedOutcome": "Two peasant enemies appear near the top side of the battlefield."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "Guided Mode advances to an enemy wave that is a multiple of 10 while at least one grave is empty",
+      "expectedOutcome": "Empty grave tiles change back to full grave-stone tiles as the new wave begins."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A summon updates while at least one enemy is present",
+      "expectedOutcome": "During the following frames, the summon begins moving from its current position toward the nearest visible enemy."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "An enemy updates while no summons are present and the necromancer is alive",
+      "expectedOutcome": "During the following frames, the enemy begins moving from its current position toward the necromancer."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "An enemy updates while at least one summon is present and the number of summons is not greater than the number of enemies",
+      "expectedOutcome": "During the following frames, the enemy begins moving from its current position toward the nearest visible summon."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "Guided Mode gameplay reaches a tutorial pause at enemy wave 1",
+      "expectedOutcome": "A black tutorial panel is drawn over the gameplay view with the text \"Look at that that fool! I'll destroy him with my Nether Bolt! Click to fire!\" and the text \"Click to Continue\"."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "Guided Mode gameplay reaches a tutorial pause at enemy wave 3",
+      "expectedOutcome": "A black tutorial panel is drawn over the gameplay view with the text \"I can use Drain Soul to replenish my mana by targeting a peasant. Click to curse one of them.\" and the text \"Click to Continue\"."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "Guided Mode gameplay reaches a tutorial pause at enemy wave 5",
+      "expectedOutcome": "A black tutorial panel is drawn over the gameplay view with the text \"I can Raise the Dead by clicking on their grave stones. Use Corpse Bomb on them to blow them up!\" and the text \"Click to Continue\"."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "Guided Mode gameplay reaches a tutorial pause at enemy wave 10",
+      "expectedOutcome": "A black tutorial panel is drawn over the gameplay view with the text \"We have enough bodies to bury, bolstering our numbers. Muhahaha!\"."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A pointer or touch press occurs while the Guided Mode enemy wave 1 tutorial pause panel is displayed",
+      "expectedOutcome": "The tutorial pause panel and \"Click to Continue\" text are no longer shown, revealing the normal gameplay view."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A non-necromancer unit's health is zero or below during its update",
+      "expectedOutcome": "A red-and-black particle burst appears at the unit's position and that unit disappears from the battlefield."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The necromancer's health reaches zero or below during active gameplay",
+      "expectedOutcome": "A red-and-black particle burst appears at the necromancer's position, and the in-game health HUD shows \"Health (0)\"."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The necromancer is dead and the game-over delay has elapsed",
+      "expectedOutcome": "A black panel appears over the gameplay view with the text \"You survived to wave\" followed by the reached wave number and the text \"Click to play again\"."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A pointer or touch press occurs after the necromancer is dead and the game-over delay has elapsed",
+      "expectedOutcome": "The game-over panel disappears and a fresh battlefield is shown with the necromancer present and the HUD health restored to \"Health (100)\"."
+    }
+  ]
+}

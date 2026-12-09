@@ -1,0 +1,297 @@
+{
+  "version": 2,
+  "name": "Elemental Tower Defense",
+  "description": "A browser-based elemental tower-defense game where the player protects lives by placing and upgrading earth, water, air, and fire towers beside a fixed path. The core loop is to start play, send waves of elemental enemies, earn elemental fragments from defeated enemies, spend fragments on towers or upgrades, reclaim towers when desired, and survive a 20-wave progression that culminates in either a win after all enemies are cleared or a loss when lives reach zero.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game completes initial page setup and enters its loaded presentation state",
+      "expectedOutcome": "The centered tower-defense playfield and top and bottom HUD rows are visible, the fixed enemy path is visible as a connected route across darker tiles, and neither the build menu overlay nor the tower upgrade/reclaim menu overlay is visible."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "Play is toggled on from the stopped state",
+      "expectedOutcome": "The Play control changes to active styling with a dark #222 background and white text, and the Send Wave control is shown at full opacity."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "Play is toggled off from the playing state",
+      "expectedOutcome": "The Play control no longer uses the active dark #222 background styling, and the Send Wave control returns to its inactive semi-transparent appearance."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The Send Wave control is selected while the game is not playing",
+      "expectedOutcome": "The wave display remains at its pre-selection value, no new enemy appears at the path entrance, and the Send Wave control keeps its inactive semi-transparent appearance."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The ×1 speed control is selected during gameplay",
+      "expectedOutcome": "The ×1 speed control is visibly styled as the active speed selection, while the ×2 and ×3 speed controls are not styled as active."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The ×2 speed control is selected during gameplay",
+      "expectedOutcome": "The ×2 speed control is visibly styled as the active speed selection, while the ×1 and ×3 speed controls are not styled as active."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The ×3 speed control is selected during gameplay",
+      "expectedOutcome": "The ×3 speed control is visibly styled as the active speed selection, while the ×1 and ×2 speed controls are not styled as active."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A buildable empty tile on the east half of the map is selected while the build menu is closed",
+      "expectedOutcome": "The build menu overlay opens beside the selected tile, and a visible selected-tile marker appears in the build menu."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The build menu is dismissed while it is open",
+      "expectedOutcome": "The build menu overlay is no longer visible over the playfield."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A path tile is selected while the build menu is closed",
+      "expectedOutcome": "The build menu overlay remains hidden and no tower placement menu appears over the playfield."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The earth build option is selected from the open build menu when the selected empty tile can be built on and the player's fragments are greater than the earth tower cost",
+      "expectedOutcome": "The build menu overlay closes, and a green earth tower appears on the selected tile."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The water build option is selected from the open build menu when the selected empty tile can be built on and the player's fragments are greater than the water tower cost",
+      "expectedOutcome": "The build menu overlay closes, and a blue water tower appears on the selected tile."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The air build option is selected from the open build menu when the selected empty tile can be built on and the player's fragments are greater than the air tower cost",
+      "expectedOutcome": "The build menu overlay closes, and a yellow air tower appears on the selected tile."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The fire build option is selected from the open build menu when the selected empty tile can be built on and the player's fragments are greater than the fire tower cost",
+      "expectedOutcome": "The build menu overlay closes, and a red fire tower appears on the selected tile."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The earth build option is selected from the open build menu when the player does not have enough fragments for an earth tower",
+      "expectedOutcome": "The build menu remains open, and the selected tile remains empty with no green earth tower on it."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "An existing earth tower on the east half of the map is selected while the tower menu is closed",
+      "expectedOutcome": "The tower upgrade/reclaim menu opens beside the selected earth tower, the menu uses green earth tower accents, and a circular range indicator is visible around the selected tower."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The tower upgrade/reclaim menu is dismissed while it is open",
+      "expectedOutcome": "The tower upgrade/reclaim menu is no longer visible over the playfield."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The tower upgrade/reclaim menu is open for a tower that is already at its maximum level",
+      "expectedOutcome": "The upgrade button is shown as unavailable with not-allowed cursor styling and 20% opacity."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The tower upgrade/reclaim menu is open for a non-maximum-level tower when the player does not have enough fragments for its next upgrade",
+      "expectedOutcome": "The upgrade button is shown as unavailable with not-allowed cursor styling and 20% opacity."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The upgrade button is selected for a non-maximum-level tower when the player's fragments are greater than that tower's next upgrade cost",
+      "expectedOutcome": "The selected tower remains on its tile, one additional colored level bar is lit on the tower tile, and the tower upgrade/reclaim menu remains open."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The upgrade button is selected for a tower that is not upgradable",
+      "expectedOutcome": "The tower upgrade/reclaim menu remains open, and the upgrade button remains shown as unavailable."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The reclaim control is selected in the open tower upgrade/reclaim menu for an existing tower",
+      "expectedOutcome": "The selected tower disappears from its tile, and within 1 second the fragments HUD numeric display shows a value at least 1 above the visible pre-reclaim value, with tolerance 0."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "An existing tower is marked as having an available upgrade",
+      "expectedOutcome": "Two white upgrade indicator marks appear on the tower tile wrapper."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The pointer hovers over an existing tower on the playfield",
+      "expectedOutcome": "A circular range indicator centered on that tower becomes visible at full opacity around the tower."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A tower has an enemy target in range during active play",
+      "expectedOutcome": "The tower turret is rendered pointing along the line from the tower center toward that enemy."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "An earth tower's firing cooldown has reached its firing threshold while the tower has an enemy target in range during active play",
+      "expectedOutcome": "A green earth projectile appears at the tower and begins moving toward the targeted enemy."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A water tower's firing cooldown has reached its firing threshold while the tower has an enemy target in range during active play",
+      "expectedOutcome": "A blue water projectile appears at the tower and begins moving toward the targeted enemy."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "An air tower's firing cooldown has reached its firing threshold while the tower has an enemy target in range during active play",
+      "expectedOutcome": "A yellow air projectile appears at the tower and begins moving toward the targeted enemy."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A fire tower's firing cooldown has reached its firing threshold while the tower has an enemy target in range during active play",
+      "expectedOutcome": "A red fire projectile appears at the tower and begins moving toward the targeted enemy."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A projectile is in flight while its targeted enemy remains on the playfield during active play",
+      "expectedOutcome": "The projectile advances across the playfield toward the targeted enemy."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A projectile reaches its targeted enemy while the targeted enemy remains alive after the hit",
+      "expectedOutcome": "The projectile disappears at the enemy's position, the enemy remains visible on the path, and a bright hit overlay appears on the enemy in the next rendered frame after the hit."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A projectile reaches its targeted enemy and the hit reduces that enemy's health to zero or below",
+      "expectedOutcome": "The projectile disappears at the enemy's position, the enemy disappears from the playfield, and within 1 second the fragments HUD numeric display shows a value at least 1 above the visible pre-hit value, with tolerance 0."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "An enemy receives damage and remains alive",
+      "expectedOutcome": "The enemy remains on the path, and in the next rendered frame after damage the colored health indicator shows a reduced filled area compared with the immediately pre-damage frame; the baseline is the immediately pre-damage health indicator, the threshold is any visible reduction, and tolerance is 0."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A water-tower projectile damages an enemy that remains alive",
+      "expectedOutcome": "The enemy gains the slow visual state while remaining on the playfield."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "An enemy's slow effect has expired during active play",
+      "expectedOutcome": "The enemy no longer shows the slow visual state while remaining on the playfield."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "An earth enemy is activated at the path entrance",
+      "expectedOutcome": "An enemy appears at the path entrance with green earth-colored borders, green highlight accents, and a green health indicator."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A water enemy is activated at the path entrance",
+      "expectedOutcome": "An enemy appears at the path entrance with blue water-colored borders, blue highlight accents, and a blue health indicator."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "An air enemy is activated at the path entrance",
+      "expectedOutcome": "An enemy appears at the path entrance with yellow air-colored borders, yellow highlight accents, and a yellow health indicator."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A fire enemy is activated at the path entrance",
+      "expectedOutcome": "An enemy appears at the path entrance with red fire-colored borders, red highlight accents, and a red health indicator."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "An earth boss enemy is activated at the path entrance",
+      "expectedOutcome": "A boss enemy appears at the path entrance with a 20 px square body, 6 px border, green earth-colored accents, and an outer corner frame."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A water boss enemy is activated at the path entrance",
+      "expectedOutcome": "A boss enemy appears at the path entrance with a 20 px square body, 6 px border, blue water-colored accents, and an outer corner frame."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "An air boss enemy is activated at the path entrance",
+      "expectedOutcome": "A boss enemy appears at the path entrance with a 20 px square body, 6 px border, yellow air-colored accents, and an outer corner frame."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A fire boss enemy is activated at the path entrance",
+      "expectedOutcome": "A boss enemy appears at the path entrance with a 20 px square body, 6 px border, red fire-colored accents, and an outer corner frame."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "An active enemy is moving along a path segment during gameplay",
+      "expectedOutcome": "The enemy advances along the current path segment and is rotated to face its direction of travel."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "An enemy reaches a non-final waypoint on the path while the game is playing",
+      "expectedOutcome": "The enemy reaches the path corner and then continues moving along the next path segment in the new direction."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "An enemy reaches the final waypoint while at least two lives remain",
+      "expectedOutcome": "The enemy disappears from the endpoint of the path, and within 1 second the lives display shows a number exactly 1 below the visible pre-exit lives number, with tolerance 0."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "An enemy is on the playfield while the game is paused",
+      "expectedOutcome": "The enemy stays at the same visible position on the path across successive frames while the paused state continues."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The player's last remaining life is lost",
+      "expectedOutcome": "A browser alert dialog appears with the text “You lost.”."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "The loss alert dialog is accepted",
+      "expectedOutcome": "The game page reloads to the initial playfield view."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "An active wave has queued enemies and its spawn timer reaches its spawn threshold while the game is playing",
+      "expectedOutcome": "One enemy unit appears at the path entrance while previously spawned enemies remain on the path."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "A wave has finished and no enemies remain on the playfield while later waves are still queued",
+      "expectedOutcome": "The wave display advances to the next wave number, and enemies from the newly active wave begin appearing at the path entrance."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "The first wave is sent from the initial wave state while the second wave remains queued",
+      "expectedOutcome": "The wave display changes to “1 / 20”, and the next-wave preview counters show 9 earth enemies, 2 water enemies, 0 air enemies, and 0 fire enemies."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "The fifth wave is sent while the sixth wave remains queued",
+      "expectedOutcome": "The wave display changes to “5 / 20”, and the next-wave preview counters show 0 earth enemies, 13 water enemies, 0 air enemies, and 0 fire enemies."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "The tenth wave is sent while the eleventh wave remains queued",
+      "expectedOutcome": "The wave display changes to “10 / 20”, and the next-wave preview counters show 0 earth enemies, 0 water enemies, 15 air enemies, and 0 fire enemies."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "The fifteenth wave is sent while the sixteenth wave remains queued",
+      "expectedOutcome": "The wave display changes to “15 / 20”, and the next-wave preview counters show 0 earth enemies, 0 water enemies, 0 air enemies, and 17 fire enemies."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "The twentieth wave is sent as the final queued wave",
+      "expectedOutcome": "The wave display changes to “20 / 20”, and the Send Wave control is displayed as disabled."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "All waves have been sent and cleared while at least one life remains",
+      "expectedOutcome": "A browser alert dialog appears with text beginning “You won! Based on lives and elemental fragments left, your score is:”."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "The win alert dialog is accepted",
+      "expectedOutcome": "The game page reloads to the initial playfield view."
+    }
+  ]
+}

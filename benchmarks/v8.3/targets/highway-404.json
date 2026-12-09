@@ -1,0 +1,242 @@
+{
+  "version": 2,
+  "name": "Collect Teapots Highway",
+  "description": "A browser arcade driving game about steering a hero along a vertically scrolling highway to reach the end while collecting teapots for extra points. The player uses keyboard steering on desktop or swipe steering on mobile to stay within the road, navigate lane changes, react to HTTP-status-themed road signs, avoid missing or falling road sections, and finish with a score and highscore shown on the end screen.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game has completed its initial page setup on a mobile device before gameplay is started",
+      "expectedOutcome": "The title screen is visible with \"js13kgames 2020\" centered near the top, \"collect teapots\" centered above the middle, \"for extra points\" centered below it, \"swipe to steer\" centered below \"for extra points\", \"jerome lecomte\" centered near the bottom, and a highway scene behind the text with the hero sprite near the lower center."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The game has completed its initial page setup on a non-mobile device with a non-French browser language before gameplay is started",
+      "expectedOutcome": "The title screen is visible with \"js13kgames 2020\" centered near the top, \"collect teapots\" centered above the middle, \"for extra points\" centered below it, \"wasd/ULDR to steer\" centered below \"for extra points\", \"jerome lecomte\" centered near the bottom, and a highway scene behind the text with the hero sprite near the lower center."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "A keyboard key release that does not match the next Konami-code key is accepted while the title screen is displayed before the Konami-code sequence is complete",
+      "expectedOutcome": "The display changes from the title screen to the gameplay screen."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A pointer release is accepted while the title screen is displayed",
+      "expectedOutcome": "The display changes from the title screen to the gameplay screen."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "Active gameplay has just started after game initialization",
+      "expectedOutcome": "The lower-right HUD teapot counter reads \"teapot 0\"."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "Active gameplay is loaded from the initial level data",
+      "expectedOutcome": "A teapot collectible is visible on the road at the start of gameplay."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The gameplay screen is rendered during active play after the road map cache has been built",
+      "expectedOutcome": "The gameplay viewport is filled by tiled highway lanes with shoulder tiles along the left and right edges."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The gameplay screen is rendered during active play while the hero is alive",
+      "expectedOutcome": "The hero sprite is visible on the highway viewport."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The gameplay screen is being rendered during active play",
+      "expectedOutcome": "The HUD shows the text \"score\" at the upper left, a numeric score at the upper right, a countdown display near the top center, and a teapot counter at the lower right."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "An active gameplay frame advances while vertical road scrolling is running",
+      "expectedOutcome": "The highway background and road entities move downward through the gameplay viewport while the hero remains visible."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "An upward keyboard steering input is accepted during active gameplay while the hero has an open path upward",
+      "expectedOutcome": "The hero moves upward from its pre-input position along the playfield."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A downward keyboard steering input is accepted during active gameplay while the hero has an open path downward",
+      "expectedOutcome": "The hero moves downward from its pre-input position along the playfield."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A leftward keyboard steering input is accepted during active gameplay while the hero has an open path to the left",
+      "expectedOutcome": "The hero moves leftward from its pre-input position along the playfield."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A rightward keyboard steering input is accepted during active gameplay while the hero has an open path to the right",
+      "expectedOutcome": "The hero moves rightward from its pre-input position along the playfield."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A leftward swipe steering input is accepted during active gameplay while the hero has an open path to the left",
+      "expectedOutcome": "The hero moves leftward from its pre-input position along the playfield."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The hero is rendered during active gameplay while it has leftward horizontal movement active and is not dying or lane-redirecting",
+      "expectedOutcome": "The hero sprite is drawn tilted counterclockwise relative to its upright orientation."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The hero is rendered during active gameplay while it has rightward horizontal movement active and is not dying or lane-redirecting",
+      "expectedOutcome": "The hero sprite is drawn tilted clockwise relative to its upright orientation."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A leftward steering key is released during active gameplay while the hero is moving left",
+      "expectedOutcome": "The hero stops continuing leftward movement from that steering input."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The hero attempts to move past the left highway shoulder during active gameplay",
+      "expectedOutcome": "The hero remains inside the drivable highway area with its left edge aligned no farther left than the inner edge of the left shoulder."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The hero attempts to move past the top edge of the visible gameplay area during active gameplay",
+      "expectedOutcome": "The hero remains visible with its top edge no higher than the top road boundary."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The hero attempts to move past the bottom edge of the visible gameplay area during active gameplay",
+      "expectedOutcome": "The hero remains visible with its bottom edge no lower than the bottom of the gameplay viewport."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The hero crosses the left horizontal camera boundary during active gameplay while the viewport is not at the left edge of the map",
+      "expectedOutcome": "The road background and road entities shift right relative to the canvas while the hero remains visible."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The pause key is accepted while active gameplay is running",
+      "expectedOutcome": "Across successive paused frames, the hero, road, entities, and HUD remain in the same visible positions."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The pause key is accepted while active gameplay is paused",
+      "expectedOutcome": "Gameplay resumes, with the road, entities, hero, and HUD updating again."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A 103 road entity is visible in the gameplay viewport",
+      "expectedOutcome": "The text \"103\" is drawn below that road entity."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A 200 road entity is visible in the gameplay viewport",
+      "expectedOutcome": "The text \"200\" is drawn below that road entity."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A 301 road entity is visible in the gameplay viewport",
+      "expectedOutcome": "The text \"301\" is drawn below that road entity."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A 302 road entity is visible in the gameplay viewport",
+      "expectedOutcome": "The text \"302\" is drawn below that road entity."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A 404 road entity is visible in the gameplay viewport",
+      "expectedOutcome": "The text \"404\" is drawn below that road entity."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A 418 road entity is visible in the gameplay viewport",
+      "expectedOutcome": "The text \"418\" is drawn below that road entity."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A 429 road entity is visible in the gameplay viewport",
+      "expectedOutcome": "The text \"429\" is drawn below that road entity."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A 501 road entity is visible in the gameplay viewport",
+      "expectedOutcome": "The text \"501\" is drawn below that road entity."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A 503 road entity is visible in the gameplay viewport",
+      "expectedOutcome": "The text \"503\" is drawn below that road entity."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "Active gameplay is loaded with a 503 road entity whose missing-road length is positive",
+      "expectedOutcome": "A 503 marker is visible with one or more missing-road tiles aligned in the same lane immediately after the marker along the road direction."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The hero collides with a 103 hint road sign during active gameplay while not being lane-redirected",
+      "expectedOutcome": "A hint message appears centered in the gameplay viewport."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The hero collides with a 301 lane-move road sign during active gameplay while not being lane-redirected",
+      "expectedOutcome": "The hero begins sliding horizontally toward another lane and is drawn tilted during the slide."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A lane-redirect slide reaches its destination during active gameplay",
+      "expectedOutcome": "The hero stops sliding horizontally and returns to its normal drawing size."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The hero collides with a 404 road-not-found sign during active gameplay while not being lane-redirected",
+      "expectedOutcome": "A falling-road segment appears directly after the 404 sign on the road."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The hero collides with a 418 teapot collectible during active gameplay while not being lane-redirected",
+      "expectedOutcome": "The teapot counter in the lower-right HUD increases by 1."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The hero collides with a 429 speed-limiting sign during active gameplay while not being lane-redirected",
+      "expectedOutcome": "A centered seconds-remaining text appears in the gameplay viewport."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A scheduled falling-road spawn becomes due and the new segment does not overlap a 200 road-OK marker",
+      "expectedOutcome": "A new falling-road segment appears at the scheduled road position."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "The hero overlaps a falling-road segment after that segment has passed the fatal animation frame during active gameplay",
+      "expectedOutcome": "The hero is drawn rotated away from its upright orientation during a death animation."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "The hero collides with a missing-road gap during active gameplay",
+      "expectedOutcome": "The hero is drawn rotated away from its upright orientation during a death animation."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "The active game reaches the victory end condition",
+      "expectedOutcome": "The display changes to the end screen showing \"you arrived!\" centered near the middle of the viewport, with \"score\" and \"highscore\" labels visible near the top."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The hero is dead during active gameplay update",
+      "expectedOutcome": "The display changes to the end screen showing \"you got lost!\" centered near the middle of the viewport, with \"score\" and \"highscore\" labels visible near the top."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The end screen is displayed on a non-mobile device",
+      "expectedOutcome": "The text \"[space] to restart\" is visible centered near the bottom of the viewport."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "A keyboard key release other than the tweet action is accepted while the end screen is displayed",
+      "expectedOutcome": "The display changes from the end screen back to the title screen with the title text visible."
+    }
+  ]
+}

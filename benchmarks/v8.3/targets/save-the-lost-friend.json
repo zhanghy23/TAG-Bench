@@ -1,0 +1,552 @@
+{
+  "version": 2,
+  "name": "save_lost_friend_suite",
+  "description": "A 2D adventure platformer about rescuing a lost friend trapped in a portal. The player explores a central water hub, talks with island guardians, unlocks elemental islands, collects four gems from themed air, earth, fire, and river challenges, then places the gems into the central portal. Play combines keyboard movement, jumping and double-jumping, obstacle avoidance, enemy and hazard encounters, health management, dialog navigation, level transitions, and final progression to a victory menu.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game reaches its first rendered frame after initial page setup",
+      "expectedOutcome": "A centered menu screen is visible with the title text \"Save the Lost Friend\"."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The main menu is drawn before the game has been completed",
+      "expectedOutcome": "Below the title, the menu shows the instruction text \"Talk to the 4 guardians and get the keys to the 4 islands. Get the gems from the 4 islands.\" and \"Place the gems in the circular portal in central island to rescue your lost friend\"."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The pre-victory menu is drawn before the game has been completed",
+      "expectedOutcome": "The menu shows the heading \"Controls\", the text \"Arrow keys for movement, Up arrow to fly and double jump.\", the text \"Enter key to proceed in dialog, Esc key to exit dialog.\", and a turquoise rectangle containing \"Press P to play\"."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A playable level begins after its display and HUD are created",
+      "expectedOutcome": "A centered gameplay canvas is visible with an in-game HUD showing a health bar."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A gameplay HUD frame is drawn during an active level",
+      "expectedOutcome": "A pale beige HUD strip spans the bottom of the display, and the text \"Press P for Help\" is visible near the lower-right corner."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The HUD draws while the player's health equals its maximum health",
+      "expectedOutcome": "The bar labeled \"Health\" is filled green across its full visible width with no red segment visible."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A nonempty HUD game message is active when the HUD draws",
+      "expectedOutcome": "A translucent white rectangular message backdrop with a grey inner rectangle is visible, with the message text centered inside it."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A horizontal platformer level begins after its display and HUD are created",
+      "expectedOutcome": "The HUD shows a progress bar labeled \"Progress\" in addition to the health bar."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A vertical platformer level begins after its display and HUD are created",
+      "expectedOutcome": "The HUD shows a progress bar labeled \"Progress\" in addition to the health bar."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A non-platformer level begins after its display and HUD are created",
+      "expectedOutcome": "The HUD shows the health bar and does not show a progress bar labeled \"Progress\"."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A horizontal platformer HUD draws while the player's horizontal progress is at least half of the level width",
+      "expectedOutcome": "The progress bar labeled \"Progress\" is filled to at least one half of its full visible width."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A vertical platformer HUD draws while the player's upward progress is at least half of the level height",
+      "expectedOutcome": "The progress bar labeled \"Progress\" is filled to at least one half of its full visible width."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "During active platformer play, the left movement control is held while the player's next horizontal step has no obstacle",
+      "expectedOutcome": "The player advances left through the level between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "During active platformer play, the right movement control is held while the player's next horizontal step has no obstacle",
+      "expectedOutcome": "The player advances right through the level between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "During active platformer play, the jump control is held as the player lands on a solid obstacle while falling",
+      "expectedOutcome": "The player reverses from downward motion to upward motion and begins a jump on the following gameplay frames."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "During active platformer play, the jump control is held while the player is airborne with double jump enabled and not already moving upward faster than the double-jump threshold",
+      "expectedOutcome": "The player changes from falling or shallow upward motion into a new upward jump on the following gameplay frames."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "During active platformer play, the player is airborne with downward vertical speed and the next vertical step has no obstacle",
+      "expectedOutcome": "The player moves downward between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The player attempts a horizontal platformer move whose next position intersects a solid obstacle",
+      "expectedOutcome": "The player remains outside the solid obstacle and does not pass through its visible boundary."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "During active platformer play, the player collides vertically with a solid obstacle without starting a jump",
+      "expectedOutcome": "The player remains outside the solid obstacle and stops vertical travel at the obstacle boundary on the following gameplay frames."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "During active non-platformer play, the left movement control is held while the player's next step has no obstacle",
+      "expectedOutcome": "The player advances left through the level between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "During active non-platformer play, the right movement control is held while the player's next step has no obstacle",
+      "expectedOutcome": "The player advances right through the level between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "During active non-platformer play, the up movement control is held while the player's next step has no obstacle",
+      "expectedOutcome": "The player advances upward through the level between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "During active non-platformer play, the down movement control is held while the player's next step has no obstacle",
+      "expectedOutcome": "The player advances downward through the level between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "During active non-platformer play, the player's next step intersects a solid obstacle",
+      "expectedOutcome": "The player remains outside the solid obstacle and does not pass through its visible boundary."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "During active earth level play before the far-right end section, the player's next automatic horizontal step has no obstacle",
+      "expectedOutcome": "The player advances right through the level between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The player crosses the left camera margin in a scrollable level",
+      "expectedOutcome": "The level scenery shifts right between consecutive frames while the player remains visible in the gameplay canvas."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The player crosses the right camera margin in a scrollable level",
+      "expectedOutcome": "The level scenery shifts left between consecutive frames while the player remains visible in the gameplay canvas."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The player crosses the upper camera margin in a scrollable level",
+      "expectedOutcome": "The level scenery shifts downward between consecutive frames while the player remains visible in the gameplay canvas."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The player crosses the lower camera margin in a scrollable level",
+      "expectedOutcome": "The level scenery shifts upward between consecutive frames while the player remains visible in the gameplay canvas."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The player is drawn while facing right and their hit timer is inactive",
+      "expectedOutcome": "The player appears as a gold vertical body with a black eye on the right side of the face and a black mouth mark extending across the right half of the body."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The player is drawn while facing left and their hit timer is inactive",
+      "expectedOutcome": "The player appears as a gold vertical body with a black eye on the left side of the face and a black mouth mark extending across the left half of the body."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The player is drawn while their hit timer is active",
+      "expectedOutcome": "The player's body is rendered with a translucent red fill instead of the normal gold fill."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The player touches a cactus while their health is 100 and their hit timer is inactive",
+      "expectedOutcome": "The HUD displays the message \"Beware of the cactus.\", and within 1 second the green filled portion of the Health bar is between 75% and 85% of the bar's full visible width."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The player touches an evil cloud while their health is 100 and their hit timer is inactive",
+      "expectedOutcome": "The HUD displays the message \"Beware of the Evil Cloud.\", and within 1 second the green filled portion of the Health bar is between 45% and 55% of the bar's full visible width."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The player touches volcanic lava while their health is 100 and their hit timer is inactive",
+      "expectedOutcome": "The HUD displays the message \"Beware of the Volcanic Lava.\", and within 1 second the green filled portion of the Health bar is between 45% and 55% of the bar's full visible width."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The player touches a fire bolt while their health is 100, their hit timer is inactive, and the fire level is still active",
+      "expectedOutcome": "The HUD displays the message \"Beware of the Fire Bolt.\", and within 1 second the green filled portion of the Health bar is between 45% and 55% of the bar's full visible width."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The player touches a shark while their health is 100, their hit timer is inactive, and no dialog interaction is active",
+      "expectedOutcome": "The HUD displays the message \"Shark Attacked. 90\", and within 1 second the green filled portion of the Health bar is between 85% and 95% of the bar's full visible width."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The player touches a cactus while their hit timer is active",
+      "expectedOutcome": "The health bar's filled portion keeps the same visible length for the next 1 second and no new HUD message \"Beware of the cactus.\" appears."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The player touches a cactus in the earth level while their health is 20 and their hit timer is inactive",
+      "expectedOutcome": "The level enters the lost-state animation: the player sprite begins moving downward and its visible body height begins shrinking."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The player touches an evil cloud in the air level while their health is 50 and their hit timer is inactive",
+      "expectedOutcome": "The level enters the lost-state animation: the player sprite begins moving downward and its visible body height begins shrinking."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The player touches volcanic lava in the fire level while their health is 50 and their hit timer is inactive",
+      "expectedOutcome": "The level enters the lost-state animation: the player sprite begins moving downward and its visible body height begins shrinking."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "The player touches a fire bolt in the fire level while their health is 50 and their hit timer is inactive",
+      "expectedOutcome": "The level enters the lost-state animation: the player sprite begins moving downward and its visible body height begins shrinking."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "The player touches a shark in the water hub while their health is 10, their hit timer is inactive, and no dialog interaction is active",
+      "expectedOutcome": "The level enters the lost-state animation: the player sprite begins moving downward and its visible body height begins shrinking."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A lost level reaches the end of its finish delay",
+      "expectedOutcome": "The same level is shown again with the player restored to a starting position and a full health bar."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The player touches surface lava in the fire level while the level is still active",
+      "expectedOutcome": "The HUD displays the message \"Lava killed you.\"."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The player touches the fierce river hazard while the river level is still active",
+      "expectedOutcome": "The HUD displays the message \"Drowned in the fierce river.\"."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The river player overlaps a stationary standing platform during the river level",
+      "expectedOutcome": "The player remains on the platform and the HUD does not display \"Drowned in the fierce river.\"."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The player touches a berry in the fire level while their health is 90",
+      "expectedOutcome": "The berry sprite disappears, the HUD displays the message \"Gained health\", and the health bar's filled portion extends from nine tenths of the bar's full width to the full bar width within 1 second."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "The player touches the air gem while the air level is still active",
+      "expectedOutcome": "The air gem sprite disappears, and after the level win delay the water hub level replaces the air level on screen."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "The player touches the earth stone gem while the earth level is still active",
+      "expectedOutcome": "The earth stone gem sprite disappears and after the level win delay the water hub level replaces the earth level on screen."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "The player touches the fire stone gem while the fire level is still active",
+      "expectedOutcome": "The fire stone gem sprite disappears and after the level win delay the water hub level replaces the fire level on screen."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "The player touches the river gem while the river level is still active",
+      "expectedOutcome": "The river gem sprite disappears and after the level win delay the water hub level replaces the river level on screen."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "A collected, unplaced water gem is accepted into the portal while fewer than three gems are already placed",
+      "expectedOutcome": "A blue diamond appears at the lower-right area of the portal and the HUD displays a gem-placed message containing \"water\"."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "A collected, unplaced earth gem is accepted into the portal while fewer than three gems are already placed",
+      "expectedOutcome": "A brown diamond appears at the lower-left area of the portal and the HUD displays a gem-placed message containing \"earth\"."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "A collected, unplaced air gem is accepted into the portal while fewer than three gems are already placed",
+      "expectedOutcome": "A light gray diamond appears at the upper-left area of the portal and the HUD displays a gem-placed message containing \"air\"."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "A collected, unplaced fire gem is accepted into the portal while fewer than three gems are already placed",
+      "expectedOutcome": "A red diamond appears at the upper-right area of the portal and the HUD displays a gem-placed message containing \"fire\"."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "The player touches the portal while no collected gem remains unplaced and fewer than four gems are placed",
+      "expectedOutcome": "The portal display remains unchanged for the next 1 second and no new HUD gem-placed message appears."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "The fourth gem is accepted into the portal",
+      "expectedOutcome": "A centered menu screen is visible with the title text \"Save the Lost Friend\" and the message \"You have Won.\"."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "The post-victory menu is drawn after the game has been completed",
+      "expectedOutcome": "The menu shows the title \"Save the Lost Friend\", the message \"You have Won.\", and the text \"You have rescued your friend and others trapped in the portal\"."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "The player touches the locked earth island entrance in the water hub",
+      "expectedOutcome": "The HUD displays the message \"You need to collect the key from crab to enter the earth island\"."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "The player touches the locked water island entrance in the water hub",
+      "expectedOutcome": "The HUD displays the message \"You need to collect the key from tortoise to enter the water island\"."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "The player touches the locked air island entrance in the water hub",
+      "expectedOutcome": "The HUD displays the message \"You need to collect the key from owl to enter the air island\"."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "The player touches the locked fire island entrance in the water hub",
+      "expectedOutcome": "The HUD displays the message \"You need to collect the key from eagle to enter the fire island\"."
+    },
+    {
+      "targetId": "target-064",
+      "condition": "The player touches the earth island entrance in the water hub after the earth gem has already been collected",
+      "expectedOutcome": "The HUD displays the message \"You have already collected the gem from earth island\"."
+    },
+    {
+      "targetId": "target-065",
+      "condition": "The player touches the water island entrance in the water hub after the water gem has already been collected",
+      "expectedOutcome": "The HUD displays the message \"You have already collected the gem from water island\"."
+    },
+    {
+      "targetId": "target-066",
+      "condition": "The player touches the air island entrance in the water hub after the air gem has already been collected",
+      "expectedOutcome": "The HUD displays the message \"You have already collected the gem from air island\"."
+    },
+    {
+      "targetId": "target-067",
+      "condition": "The player touches the fire island entrance in the water hub after the fire gem has already been collected",
+      "expectedOutcome": "The HUD displays the message \"You have already collected the gem from fire island\"."
+    },
+    {
+      "targetId": "target-068",
+      "condition": "The player touches the unlocked earth island entrance in the water hub before the earth gem has been collected",
+      "expectedOutcome": "The HUD displays the message \"Welcome to the earth island\" and, after the level transition delay, the earth level replaces the water hub on screen."
+    },
+    {
+      "targetId": "target-069",
+      "condition": "The player touches the unlocked water island entrance in the water hub before the water gem has been collected",
+      "expectedOutcome": "The HUD displays the message \"Welcome to the water island\" and, after the level transition delay, the river level replaces the water hub on screen."
+    },
+    {
+      "targetId": "target-070",
+      "condition": "The player touches the unlocked air island entrance in the water hub before the air gem has been collected",
+      "expectedOutcome": "The HUD displays the message \"Welcome to the air island\" and, after the level transition delay, the air level replaces the water hub on screen."
+    },
+    {
+      "targetId": "target-071",
+      "condition": "The player touches the unlocked fire island entrance in the water hub before the fire gem has been collected",
+      "expectedOutcome": "The HUD displays the message \"Welcome to the fire island\" and, after the level transition delay, the fire level replaces the water hub on screen."
+    },
+    {
+      "targetId": "target-072",
+      "condition": "The pause control is released after being pressed during active gameplay",
+      "expectedOutcome": "The gameplay view is replaced by a centered menu screen with the title text \"Save the Lost Friend\"."
+    },
+    {
+      "targetId": "target-073",
+      "condition": "The pause control is released after being pressed while the pause menu is displayed during a level",
+      "expectedOutcome": "The menu disappears and the playable level view with the in-game HUD is visible again."
+    },
+    {
+      "targetId": "target-074",
+      "condition": "A gameplay frame updates while a dialog interaction is active and a movement control is held",
+      "expectedOutcome": "The player stays at the same visible playfield position while the dialog or question UI remains displayed."
+    },
+    {
+      "targetId": "target-075",
+      "condition": "The player collides with an NPC that has a question dialog while no question list is open",
+      "expectedOutcome": "A dialog UI appears in the HUD area with question text entries, and one question entry is highlighted in red while the other visible entries are black."
+    },
+    {
+      "targetId": "target-076",
+      "condition": "The player collides with an NPC whose current dialog batch has no questions",
+      "expectedOutcome": "The HUD displays a dialog welcome message without showing a red-highlighted question list."
+    },
+    {
+      "targetId": "target-077",
+      "condition": "The enter selection control is pressed while an NPC dialog is active before the question list is displayed",
+      "expectedOutcome": "The HUD area changes from the dialog message to a question list with one entry highlighted in red."
+    },
+    {
+      "targetId": "target-078",
+      "condition": "The up selection control is pressed while a dialog question list is open and the first question is highlighted",
+      "expectedOutcome": "The red highlight moves from the first question entry to the last question entry."
+    },
+    {
+      "targetId": "target-079",
+      "condition": "The down selection control is pressed while a dialog question list is open and the last question is highlighted",
+      "expectedOutcome": "The red highlight moves from the last question entry to the first question entry."
+    },
+    {
+      "targetId": "target-080",
+      "condition": "The up selection control is pressed while a dialog question list is open and a non-first question is highlighted",
+      "expectedOutcome": "The red highlight moves from the currently highlighted question entry to the question entry directly above it."
+    },
+    {
+      "targetId": "target-081",
+      "condition": "The down selection control is pressed while a dialog question list is open and a non-last question is highlighted",
+      "expectedOutcome": "The red highlight moves from the currently highlighted question entry to the question entry directly below it."
+    },
+    {
+      "targetId": "target-082",
+      "condition": "The enter selection control is pressed while a dialog question list is open",
+      "expectedOutcome": "The question list is replaced by the selected question's answer text in the HUD area."
+    },
+    {
+      "targetId": "target-083",
+      "condition": "The skip dialog control is pressed while an NPC dialog message is displayed",
+      "expectedOutcome": "The dialog message text disappears from the HUD area and the normal gameplay HUD remains visible."
+    },
+    {
+      "targetId": "target-084",
+      "condition": "The skip dialog control is pressed while an NPC answer text is displayed",
+      "expectedOutcome": "The answer text disappears from the HUD area and the normal gameplay HUD remains visible."
+    },
+    {
+      "targetId": "target-085",
+      "condition": "A dialog batch advances after every visible question in the current batch has been answered and another batch exists",
+      "expectedOutcome": "A question list is displayed with the first question entry highlighted in red."
+    },
+    {
+      "targetId": "target-086",
+      "condition": "An evil cloud updates while its next position has no obstacle",
+      "expectedOutcome": "The evil cloud sprite occupies a different position between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-087",
+      "condition": "An evil cloud updates while its next position intersects a solid obstacle",
+      "expectedOutcome": "The evil cloud changes direction and moves back away from the obstacle on the following gameplay frames."
+    },
+    {
+      "targetId": "target-088",
+      "condition": "A moving log updates while its next position has no obstacle",
+      "expectedOutcome": "The log sprite occupies a different horizontal position between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-089",
+      "condition": "A moving log updates while its next position intersects a solid obstacle",
+      "expectedOutcome": "The log changes horizontal direction and moves back away from the obstacle on the following gameplay frames."
+    },
+    {
+      "targetId": "target-090",
+      "condition": "The river player overlaps a moving log during the river level",
+      "expectedOutcome": "The player is carried horizontally with the moving log on the following gameplay frames."
+    },
+    {
+      "targetId": "target-091",
+      "condition": "A shark updates while its next position has no obstacle or island",
+      "expectedOutcome": "The shark sprite occupies a different position between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-092",
+      "condition": "A shark updates while its next position intersects a solid obstacle",
+      "expectedOutcome": "The shark changes direction and moves back away from the obstacle on the following gameplay frames."
+    },
+    {
+      "targetId": "target-093",
+      "condition": "A shark updates while its next position intersects an island",
+      "expectedOutcome": "The shark changes direction and moves back away from the island on the following gameplay frames."
+    },
+    {
+      "targetId": "target-094",
+      "condition": "A fire bolt updates while its next position has no obstacle",
+      "expectedOutcome": "The fire bolt sprite occupies a different position between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-095",
+      "condition": "A fire bolt updates while its next position intersects a solid obstacle",
+      "expectedOutcome": "The fire bolt sprite disappears from the playfield."
+    },
+    {
+      "targetId": "target-096",
+      "condition": "A fire bird updates while inside its patrol range with rightward speed",
+      "expectedOutcome": "The fire bird sprite moves right between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-097",
+      "condition": "A fire bird updates at the right edge of its patrol range",
+      "expectedOutcome": "The fire bird changes from rightward horizontal motion to leftward horizontal motion on the following gameplay frames."
+    },
+    {
+      "targetId": "target-098",
+      "condition": "A fire bird updates at a firing interval during its patrol",
+      "expectedOutcome": "A new fire-bolt sprite appears directly below the fire bird."
+    },
+    {
+      "targetId": "target-099",
+      "condition": "A volcanic lava actor updates while its next position has no obstacle",
+      "expectedOutcome": "The volcanic lava sprite occupies a different position between consecutive gameplay frames."
+    },
+    {
+      "targetId": "target-100",
+      "condition": "A volcanic lava actor updates while its next position intersects a solid obstacle",
+      "expectedOutcome": "The volcanic lava sprite returns to its original volcano opening position."
+    },
+    {
+      "targetId": "target-101",
+      "condition": "A fire tree updates before it has added fruit",
+      "expectedOutcome": "Between 4 and 7 berry sprites appear around the fire tree branches."
+    },
+    {
+      "targetId": "target-102",
+      "condition": "The air level begins after its generated layout is displayed",
+      "expectedOutcome": "The player starts in the lower central area of the playfield and the air gem is visible in the upper central area of the playfield."
+    },
+    {
+      "targetId": "target-103",
+      "condition": "The river level begins after its generated layout is displayed",
+      "expectedOutcome": "The player starts on a low visible board or platform in the river playfield."
+    },
+    {
+      "targetId": "target-104",
+      "condition": "A cactus actor is drawn in the earth level",
+      "expectedOutcome": "A green cactus shape is visible, formed from vertical rectangular columns with horizontal rectangular arms."
+    },
+    {
+      "targetId": "target-105",
+      "condition": "A fire bolt actor is drawn in the fire level",
+      "expectedOutcome": "A fire bolt appears as a yellow rectangle with a red rectangular inset."
+    },
+    {
+      "targetId": "target-106",
+      "condition": "A fire bird actor is drawn in the fire level",
+      "expectedOutcome": "A fire bird appears as a red rectangle with a yellow rectangular inset."
+    },
+    {
+      "targetId": "target-107",
+      "condition": "A volcanic lava actor is drawn in the fire level",
+      "expectedOutcome": "A volcanic lava sprite appears as a yellow rectangle with a red rectangular inset."
+    },
+    {
+      "targetId": "target-108",
+      "condition": "A fire level surface-lava tile is drawn",
+      "expectedOutcome": "A red square lava tile is visible in the fire level playfield."
+    },
+    {
+      "targetId": "target-109",
+      "condition": "A water hub log background tile is drawn",
+      "expectedOutcome": "A white horizontal base with a brown triangular log shape above it is visible in the water hub playfield."
+    }
+  ]
+}

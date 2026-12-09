@@ -1,0 +1,182 @@
+{
+  "version": 2,
+  "name": "Q1K3 FPS Target Suite",
+  "description": "A retro, Quake-inspired first-person shooter in which the player explores compact 3D levels, fights hostile enemies, collects keys and ammunition, opens locked paths, and reaches level exits. The core loop is real-time movement, mouse-look aiming, weapon firing, pickup collection, and door or exit interaction, with HUD feedback for health and ammunition and progression through multiple maps toward a final end screen.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game page has completed its initial UI setup before gameplay is started",
+      "expectedOutcome": "A game canvas is shown with a centered title overlay displaying “Q1K3” and “CLICK TO START”."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The game canvas area is clicked while the initial “CLICK TO START” overlay is displayed",
+      "expectedOutcome": "The centered start overlay is no longer shown, revealing the gameplay view with HUD areas at the screen edges."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "Active gameplay is updating while the selected weapon does not require ammunition",
+      "expectedOutcome": "The health HUD displays a numeric health value, and the ammo HUD displays “∞”."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "Active gameplay is updating while the selected weapon requires ammunition",
+      "expectedOutcome": "The health HUD displays a numeric health value, and the ammo HUD displays a numeric ammunition value."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The player presses jump while standing on the ground with jump re-enabled",
+      "expectedOutcome": "The first-person viewpoint rises upward from its standing height."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The player looks upward to the vertical look limit",
+      "expectedOutcome": "The view remains capped at the maximum upward pitch, and additional upward look input does not rotate the view beyond that capped angle."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The player looks downward to the vertical look limit",
+      "expectedOutcome": "The view remains capped at the maximum downward pitch, and additional downward look input does not rotate the view beyond that capped angle."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The player scrolls to the next weapon after the mouse-wheel delay has elapsed",
+      "expectedOutcome": "The visible held weapon model changes to the next available weapon."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The player scrolls to the previous weapon after the mouse-wheel delay has elapsed",
+      "expectedOutcome": "The visible held weapon model changes to the previous available weapon."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The player attempts to fire a selected projectile weapon when the weapon is ready to shoot and has the required ammunition",
+      "expectedOutcome": "A projectile is emitted from the player’s weapon during that firing attempt."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The player attempts to fire a selected muzzle-flash weapon when the weapon is ready to shoot and has the required ammunition",
+      "expectedOutcome": "A muzzle-flash effect appears at the player’s weapon during that firing attempt."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The player attempts to fire a selected ammunition-using weapon when that weapon has zero ammunition and its reload wait has elapsed",
+      "expectedOutcome": "No projectile or muzzle-flash effect is rendered for that firing attempt."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player attempts to fire again before the selected weapon’s reload wait has elapsed",
+      "expectedOutcome": "No new projectile or muzzle-flash effect is rendered for that firing attempt."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player approaches a locked door while within the door activation range",
+      "expectedOutcome": "A message reading “YOU NEED THE KEY...” is displayed over the gameplay view, and the door remains in its closed position."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player approaches an unlocked door while within the door activation range",
+      "expectedOutcome": "The door panel opens from its closed position, revealing the passage behind it."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "An open door has had no player within its activation range for its reset delay",
+      "expectedOutcome": "The door panel closes back toward its closed position."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The player collects the key pickup",
+      "expectedOutcome": "The key pickup disappears from the scene and a message reading “YOU GOT THE KEY!” is displayed over the gameplay view."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The player collects a nail ammunition pickup while carrying the nailgun",
+      "expectedOutcome": "The nail ammunition pickup disappears from the scene."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "The player collects a grenade ammunition pickup while carrying the grenade launcher",
+      "expectedOutcome": "The grenade ammunition pickup disappears from the scene."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The player reaches a non-final level exit trigger",
+      "expectedOutcome": "The gameplay view switches from the current level layout to the next level’s map layout."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The player reaches the level-completion transition after the last available level",
+      "expectedOutcome": "An end message is displayed with the heading “THE END” and the text “THANKS FOR PLAYING ❤”, and the visible health and ammo HUD text areas are blank."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The player’s health reaches zero from incoming damage",
+      "expectedOutcome": "A centered overlay message reading “YOU DIED” is displayed over the gameplay view, and the health HUD shows 0."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The player death restart delay elapses",
+      "expectedOutcome": "The current level is reloaded to its starting layout after the “YOU DIED” message has been shown."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A visible damageable entity’s health reaches zero from incoming damage",
+      "expectedOutcome": "The entity’s original visible model is no longer rendered after the damage is applied."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "An idle enemy has the player within its awareness range with an unobstructed line of sight",
+      "expectedOutcome": "The enemy turns to face the player."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A patrolling enemy has the player within its awareness range with an unobstructed line of sight",
+      "expectedOutcome": "The enemy turns to face the player instead of continuing along its patrol path."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "An idle enemy receives nonlethal damage",
+      "expectedOutcome": "The enemy turns to face the player and begins moving toward the player."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A patrolling enemy receives nonlethal damage",
+      "expectedOutcome": "The enemy turns to face the player and begins moving toward the player instead of continuing its patrol path."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "An idle enemy has the player outside its awareness range during its state update",
+      "expectedOutcome": "The enemy remains in place and does not turn or move toward the player."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A patrolling enemy has the player outside its awareness range during its state update",
+      "expectedOutcome": "The enemy continues along its patrol path and does not turn toward or move directly toward the player."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "An idle enemy has the player within its awareness range but without an unobstructed line of sight during its state update",
+      "expectedOutcome": "The enemy remains in place and does not turn or move toward the player."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A patrolling enemy collides horizontally with a wall or ledge boundary",
+      "expectedOutcome": "The enemy reverses its patrol direction and walks back along its path."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A grunt enemy reaches its attack execution state while facing the player",
+      "expectedOutcome": "A muzzle-flash light appears at the grunt during the attack."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A zombie receives a damage amount that is not above its gibbing threshold",
+      "expectedOutcome": "The zombie model remains visible in its standing enemy form after the hit."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A visible bouncing entity collides vertically with a surface while its vertical speed is above its bounce threshold",
+      "expectedOutcome": "The entity reverses vertical direction and rebounds away from the surface immediately after contact."
+    }
+  ]
+}

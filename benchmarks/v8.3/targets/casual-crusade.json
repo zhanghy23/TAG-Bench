@@ -1,0 +1,377 @@
+{
+  "version": 2,
+  "name": "Casual Crusade Target Suite",
+  "description": "A medieval-themed card-placement puzzle game where the player builds connected paths across a small board to guide a crusader, score from card steps, manage life, and collect rewards. The core loop is selecting and placing hand cards with matching connectors, watching the character traverse the resulting path, resolving card effects and chest rewards, then advancing through increasingly larger levels until life runs out.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game canvas has completed initial DOM setup",
+      "expectedOutcome": "The game is presented in a 4:3 canvas area with an 800-by-600 internal playfield against a black page background."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A normal game frame is rendered with the background visible",
+      "expectedOutcome": "The background behind the cards is green with semi-transparent light diagonal tartan stripe bands spanning the playfield."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The initial page/startup screen has completed setup",
+      "expectedOutcome": "A title screen is visible with the centered text \"CASUAL CRUSADE\" near the top, followed by \"by Antti Haavikko\", \"Made for js13k 2023\", and \"Press F for full screen\" near the bottom."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The initial title screen is rendering before play starts",
+      "expectedOutcome": "A centered rectangular \"PLAY\" button is visible below the title text, with a black outer rectangle, a white inner rectangle, and black centered button text."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The first start delay completes after the title-screen start button has been accepted",
+      "expectedOutcome": "Active gameplay is visible and a centered splash panel with a crusade title appears over the gameplay view."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The first active gameplay view after a new game is initialized is rendering",
+      "expectedOutcome": "The play area is visible with a board and cards, the HUD shows \"LIFE: 5/5\", and the score readout shows \"0\"."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The first level board is visible after a new game starts",
+      "expectedOutcome": "The visible board contains five regular non-reward tile spaces, with the crusader on the starting tile."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A card whose connectors include up is rendered",
+      "expectedOutcome": "The card face shows a black connector line from the center circle to the top edge."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A card whose connectors include right is rendered",
+      "expectedOutcome": "The card face shows a black connector line from the center circle to the right edge."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A card whose connectors include down is rendered",
+      "expectedOutcome": "The card face shows a black connector line from the center circle to the bottom edge."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A card whose connectors include left is rendered",
+      "expectedOutcome": "The card face shows a black connector line from the center circle to the left edge."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A blank card with no connectors is rendered",
+      "expectedOutcome": "The card face has no black connector line to any edge and no black center connector circle."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A card that contains a gem is rendered",
+      "expectedOutcome": "The card face shows a colored gem circle at its center."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A card that contains a gem becomes hovered",
+      "expectedOutcome": "A tooltip appears near the card showing the gem name and description text with colored highlighted words."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A closed reward chest tile is rendered",
+      "expectedOutcome": "The tile shows a small chest with a black outer body, yellow front panel, black slot, and a lid resting on top."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The draw pile has a positive card count during active gameplay",
+      "expectedOutcome": "A draw-pile stack is visible in the hand area with a black numeric count drawn at the center of the top card."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The draw pile count reaches zero during active gameplay",
+      "expectedOutcome": "The draw-pile stack is no longer rendered in the play area."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A movable card with at least one available destination is picked up during active play",
+      "expectedOutcome": "The card is shown as selected, and at least one empty board tile displays a placement highlight while the card remains selected."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A card with an upward connector is selected while an empty board tile directly below a card with a downward connector is available",
+      "expectedOutcome": "That empty board tile displays a placement highlight for the selected card."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A card with a downward connector is selected while an empty board tile directly above a card with an upward connector is available",
+      "expectedOutcome": "That empty board tile displays a placement highlight for the selected card."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A card with a left connector is selected while an empty board tile directly to the right of a card with a right connector is available",
+      "expectedOutcome": "That empty board tile displays a placement highlight for the selected card."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A card with a right connector is selected while an empty board tile directly to the left of a card with a left connector is available",
+      "expectedOutcome": "That empty board tile displays a placement highlight for the selected card."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A card is selected while a reward chest tile is nearby as a possible board space",
+      "expectedOutcome": "The reward chest tile does not display a card placement highlight."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A card is selected while an empty board tile has no reciprocal connector match with any neighboring placed card",
+      "expectedOutcome": "That empty board tile does not display a placement highlight."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A dragged movable card enters within 100 canvas pixels of a legal empty board tile during active play",
+      "expectedOutcome": "That board tile displays a placement highlight while the card is still being dragged."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A selected movable card is placed during active play",
+      "expectedOutcome": "The selected card is rendered at the placement location, and the placement highlights on the board disappear."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A movable card is released during active play while no legal board tile is within 100 canvas pixels of the card",
+      "expectedOutcome": "The card returns to the hand area and no new card appears on the board from that release."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A placed card creates a connected path from the character's current tile to the placed card",
+      "expectedOutcome": "The character travels along the connected cards toward the newly placed card, and each visited card changes to a pale yellow face color after the character steps on it."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A placed card creates a path that revisits a card whose gem color is currently freely revisitable",
+      "expectedOutcome": "During the single path traversal, the character is visibly drawn on the same card tile at two separated moments before reaching the placed card."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A character path step after the starting tile is processed during active gameplay",
+      "expectedOutcome": "The character moves from the previous card tile toward the next card tile, and a floating numeric score label appears at the stepped-on card."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A scoring event is applied during active gameplay",
+      "expectedOutcome": "Within the next rendered frame, the score readout displays a number at least 1 greater than the pre-event displayed number."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A scoring event for the first path step on a yellow gem card occurs on level 1 while the score multiplier is 1",
+      "expectedOutcome": "A floating numeric label \"10\" appears at the stepped-on card, and the score readout increases by 10 from its pre-step displayed number."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "An orange multiplier card step is applied during a path traversal",
+      "expectedOutcome": "A floating text label beginning with \"x\" appears above the stepped-on card to show the new multiplier."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A red card is placed while the player is below maximum life",
+      "expectedOutcome": "Green rectangular particles appear around the character, and the HUD life text increases by 1 in the current-life number while the maximum-life number stays the same."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A red card step is applied while the healing-on-red relic is active and the player is below maximum life",
+      "expectedOutcome": "Green rectangular particles appear around the character, and the HUD life text increases by 1 in the current-life number while the maximum-life number stays the same."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "A blue card is placed while the draw pile contains at least one card",
+      "expectedOutcome": "The blue card appears on the board and a new card appears from the draw-pile area into the visible hand layout."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A draw-card effect occurs while the draw pile is empty",
+      "expectedOutcome": "No new card appears from the draw-pile area and the visible hand does not gain a card."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A card is drawn from the deck into the hand during active gameplay",
+      "expectedOutcome": "A new card appears from the draw-pile area and the hand layout updates to include the added card."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "A discard effect is applied to a visible hand card",
+      "expectedOutcome": "A hand card moves to the draw-pile area, and a replacement card appears in the visible hand."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "A card with the blank-tile creation effect activates while it has at least one empty non-reward neighboring board tile",
+      "expectedOutcome": "An expanding circular pulse appears from the activating card, and at least one previously empty neighboring board tile displays a blank card."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A blank-tile creation effect activates while an empty diagonal neighboring board tile is available",
+      "expectedOutcome": "The diagonal neighboring tile displays a blank card after the effect."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A blank-tile creation effect activates while a reward chest occupies one of the surrounding board spaces",
+      "expectedOutcome": "The reward chest remains visible as a chest and is not replaced by a blank card."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A level-end check finds no unlocked hand cards remaining",
+      "expectedOutcome": "The current board is replaced by the next level board, with the character placed on a starting tile and cards displayed in the hand."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A level-end check finds that the playable board is full",
+      "expectedOutcome": "The current board is replaced by the next level board, with the character placed on a starting tile and cards displayed in the hand."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "A level-end check finds unlocked hand cards but none has any legal placement",
+      "expectedOutcome": "The current board is replaced by the next level board, with the character placed on a starting tile and cards displayed in the hand."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "A stuck level-end check qualifies for the once-per-level redraw effect",
+      "expectedOutcome": "After a short delay, the cards shown in the hand are replaced by a newly dealt hand while the same board remains visible."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "A level-end check occurs while a reward selection panel is open",
+      "expectedOutcome": "The reward selection panel remains visible, and the current board is not replaced by a next-level board during that check."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "A level-end damage check finds at least one empty non-reward board tile and the player has enough life to survive",
+      "expectedOutcome": "The HUD current-life number decreases by at least 1 while the game-over overlay does not appear."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "A level-end damage sequence processes an empty non-reward board tile",
+      "expectedOutcome": "A circular pulse appears from that tile, the camera view jolts, the tile becomes hidden from the board, and the HUD current-life number decreases by 1."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A surviving level-end conquest sequence begins after level-end damage is resolved",
+      "expectedOutcome": "A centered splash banner with a conquest or crusade message appears over the play area, and the character performs a hop in place."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "The first level advances to the second level",
+      "expectedOutcome": "After the transition, the visible board for the new level contains seven regular non-reward tile spaces."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "The third level board is visible after advancing from the previous level",
+      "expectedOutcome": "The visible board contains nine regular non-reward tile spaces."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "A level that includes reward chests finishes generating",
+      "expectedOutcome": "At least one reward chest tile is visible along an outer edge of the board."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "A character path visits a tile adjacent to an unlooted reward chest",
+      "expectedOutcome": "The adjacent reward chest changes from closed to open, and a reward selection panel appears."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "A blank card is created adjacent to an unlooted reward chest while the relic that lets empty cards open chests is active",
+      "expectedOutcome": "The adjacent reward chest changes from closed to open, and a reward selection panel appears."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "A character path visits a tile orthogonally adjacent to two or more unlooted reward chests",
+      "expectedOutcome": "At least two adjacent reward chests are open, and a reward selection panel appears with the title text \"PICK YOUR REWARDS!\"."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "A character path visits a tile diagonally adjacent to an unlooted reward chest",
+      "expectedOutcome": "The diagonal reward chest remains closed and no reward selection panel appears from that tile visit."
+    },
+    {
+      "targetId": "target-058",
+      "condition": "A character path visits a tile orthogonally adjacent only to an already looted reward chest while no reward panel is open",
+      "expectedOutcome": "The already opened chest remains open, and no reward selection panel appears."
+    },
+    {
+      "targetId": "target-059",
+      "condition": "A reward selection opens with one required pick",
+      "expectedOutcome": "A reward panel is visible with the title text \"PICK YOUR REWARD!\" above the reward choices."
+    },
+    {
+      "targetId": "target-060",
+      "condition": "A reward selection opens with more than one required pick",
+      "expectedOutcome": "A reward panel is visible with the title text \"PICK YOUR REWARDS!\" above the reward choices."
+    },
+    {
+      "targetId": "target-061",
+      "condition": "A reward selection opens while the active reward option count is four",
+      "expectedOutcome": "The reward panel displays four separate reward choices."
+    },
+    {
+      "targetId": "target-062",
+      "condition": "A reward selection opens on the first level",
+      "expectedOutcome": "The reward panel displays card-shaped reward choices rather than relic-icon reward choices."
+    },
+    {
+      "targetId": "target-063",
+      "condition": "A reward selection opens on a level after the first and the relic-reward branch is selected",
+      "expectedOutcome": "The reward panel displays relic-icon reward choices rather than card-shaped reward choices."
+    },
+    {
+      "targetId": "target-064",
+      "condition": "An unhovered reward choice is clicked while a reward selection is available",
+      "expectedOutcome": "The reward choice remains in the reward panel and is shown in its hovered highlight state; no reward choice is removed by that click."
+    },
+    {
+      "targetId": "target-065",
+      "condition": "A hand card is clicked while a reward selection is available",
+      "expectedOutcome": "The reward panel remains visible and the hand card is not shown as the selected card for placement."
+    },
+    {
+      "targetId": "target-066",
+      "condition": "A reward is chosen while at least one required reward pick remains afterward",
+      "expectedOutcome": "The chosen reward is removed from the reward choices, and the reward panel title displays \"PICK N MORE!\" with N as the visible remaining pick count."
+    },
+    {
+      "targetId": "target-067",
+      "condition": "The final required reward choice begins resolving while the reward panel is open",
+      "expectedOutcome": "The reward panel disappears and the reward choices are no longer visible."
+    },
+    {
+      "targetId": "target-068",
+      "condition": "A card reward is chosen while a card reward selection is available and the visible hand has an available unlocked slot",
+      "expectedOutcome": "The chosen card reward is removed from the reward choices, and that card appears in the player's visible hand area."
+    },
+    {
+      "targetId": "target-069",
+      "condition": "A relic reward is chosen while a relic reward selection is available",
+      "expectedOutcome": "The chosen relic reward is removed from the reward choices and appears in the player's collected relic display."
+    },
+    {
+      "targetId": "target-070",
+      "condition": "A SAINTHOOD relic reward is chosen while a relic reward selection is available",
+      "expectedOutcome": "The chosen relic is removed from the reward choices, its icon appears in the collected relic display, and the HUD maximum-life number increases by 2."
+    },
+    {
+      "targetId": "target-071",
+      "condition": "A MAGNA CARTA relic reward is chosen while a relic reward selection is available and the draw pile can fill the new hand slot",
+      "expectedOutcome": "The chosen relic is removed from the reward choices, its icon appears in the collected relic display, and the hand fills to show one additional card compared with the hand count before the relic was chosen."
+    },
+    {
+      "targetId": "target-072",
+      "condition": "A relic reward choice becomes hovered while a reward selection panel is open",
+      "expectedOutcome": "A tooltip appears by the relic reward choice showing the relic name and description text with colored gem-name highlights."
+    },
+    {
+      "targetId": "target-073",
+      "condition": "The player's remaining life is reduced to zero during active gameplay",
+      "expectedOutcome": "A dark horizontal game-over panel is visible over the play area with centered text \"SIEGE ENDED!\" and a centered \"TRY AGAIN?\" button."
+    },
+    {
+      "targetId": "target-074",
+      "condition": "The game-over screen is visible and the restart button is activated",
+      "expectedOutcome": "The game returns to an active play layout showing \"LIFE: 5/5\", score \"0\", no collected relic icons, and the first-level board."
+    }
+  ]
+}

@@ -1,0 +1,197 @@
+{
+  "version": 2,
+  "name": "Duck Push Puzzle",
+  "description": "A grid-based duck puzzle game about moving a duck through compact board layouts to reunite ducklings and place ducks on goal cells. The player starts from a title screen, then uses directional controls, pointer gestures, or gamepad input to slide the controlled duck, push boxes and connected clusters, avoid invalid moves, use cutters, reset layouts, and progress through a sequence of puzzle boards with an optional level-select board.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The title screen is rendered during initial game startup",
+      "expectedOutcome": "The screen shows an intro-colored title view with a left-side “START” label and a right-side “START” label with “MUSIC OFF” displayed below it."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A first mouse press is received while the initial title screen is still waiting to start the game",
+      "expectedOutcome": "The display leaves the title screen and transitions to the first gameplay level with the board visible."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The first gameplay level is rendered after leaving the title screen",
+      "expectedOutcome": "The playfield is visible and the centered instruction text “ARROWS TO MOVE OR TAP ON SCREEN” appears over the level."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A non-title gameplay frame is rendered",
+      "expectedOutcome": "The canvas background outside the board is filled with the background color, and the board area is drawn as a solid board-colored rectangle behind pieces and grid markings."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A rendered level board has more than one column",
+      "expectedOutcome": "At least one internal vertical grid line is drawn between board columns."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A rendered level board has more than one row",
+      "expectedOutcome": "At least one internal horizontal grid line is drawn between board rows."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A rendered level contains a void cell",
+      "expectedOutcome": "The void cell is drawn as a background-colored hole inside the board grid."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A rendered level contains a goal cell",
+      "expectedOutcome": "The goal cell is drawn with a hatched target pattern inside its grid cell."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A rendered level contains a box piece",
+      "expectedOutcome": "The box appears as a box-colored block with a stroked marking on its face."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A rendered level contains a cutter piece",
+      "expectedOutcome": "The cutter is visible as a red blade-like block occupying its grid cell."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A rendered level contains a duckling piece that is not in the connection animation",
+      "expectedOutcome": "The duckling appears as a duckling-colored block on the board."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A duck is rendered while it is not on a goal and no duck is on a goal in at least one of the current goal-state checks",
+      "expectedOutcome": "The duck block is drawn with its normal duck-colored body and no diagonal X mark on its face."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A duck is rendered while it is on a goal in both the previous and current goal checks",
+      "expectedOutcome": "The duck block is drawn with goal-state coloring and a V-shaped mark on its face."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A duck is rendered while it is not on a goal and at least one other duck is on a goal in both goal checks",
+      "expectedOutcome": "The duck block is drawn with its normal duck-colored body and a diagonal X mark on its face."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "A left movement command is accepted during active gameplay while the controlled duck can move into the adjacent board cell to the left",
+      "expectedOutcome": "The controlled duck moves from its current board cell into the adjacent board cell on its left."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "An up movement command is accepted during active gameplay while the controlled duck can move into the adjacent board cell above it",
+      "expectedOutcome": "The controlled duck moves from its current board cell into the adjacent board cell above it."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A right movement command is accepted during active gameplay while the controlled duck can move into the adjacent board cell to the right",
+      "expectedOutcome": "The controlled duck moves from its current board cell into the adjacent board cell on its right."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A down movement command is accepted during active gameplay while the controlled duck can move into the adjacent board cell below it",
+      "expectedOutcome": "The controlled duck moves from its current board cell into the adjacent board cell below it."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A pointer drag with a leftward board displacement beyond the pointer dead zone is accepted during active gameplay while the controlled duck can move into the adjacent board cell to the left",
+      "expectedOutcome": "The controlled duck moves from its current board cell into the adjacent board cell on its left."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A simultaneous left-and-up movement command is accepted during active gameplay while both movement steps are valid for the controlled duck",
+      "expectedOutcome": "The controlled duck moves from its starting board cell to the board cell one column left and one row above that starting cell."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "Opposing left and right movement commands are held during active gameplay with no unopposed vertical movement command",
+      "expectedOutcome": "The controlled duck remains in its current board cell for the rendered response to the held commands, and no movement animation plays."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A primarily horizontal pointer drag remains inside the pointer dead zone during active gameplay",
+      "expectedOutcome": "The controlled duck remains in its current board cell for the rendered response to the drag, and no movement animation plays."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A left movement command is issued during active gameplay while the controlled duck's target cell to the left is outside the board",
+      "expectedOutcome": "The controlled duck remains in its current board cell and no board piece moves."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A left movement command is issued during active gameplay while the controlled duck's adjacent cell to the left contains a blocking piece that cannot be pushed",
+      "expectedOutcome": "The controlled duck remains in its current board cell and the blocking piece remains in its cell."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A left movement command is accepted during active gameplay while the controlled duck's adjacent cell to the left contains a movable piece and that piece can move into the next cell to the left",
+      "expectedOutcome": "The controlled duck moves into the adjacent cell on its left, and the movable piece that was in that adjacent cell moves one cell left into the next cell."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A left movement command is accepted during active gameplay while the controlled duck is part of a movable cluster containing another duck block and the entire cluster can shift one cell left",
+      "expectedOutcome": "The controlled duck and the other duck block in its cluster move one board cell left together."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A left movement command is accepted during active gameplay while the controlled duck's adjacent cell to the left contains a movable clustered piece and every piece in that cluster can shift one cell left",
+      "expectedOutcome": "The controlled duck moves into the adjacent cell on its left, and every piece in the pushed cluster moves one board cell left together."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A left movement command is accepted during active gameplay while the controlled duck pushes a chain of movable pieces that can all shift one cell left",
+      "expectedOutcome": "The controlled duck moves into the adjacent cell on its left, and each movable piece in the pushed chain moves one board cell left."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "A movement command is accepted during active gameplay for a non-final duck whose destination is a cutter cell",
+      "expectedOutcome": "After the movement completes, that duck is no longer visible on the board and the cutter remains visible on its cell."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "A movement command would move the only remaining live duck onto a cutter cell",
+      "expectedOutcome": "The move is rejected; the duck remains in its pre-move board cell and does not shrink or disappear."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "A movement command is accepted during active gameplay for a movable non-duck piece whose destination is a cutter cell",
+      "expectedOutcome": "After the movement completes, that non-duck piece is no longer visible on the board and the cutter remains visible on its cell."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "A duckling cluster becomes connected to a duck cluster during active gameplay",
+      "expectedOutcome": "After the connection completes, the connected duckling blocks are rendered as duck-colored duck blocks."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "A duck cluster is split into multiple disconnected duck groups during active gameplay",
+      "expectedOutcome": "The group disconnected from the retained duck group is rendered as duckling-colored blocks, while the retained duck group remains rendered as duck blocks."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A level win check succeeds because the number of live ducks matches the number of goals and every duck is on a goal in both goal checks",
+      "expectedOutcome": "A level-ending transition begins, with the level view covered by the intro-colored transition overlay."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A level-completion transition reaches the moment when the game enters the next level",
+      "expectedOutcome": "The previous board is replaced by a new level board layout."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The reset command is accepted during active gameplay after the current level layout has been visibly changed from its starting arrangement",
+      "expectedOutcome": "The current level returns to its starting board arrangement, with the controlled duck and level pieces back at their initial grid positions."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The level-select icon is activated from an active gameplay level",
+      "expectedOutcome": "The current puzzle board is replaced by the level-select board."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The level-select duck reaches a goal marker on the level-select board",
+      "expectedOutcome": "The level-select board is replaced by the selected puzzle level board."
+    }
+  ]
+}

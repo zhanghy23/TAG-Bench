@@ -1,0 +1,227 @@
+{
+  "version": 2,
+  "name": "Catculus Core Behavior",
+  "description": "Catculus is a cat-themed number-tile puzzle game. The player selects adjacent numbered tiles on a grid to reach or exceed changing target sums, earning score for good selections and losing lives for mistakes. Cats on tiles add special scoring and movement behavior, while periodic skill choices add bonus effects that modify scoring, lives, cat movement, or tile changes. The loop progresses through target rounds, tutorial prompts, expanding board visibility, cat activity, multipliers, skill selection, and eventual game over with retry.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game has completed its initial Intro scene setup",
+      "expectedOutcome": "The canvas shows an intro screen with tile letters spelling “CATCULUS” and a centered button labeled “⏵ PLAY”."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The Intro scene play button is clicked while it is visible",
+      "expectedOutcome": "The intro screen is replaced by the main gameplay scene; the “CATCULUS” title and “⏵ PLAY” button are no longer shown, and a grid of numbered tiles with gameplay HUD elements is shown."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The game-over retry button is clicked while it is visible",
+      "expectedOutcome": "The game-over retry screen is replaced by a fresh main gameplay scene showing a grid of numbered tiles and gameplay HUD elements, and the “TRY AGAIN?” button is no longer shown."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The main gameplay scene has completed setup",
+      "expectedOutcome": "A HUD label reading “LIVES:” is visible, and the board starts as a central 3 by 3 cluster of visible numbered tiles with surrounding grid positions left empty."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "An unselected visible grid tile is selected while the game is not locked and no other tile is currently selected",
+      "expectedOutcome": "The tile is drawn with the selected tile colors instead of the normal unselected white tile appearance."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A single visible grid tile is selected while its value is below the current target and no other tile is selected",
+      "expectedOutcome": "The tile is highlighted as selected, and the selection sum display is blank."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "An unselected visible grid tile adjacent to the current selection is selected while the game is not locked",
+      "expectedOutcome": "The newly selected adjacent tile is drawn with the selected tile colors and the selected tiles form a continuous adjacent path."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A selected visible grid tile is selected again by a non-drag click while the game is not locked",
+      "expectedOutcome": "The tile is drawn with its normal unselected white tile appearance instead of the selected tile colors."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "A visible grid tile that is not adjacent to the current selection is selected while the game is not locked",
+      "expectedOutcome": "The grid selection display remains unchanged; the non-adjacent tile keeps its normal unselected appearance."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A visible grid tile containing an awake cat is selected while the sprayer power is active and the game is not locked",
+      "expectedOutcome": "The cat on that tile performs a hop animation from the tile while the tile selection is processed."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A visible grid tile containing a sleeping cat is selected while the sprayer power is active and the game is not locked",
+      "expectedOutcome": "The tile changes into its selected appearance, and the sleeping cat remains on that tile instead of hopping away."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A multi-tile adjacent selection containing no cats has a total below the current target after a tile is selected",
+      "expectedOutcome": "The sum display shows the selected tile values joined by plus signs followed by an equals sign and the numeric total, and the selected tiles remain highlighted."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "A multi-tile adjacent selection containing at least one cat has a total below the current target after a tile is selected",
+      "expectedOutcome": "The sum display shows the selected tile values joined by plus signs followed by an equals sign and a total ending with a question mark, and the selected tiles remain highlighted."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "An accepted scoring selection total exactly equals the current target",
+      "expectedOutcome": "A yellow-orange feedback text popup appears near the selected group when the round is scored."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "An accepted scoring selection total is above the current target while the Reflexes skill does not block the mistake penalty",
+      "expectedOutcome": "A red feedback text popup appears near the selected group, and on the first gameplay frame after scoring resolution the lives bar red fill endpoint is at least one ninth of the bar interior width to the left of its endpoint immediately before scoring."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "An accepted scoring selection total is above the current target while the Reflexes skill blocks the mistake penalty",
+      "expectedOutcome": "A red feedback text popup appears near the selected group, and on the first gameplay frame after scoring resolution the lives bar red fill endpoint is aligned within 2 pixels of its endpoint immediately before scoring."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The lives display reaches zero during scoring resolution",
+      "expectedOutcome": "The gameplay view changes to a game-over state with “GAME OVER!” visible and a “TRY AGAIN?” button shown."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "The delayed game-over message timer fires after the lives display has reached zero",
+      "expectedOutcome": "Text reading “GAME OVER!” and text beginning with “Final score:” are visible on the game-over screen."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A selected grid tile begins its scoring animation during an accepted scoring selection",
+      "expectedOutcome": "The tile changes to a sunken appearance and is no longer shown as selected."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A positive-value non-cat grid tile in an accepted scoring selection is scored",
+      "expectedOutcome": "The score label replaces its previous numeric text with a new numeric score string, and a white numeric score popup appears centered on that tile."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "A positive-value cat grid tile in an accepted scoring selection is scored while cat scoring is not blocked by the active skills",
+      "expectedOutcome": "The score label replaces its previous numeric text with a new numeric score string, and a colored numeric score popup appears centered on the cat tile."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "A cat grid tile in an accepted scoring selection is scored while the Allergies skill is active",
+      "expectedOutcome": "A red text popup reading “ALLERGIES” appears centered on the cat tile."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "A selected tile with displayed value 9 is scored while the Nine skill is active",
+      "expectedOutcome": "A green text popup beginning with “+” appears near that tile."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "A selected tile with displayed value 2 is scored while the Hiss skill is active",
+      "expectedOutcome": "A green multiplier text popup beginning with “x” appears near that tile."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A cat tile is scored while no hop-target skill is active and at least one visible non-cat target tile is available for the cat to move to",
+      "expectedOutcome": "The cat hops away from the scored tile and lands on another visible tile."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "A cat tile is scored while the Catnip hop-target skill is active and visible empty target tiles have different displayed values",
+      "expectedOutcome": "The cat lands on the visible empty tile with the highest displayed number."
+    },
+    {
+      "targetId": "target-027",
+      "condition": "A cat tile is scored while the Box hop-target skill is active and visible empty target tiles have different displayed values",
+      "expectedOutcome": "The cat lands on the visible empty tile with the lowest displayed number."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "A visible non-cat grid tile is selected while the Mouse skill is active and at least two cats are present at different distances from that tile",
+      "expectedOutcome": "The cat nearest to the selected tile hops onto that selected tile; the farther cat remains on its previous tile."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "An accepted scoring selection finishes resolving while hidden grid positions adjacent to the scored path are available to appear",
+      "expectedOutcome": "Previously empty positions adjacent to the scored path fill in with newly visible numbered tiles."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "An accepted scoring selection finishes resolving",
+      "expectedOutcome": "The selected tiles reappear with their displayed numbers increased by 1 from their pre-scoring values, and the selection sum display is cleared."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "An accepted scoring selection finishes resolving while the Scratch skill is active and a visible unselected tile is adjacent to the scored path",
+      "expectedOutcome": "The adjacent unselected tile’s displayed number decreases by 1 from its pre-resolution value."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "An accepted scoring selection finishes resolving while the Loaf skill is active and a visible unselected tile contains a sleeping cat",
+      "expectedOutcome": "A green “LOAF” popup appears centered on the sleeping cat tile, and that tile’s displayed number increases by 1 from its pre-resolution value."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The first target round begins during active gameplay",
+      "expectedOutcome": "The target display shows a numeric target, and tutorial text reading “Select adjacent tiles” and “that add up to...” is visible in the gameplay view."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "A later target round begins during active gameplay after the fourth target round",
+      "expectedOutcome": "The target display updates to show a numeric target for the new round."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "A new target round begins while the maximum possible multiplier is above 1 and the current maximum multiplier is above 1",
+      "expectedOutcome": "The multiplier display resets to a visible “x” followed by a whole number above 1."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The multiplier countdown completes while the multiplier display value is above 1",
+      "expectedOutcome": "The multiplier display changes from its previous whole-number value to the next lower whole-number value."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "A scoring round finishes at the level that triggers a skill choice",
+      "expectedOutcome": "The gameplay is overlaid with visible skill choice buttons, and tutorial text reading “Pick one of these” and “bonus effects...” is visible above the buttons."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "A visible non-Copycat skill choice button is selected during the skill-choice state",
+      "expectedOutcome": "The skill-choice buttons disappear, and the chosen skill’s icon appears in the skill icon display."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The visible Copycat skill choice button is accepted during the skill-choice state",
+      "expectedOutcome": "The skill-choice buttons disappear, the Copycat skill icon appears in the skill icon display, and the lives bar’s red fill extends across the full interior width of the lives bar."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The active gameplay scene receives a portrait layout change",
+      "expectedOutcome": "The gameplay canvas is in a tall layout; the numbered tile grid is positioned in the lower half, the target display is centered above the grid, the lives bar is near the bottom-left edge, and the score display is near the top-right edge."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "The active gameplay scene receives a landscape layout change",
+      "expectedOutcome": "The gameplay canvas is in a wide layout; the numbered tile grid is positioned on the left side, the target and tutorial area are on the right side, the lives bar is near the top-left edge, and the score and multiplier displays are near the top-right edge."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A visible cat is in the sleeping state during a gameplay draw frame",
+      "expectedOutcome": "The cat is rendered with a sleeping face instead of an awake face."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A new cat is spawned during active gameplay",
+      "expectedOutcome": "A cat appears near the board and begins a hop along the entry path."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "A spawned cat's scheduled board-placement hop timer fires while a visible target tile is available",
+      "expectedOutcome": "The cat hops from the entry path onto a visible grid tile."
+    }
+  ]
+}

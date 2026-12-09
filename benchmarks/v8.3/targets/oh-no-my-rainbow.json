@@ -1,0 +1,127 @@
+{
+  "version": 2,
+  "name": "card-sort-cleanup-loop",
+  "description": "A canvas-based sorting and cleanup game with a playful animal-stable theme. The player arranges colored cards by dragging them into an accepted order, activates a progression button to advance through animated reward/progress sequences, watches fruits collect and disappear, then switches to a broom interaction to clean poop targets. Completing the cleanup leads to a thank-you end scene with a walking horse animation, fade-out, and automatic reset back to the starting sorting loop.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The initial game scene has completed setup",
+      "expectedOutcome": "The playfield is visible on a black background with a horizontal row of colored cards, fruit sprites, and a progression button."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "A card is held after being pressed during the interactive sorting phase",
+      "expectedOutcome": "The selected card is drawn above the other cards in the row, and its horizontal position follows the cursor while it is held."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "A dragged card becomes closer to a different slot than to its current target slot",
+      "expectedOutcome": "The non-dragged card occupying that slot slides horizontally toward the slot that the dragged card left."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The pointer is released while a dragged card is offset from its assigned slot",
+      "expectedOutcome": "The released card stops following the cursor and slides horizontally toward its assigned slot in the card row."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The current visible card arrangement has three distinct colors in the required color order during the interactive sorting phase",
+      "expectedOutcome": "The progression button is drawn at full opacity."
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The current visible card arrangement contains fewer than three distinct colors during the interactive sorting phase",
+      "expectedOutcome": "The progression button is drawn at full opacity."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The current visible card arrangement has three distinct colors in an order that is not the required color order during the interactive sorting phase",
+      "expectedOutcome": "The progression button is drawn translucent at 13% opacity."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The hovered progression button is activated while the current visible card arrangement has three distinct colors in the required color order",
+      "expectedOutcome": "The progression sequence starts: the progression button is drawn translucent during its click flicker, and large progress sprites begin appearing in the play area."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The hovered progression button is activated while the visible cards contain fewer than three distinct colors",
+      "expectedOutcome": "The progression sequence starts: the progression button is drawn translucent during its click flicker, and large progress sprites begin appearing in the play area."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The hovered progression button is activated while the current visible card arrangement has three distinct colors in an order that is not the required color order",
+      "expectedOutcome": "The progression button is drawn at alternating horizontal offsets while the cards remain in the same left-to-right slot order."
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The level progress indicator is below its target during active play",
+      "expectedOutcome": "The progression button moves horizontally to the right between consecutive rendered frames."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The successful progression animation reaches the display threshold for the second large progress sprite before the final flash interval",
+      "expectedOutcome": "A second large tilted progress sprite is drawn in the play area while the first large progress sprite remains visible."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The successful progression animation enters its final flash interval",
+      "expectedOutcome": "The displayed large progress sprites alternate between full opacity and 30% opacity for 1 second."
+    },
+    {
+      "targetId": "target-014",
+      "condition": "A visible uncollected fruit is in its normal active-play bobbing state",
+      "expectedOutcome": "That fruit remains visible and its drawn vertical position cycles upward and downward over consecutive rendered frames."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "An uncollected fruit reaches the collection line at the progression button during active play",
+      "expectedOutcome": "That fruit begins its collection animation by being drawn higher over consecutive frames instead of continuing its normal up-and-down bobbing cycle."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "A collected fruit has finished its collection and flashing intervals during active play",
+      "expectedOutcome": "That fruit is no longer drawn in the play area."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The last fruit has disappeared while the game is still in the sorting phase",
+      "expectedOutcome": "The card row is no longer drawn, eight poop cleanup targets appear in the play area, and the cursor is represented by a broom sprite."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A broom stroke is applied to a poop target showing its initial dirty appearance while the cleanup cooldown is ready",
+      "expectedOutcome": "That poop target changes to its next cleaned appearance, and the broom sprite flips to the opposite sweep pose."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A broom stroke is applied to a poop target showing its second cleaned appearance while the cleanup cooldown is ready",
+      "expectedOutcome": "That poop target is no longer drawn as a cleanup target, and the broom sprite flips to the opposite sweep pose."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "A broom stroke is attempted on a poop target while that poop target's cleanup cooldown has not expired",
+      "expectedOutcome": "That poop target keeps the same dirty or cleaned appearance on the next rendered frame after the attempted stroke."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "All poop cleanup targets have been removed and the thank-you delay has expired",
+      "expectedOutcome": "The cleanup play scene is no longer visible, and the thank-you end scene with a horse sprite and patterned rain sheets is drawn."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The thank-you end scene horse animation advances from its first walking frame to its second walking frame",
+      "expectedOutcome": "The horse sprite changes from the first walking pose to the second walking pose while the thank-you scene remains visible."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The thank-you end scene begins its fade-out phase",
+      "expectedOutcome": "A dark overlay covers the thank-you scene, and by the end of the fade the rendered view is fully black."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The post-fade black screen timer finishes after the thank-you scene",
+      "expectedOutcome": "The game resets to the initial sorting scene with cards, fruits, and the progression button visible again."
+    }
+  ]
+}

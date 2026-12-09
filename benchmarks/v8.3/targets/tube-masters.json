@@ -1,0 +1,127 @@
+{
+  "version": 2,
+  "name": "Tube Masters",
+  "description": "Tube Masters is a 3D endless corridor runner where the player steers a small avatar horizontally through a tube-like play space. The objective is to keep moving, collect score pickups and boost items, and avoid rigid obstacles that end the run. Play begins from a popup overlay, then the core loop alternates between lateral dodging, item collection, score and time accumulation, and automatic spawning and forward motion of objects. The presentation includes a fixed-size canvas, score, top-score and time HUDs, a game-over/start overlay, and an optional debug readout.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The game page completes its initial HTML layout with the game canvas present",
+      "expectedOutcome": "the page shows the heading \"Tube Masters\" above a game canvas that is 800 pixels wide and 600 pixels tall"
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The first gameplay world render occurs after the floor and side wall components have been created",
+      "expectedOutcome": "the canvas shows a gray corridor-like play area with a gray floor plane extending forward and two darker gray side wall planes along the left and right sides"
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The start-game control is accepted while the popup overlay is visible",
+      "expectedOutcome": "the popup overlay disappears from the rendered page and the gameplay canvas remains visible"
+    },
+    {
+      "targetId": "target-004",
+      "condition": "A render update occurs while active play is stopped and the popup overlay is hidden",
+      "expectedOutcome": "the popup overlay appears on the rendered page"
+    },
+    {
+      "targetId": "target-005",
+      "condition": "A gameplay update processes Right input while the player is inside the lateral movement bounds",
+      "expectedOutcome": "the player avatar shifts horizontally toward the right side of the play area on the next rendered frame"
+    },
+    {
+      "targetId": "target-006",
+      "condition": "A gameplay update processes Left input while the player is inside the lateral movement bounds",
+      "expectedOutcome": "the player avatar shifts horizontally toward the left side of the play area on the next rendered frame"
+    },
+    {
+      "targetId": "target-007",
+      "condition": "A gameplay update processes Right input while the player is at or beyond the right-side movement limit",
+      "expectedOutcome": "the player avatar remains at the same right-edge lateral position on the next rendered frame"
+    },
+    {
+      "targetId": "target-008",
+      "condition": "A pickup item is generated during active play",
+      "expectedOutcome": "a new pickup collectible is visible ahead of the player in the play area on the next rendered gameplay frame"
+    },
+    {
+      "targetId": "target-009",
+      "condition": "An obstacle item is generated during active play",
+      "expectedOutcome": "a new rigid obstacle is visible ahead of the player in the play area on the next rendered gameplay frame"
+    },
+    {
+      "targetId": "target-010",
+      "condition": "A boost item is generated during active play",
+      "expectedOutcome": "a new boost collectible is visible ahead of the player in the play area on the next rendered gameplay frame"
+    },
+    {
+      "targetId": "target-011",
+      "condition": "A gameplay update moves an already visible non-player item while the boost timer is not positive",
+      "expectedOutcome": "the item advances toward the player on the next rendered gameplay frame"
+    },
+    {
+      "targetId": "target-012",
+      "condition": "A gameplay update moves an already visible non-player item while the boost timer is positive",
+      "expectedOutcome": "during the following 1-second interval, the item advances toward the player by twice its screen-space travel distance from a 1-second unboosted interval at the same visible depth, with a 20% tolerance"
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player intersects a pickup collectible during active play while the boost timer is not positive",
+      "expectedOutcome": "the pickup collectible is absent from the next rendered frame, and the score HUD changes from its pre-contact number to a different number"
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player intersects a pickup collectible during active play while the boost timer is positive",
+      "expectedOutcome": "the pickup collectible is absent from the next rendered frame, and the score HUD changes from its pre-contact number to a different number"
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player intersects a boost collectible during active play",
+      "expectedOutcome": "the boost collectible is absent from the next rendered gameplay frame"
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The player intersects a rigid obstacle during active play",
+      "expectedOutcome": "the Play! popup overlay is visible over the gameplay canvas"
+    },
+    {
+      "targetId": "target-017",
+      "condition": "A gameplay render update occurs while the current score is greater than the stored top score",
+      "expectedOutcome": "the score HUD shows a \"Score:\" label with the current score number, and the top-score HUD shows a \"Top:\" label with the same number"
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A gameplay render update occurs while the stored top score is greater than or equal to the current score",
+      "expectedOutcome": "the score HUD shows a \"Score:\" label with the current score number, and the top-score HUD shows a \"Top:\" label with the stored top-score number"
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A gameplay render update occurs during active play after the elapsed session time has crossed into the next displayed second",
+      "expectedOutcome": "the time HUD changes from its previous minute:second value to the next minute:second value on the rendered page"
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The game data is reset while the current score is nonzero",
+      "expectedOutcome": "the score HUD shows \"Score: 0\" on the next rendered gameplay frame"
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The game data is reset while the player avatar is displaced from its starting lateral position",
+      "expectedOutcome": "the player avatar appears back at its centered starting lateral position on the next rendered gameplay frame"
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The game data is reset while at least one obstacle item is present in the play area",
+      "expectedOutcome": "the obstacle item that was present before the reset is absent from the next rendered gameplay frame"
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The game data is reset while at least one pickup collectible is present in the play area",
+      "expectedOutcome": "the pickup collectible that was present before the reset is absent from the next rendered gameplay frame"
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The game data is reset while at least one boost collectible is present in the play area",
+      "expectedOutcome": "the boost collectible that was present before the reset is absent from the next rendered gameplay frame"
+    }
+  ]
+}

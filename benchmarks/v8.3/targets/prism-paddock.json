@@ -1,0 +1,292 @@
+{
+  "version": 2,
+  "name": "Prism Paddock",
+  "description": "Prism Paddock is a cozy browser gardening and caretaking game about helping a unicorn restore a lost rainbow. The player enters a tiled grass paddock, unlocks rainbow colors, drags color swatches to feed the unicorn, cleans the resulting butterfly-poop to earn colored butterflies, and spends those butterflies on decorative plants. Progression comes from unlocking new colors and shop items, arranging decorations to satisfy unicorn quests, and ultimately restoring the full rainbow while continuing to decorate the paddock.",
+  "targets": [
+    {
+      "targetId": "target-001",
+      "condition": "The page has completed its initial load before the player enters the game section",
+      "expectedOutcome": "A start screen is visible with the title text “Prism Paddock” and a link labeled “Click to start”."
+    },
+    {
+      "targetId": "target-002",
+      "condition": "The player activates the “Click to start” link on the start screen",
+      "expectedOutcome": "The game section is shown instead of the start screen, with the paddock play area and unicorn visible."
+    },
+    {
+      "targetId": "target-003",
+      "condition": "The gameplay view has completed paddock grid setup",
+      "expectedOutcome": "The paddock is visible as a rectangular grass board with 9 columns and 7 rows of square tiles, and the unicorn is positioned on the center tile."
+    },
+    {
+      "targetId": "target-004",
+      "condition": "The first-time intro tutorial begins in the game section",
+      "expectedOutcome": "A comic speech bubble is shown with the text “Oh, hello there! I've been waiting for you!”."
+    },
+    {
+      "targetId": "target-005",
+      "condition": "The player clicks the unicorn while no rainbow color has been unlocked",
+      "expectedOutcome": "A red color swatch appears in the bottom palette, and the palette shows the instruction “Drag a color onto the unicorn to feed her.”"
+    },
+    {
+      "targetId": "target-006",
+      "condition": "The scheduled feeding tutorial prompt fires after the red color has been unlocked",
+      "expectedOutcome": "A tutorial speech bubble appears beside the unicorn prompting the player to drag a color onto the unicorn."
+    },
+    {
+      "targetId": "target-007",
+      "condition": "The gameplay view is rendered while at least one rainbow color is unlocked and at least one cleaned item has been counted",
+      "expectedOutcome": "A top status bar is visible showing butterfly-count entries for the unlocked rainbow colors."
+    },
+    {
+      "targetId": "target-008",
+      "condition": "The gameplay background is rendered after two rainbow colors have been unlocked",
+      "expectedOutcome": "The page background behind the paddock is a diagonal gradient with visible red and orange color bands."
+    },
+    {
+      "targetId": "target-009",
+      "condition": "The bottom palette is rendered with at least one locked rainbow color",
+      "expectedOutcome": "Locked color swatches are shown as dimmed grayscale swatches with no selected-swatch outline or glow."
+    },
+    {
+      "targetId": "target-010",
+      "condition": "The bottom palette is rendered after at least two rainbow colors have been unlocked",
+      "expectedOutcome": "The right-side palette help text reads “Tap a color to shop with it.”"
+    },
+    {
+      "targetId": "target-011",
+      "condition": "The player begins a real drag from an enabled color swatch while the unicorn is not digesting",
+      "expectedOutcome": "A floating color fragment appears under the pointer, and the unicorn changes to a frozen anticipation pose."
+    },
+    {
+      "targetId": "target-012",
+      "condition": "The player releases a dragged color fragment over the unicorn",
+      "expectedOutcome": "The floating color fragment disappears, and the bottom help text changes to “Wait for the unicorn to finish!”."
+    },
+    {
+      "targetId": "target-013",
+      "condition": "The player releases a dragged color fragment away from the unicorn",
+      "expectedOutcome": "The floating color fragment disappears, and the bottom help text remains “Drag a color onto the unicorn to feed her.”"
+    },
+    {
+      "targetId": "target-014",
+      "condition": "The player presses an enabled color swatch while the bottom help text says “Wait for the unicorn to finish!”",
+      "expectedOutcome": "No floating color fragment appears."
+    },
+    {
+      "targetId": "target-015",
+      "condition": "The player presses a locked color swatch in the bottom palette while the unicorn is not digesting",
+      "expectedOutcome": "No floating color fragment appears under the pointer."
+    },
+    {
+      "targetId": "target-016",
+      "condition": "The unicorn finishes the chewing interval after an accepted color fragment and a free destination tile exists",
+      "expectedOutcome": "The unicorn begins walking away from its current tile toward another grass tile."
+    },
+    {
+      "targetId": "target-017",
+      "condition": "The unicorn reaches its poop destination after being fed",
+      "expectedOutcome": "A butterfly-poop appears on the tile the unicorn was occupying, and the unicorn steps onto an adjacent tile."
+    },
+    {
+      "targetId": "target-018",
+      "condition": "A normal butterfly-poop is rendered on a grass tile",
+      "expectedOutcome": "The butterfly-poop sprite is shown on the tile with a small butterfly icon over it."
+    },
+    {
+      "targetId": "target-019",
+      "condition": "A rainbow butterfly-poop is rendered on a grass tile",
+      "expectedOutcome": "The butterfly-poop sprite is shown on the tile with rainbow coloring and no small butterfly icon over it."
+    },
+    {
+      "targetId": "target-020",
+      "condition": "The first butterfly-poop has appeared and the unicorn finishes stepping away from it",
+      "expectedOutcome": "The unicorn shows a shocked pose and a speech bubble appears with the text “Oops... I made a butterfly-poop... Can you clean it up, please?”."
+    },
+    {
+      "targetId": "target-021",
+      "condition": "The player clicks a grass tile containing butterfly-poop",
+      "expectedOutcome": "The butterfly-poop disappears from that tile and butterfly icons fly from that tile toward the top status bar."
+    },
+    {
+      "targetId": "target-022",
+      "condition": "The player cleans a non-rainbow butterfly-poop",
+      "expectedOutcome": "Three butterfly icons fly from the cleaned tile toward the matching color counter in the top status bar."
+    },
+    {
+      "targetId": "target-023",
+      "condition": "The player cleans a rainbow butterfly-poop",
+      "expectedOutcome": "Butterfly icons fly from the cleaned tile toward every visible color counter in the top status bar."
+    },
+    {
+      "targetId": "target-024",
+      "condition": "The first butterfly-poop cleanup is completed",
+      "expectedOutcome": "A speech bubble appears with the text “Thank you! Cleaning a butterfly-poop gives you butterflies back! You can spend them to make the surroundings prettier!”."
+    },
+    {
+      "targetId": "target-025",
+      "condition": "A color-counter butterfly flight finishes after a cleanup reward",
+      "expectedOutcome": "Within 1 second after the flight icon reaches the destination counter, the number beside that counter equals the number shown immediately before the cleanup plus 3."
+    },
+    {
+      "targetId": "target-026",
+      "condition": "The player taps an enabled color swatch when the shop is available",
+      "expectedOutcome": "A shop panel with plant item cards is shown, along with the instruction “Drag an item onto the grass to place it.”"
+    },
+    {
+      "targetId": "target-027",
+      "condition": "The player taps a different enabled color swatch in the bottom palette while the shop panel is open",
+      "expectedOutcome": "The selected-swatch highlight moves to the tapped color swatch and the shop panel remains visible."
+    },
+    {
+      "targetId": "target-028",
+      "condition": "The shop panel is rendered after butterflies have been harvested but before any flower decoration has been placed",
+      "expectedOutcome": "The shop panel shows a Flower item card, and no Mushroom or Crystal item card is visible."
+    },
+    {
+      "targetId": "target-029",
+      "condition": "The shop panel is rendered after at least one flower decoration has been placed and before blue has been unlocked",
+      "expectedOutcome": "The shop panel shows Flower and Mushroom item cards, and no Crystal item card is visible."
+    },
+    {
+      "targetId": "target-030",
+      "condition": "The shop panel is rendered after blue has been unlocked and at least one flower decoration has been placed",
+      "expectedOutcome": "The shop panel shows Flower, Mushroom, and Crystal item cards."
+    },
+    {
+      "targetId": "target-031",
+      "condition": "The shop panel is rendered with an item card whose selected-color butterfly count is below that item’s cost",
+      "expectedOutcome": "That unaffordable item card is shown in grayscale and translucent styling."
+    },
+    {
+      "targetId": "target-032",
+      "condition": "The player begins pressing a shop item card whose selected-color butterfly count is below that item’s cost",
+      "expectedOutcome": "No dragged plant sprite appears under the pointer and no plant placement preview appears on the grass."
+    },
+    {
+      "targetId": "target-033",
+      "condition": "The player begins a real drag from an enabled shop item card",
+      "expectedOutcome": "A floating plant sprite matching the selected shop item appears under the pointer."
+    },
+    {
+      "targetId": "target-034",
+      "condition": "The player begins a real drag from an enabled shop item card onto a valid grass tile",
+      "expectedOutcome": "A plant placement preview appears on the target grass tile."
+    },
+    {
+      "targetId": "target-035",
+      "condition": "The player drags a shop item over the tile occupied by the unicorn",
+      "expectedOutcome": "No plant placement preview is shown on the unicorn’s tile."
+    },
+    {
+      "targetId": "target-036",
+      "condition": "The player drags a shop item over a tile containing butterfly-poop",
+      "expectedOutcome": "No plant placement preview is shown on the butterfly-poop tile."
+    },
+    {
+      "targetId": "target-037",
+      "condition": "The player drags a shop item over a grass tile that already contains a decoration",
+      "expectedOutcome": "The plant placement preview appears on that tile and the existing decoration on that tile is hidden while the preview is visible."
+    },
+    {
+      "targetId": "target-038",
+      "condition": "The player releases a dragged shop item while its placement preview is on a valid grass tile",
+      "expectedOutcome": "The placement preview is replaced by a placed plant decoration on that grass tile."
+    },
+    {
+      "targetId": "target-039",
+      "condition": "The player releases a dragged shop item on a grass tile that already contains a decoration",
+      "expectedOutcome": "The old decoration disappears from that tile and is replaced by the newly placed decoration."
+    },
+    {
+      "targetId": "target-040",
+      "condition": "The player releases a dragged shop item when no valid grass-tile placement preview is visible",
+      "expectedOutcome": "No new plant decoration is added to the grass."
+    },
+    {
+      "targetId": "target-041",
+      "condition": "A placed flower decoration is rendered after its placement pop-in animation has completed",
+      "expectedOutcome": "A flower decoration is visible on its grass tile."
+    },
+    {
+      "targetId": "target-042",
+      "condition": "A placed mushroom decoration is rendered after its placement pop-in animation has completed",
+      "expectedOutcome": "A mushroom decoration is visible on its grass tile."
+    },
+    {
+      "targetId": "target-043",
+      "condition": "A placed crystal decoration is rendered after its placement pop-in animation has completed",
+      "expectedOutcome": "A crystal decoration is visible on its grass tile."
+    },
+    {
+      "targetId": "target-044",
+      "condition": "The first green quest begins",
+      "expectedOutcome": "A quest speech bubble appears beside the unicorn with the text “Huh, green didn't unlock... What can we do?”."
+    },
+    {
+      "targetId": "target-045",
+      "condition": "The active green quest is started with its full required lineup on the board",
+      "expectedOutcome": "The required plant decorations for the quest are highlighted on the grass."
+    },
+    {
+      "targetId": "target-046",
+      "condition": "The violet quest begins",
+      "expectedOutcome": "A quest speech bubble appears beside the unicorn, and the required plant decorations for the violet sequence are highlighted on the grass."
+    },
+    {
+      "targetId": "target-047",
+      "condition": "The player clicks the currently highlighted correct decoration during an active quest before the last required step",
+      "expectedOutcome": "The highlight moves to the next required decoration in the quest sequence."
+    },
+    {
+      "targetId": "target-048",
+      "condition": "The player clicks a nonmatching decoration after making progress in an active quest",
+      "expectedOutcome": "The quest highlight resets to the first required decoration in the sequence."
+    },
+    {
+      "targetId": "target-049",
+      "condition": "The player clicks the final highlighted correct decoration in an active quest sequence",
+      "expectedOutcome": "The quest speech bubble is not visible, and a glowing rainbow arc overlay with centered unlock text is visible over the game view."
+    },
+    {
+      "targetId": "target-050",
+      "condition": "A rainbow color beyond the initial red becomes newly unlocked through progression",
+      "expectedOutcome": "A glowing rainbow arc overlay spans the game view, with centered text naming that color followed by “unlocked!”."
+    },
+    {
+      "targetId": "target-051",
+      "condition": "A rainbow color unlock celebration finishes landing on its palette swatch",
+      "expectedOutcome": "The newly unlocked color swatch in the bottom palette is shown in full color instead of dimmed grayscale."
+    },
+    {
+      "targetId": "target-052",
+      "condition": "The green unlock celebration finishes",
+      "expectedOutcome": "A speech bubble sequence begins beside the unicorn with the text “I'd never have figured that out on my own!”."
+    },
+    {
+      "targetId": "target-053",
+      "condition": "The blue unlock celebration finishes",
+      "expectedOutcome": "A speech bubble appears with the text “They say there are magic crystals that draw their power from the sea... Can you believe that?”."
+    },
+    {
+      "targetId": "target-054",
+      "condition": "The final violet rainbow color becomes newly unlocked",
+      "expectedOutcome": "A color-unlock celebration is shown and confetti pieces burst across the game view."
+    },
+    {
+      "targetId": "target-055",
+      "condition": "The final violet unlock speech begins",
+      "expectedOutcome": "A speech bubble appears with the text “Wow, you've completely restored the rainbow, thank you so much!” followed by “If you feel like it, you can keep decorating my surroundings however you please.” on the next line."
+    },
+    {
+      "targetId": "target-056",
+      "condition": "The unicorn selects a left-adjacent tile during an idle wander step",
+      "expectedOutcome": "The unicorn moves one grass tile to the left and faces left."
+    },
+    {
+      "targetId": "target-057",
+      "condition": "The player clicks the unicorn when it is idle and a previous speech line is available",
+      "expectedOutcome": "The unicorn stops on its tile and a speech bubble appears replaying the previous line."
+    }
+  ]
+}
