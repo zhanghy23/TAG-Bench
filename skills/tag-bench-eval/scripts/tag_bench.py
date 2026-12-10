@@ -20,7 +20,7 @@ import zipfile
 
 SKILL = Path(__file__).resolve().parents[1]
 ASSETS = SKILL / 'assets'
-EVALUATORS = {'traceModel': 'gpt-5.6-sol', 'judgeModel': 'seed-2.0-pro', 'imageReviewModel': 'seed-2.0-pro'}
+TRACE_MODEL = 'gpt-5.6-sol'
 KEY_NAMES = ['TAG_BENCH_GENERATOR_KEY', 'TAG_BENCH_TRACE_KEY', 'TAG_BENCH_JUDGE_KEY']
 INFRA = {'authentication', 'endpoint', 'capacity', 'network', 'disk', 'configuration', 'dependency', 'input'}
 
@@ -64,13 +64,27 @@ def endpoint(url):
     return url.rstrip('/')
 
 
+def model_id(value, label):
+    if not isinstance(value, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/@-]{0,149}', value) or value.startswith('replace-with-'):
+        raise ValueError(label + ' requires an explicit model ID')
+    return value
+
+
+def evaluation_models(evaluation):
+    if evaluation.get('traceModel') != TRACE_MODEL:
+        raise ValueError('Trace model must remain ' + TRACE_MODEL)
+    return {'traceModel': TRACE_MODEL,
+            'judgeModel': model_id(evaluation.get('judgeModel'), 'video/visual judge'),
+            'imageReviewModel': model_id(evaluation.get('imageReviewModel'), 'image review')}
+
+
 def evaluation_urls(evaluation, schema_version=2):
     """Legacy v1 can share a URL, never a credential; v2 requires both routes."""
     legacy = evaluation.get('baseUrl') if schema_version == 1 else None
     trace = evaluation.get('traceBaseUrl') or legacy
     judge = evaluation.get('judgeBaseUrl') or legacy
     if not trace or not judge:
-        raise ValueError('set separate traceBaseUrl (GPT-5.6-sol) and judgeBaseUrl (Seed-2.0-Pro)')
+        raise ValueError('set separate traceBaseUrl (GPT-5.6-sol) and judgeBaseUrl (user-selected judges)')
     return endpoint(trace), endpoint(judge)
 
 
@@ -133,8 +147,15 @@ def init_plan(a):
     if shared and (trace or judge):
         raise ValueError('use --trace-base-url/--judge-base-url OR the legacy --evaluation-base-url, not both')
     if shared:
-        print('Deprecated --evaluation-base-url shares only the URL. GPT-5.6-sol and Seed-2.0-Pro still require separate key entry.', file=sys.stderr)
+        print('Deprecated --evaluation-base-url shares only the URL. Trace and user-selected Judge still require separate key entry.', file=sys.stderr)
     trace_url, judge_url = evaluation_urls({'traceBaseUrl': trace or shared, 'judgeBaseUrl': judge or shared})
+    judge_model = getattr(a, 'judge_model', None)
+    if not judge_model:
+        if not sys.stdin.isatty():
+            raise ValueError('provide --judge-model; no default video/visual judge is selected')
+        judge_model = input('请输入视频主判/画面评分模型 ID（无默认值）: ').strip()
+    judge_model = model_id(judge_model, 'video/visual judge')
+    image_model = model_id(getattr(a, 'image_review_model', None) or judge_model, 'image review')
     catalog = read(work / 'benchmark/catalog.json')
     wanted = [g['id'] for g in catalog['games']] if a.games == 'all' else a.games.split(',')
     if len(wanted) != len(set(wanted)) or set(wanted) - {g['id'] for g in catalog['games']}:
@@ -152,14 +173,15 @@ def init_plan(a):
             item['sourceRoot'] = str(a.import_root.resolve() / g['id'] / 'game-source')
             item['sourceTargets'] = str(a.import_root.resolve() / g['id'] / 'targets.json')
         games.append(item)
-    plan = {'schemaVersion': 2, 'harnessCommit': pin()['harnessCommit'],
+    plan = {'schemaVersion': 3, 'harnessCommit': pin()['harnessCommit'],
             'harnessRoot': str(work / 'harness'),
             'runDir': str(work / 'runs' / (re.sub(r'[^A-Za-z0-9._-]', '-', model) + '-' + now())),
             'generator': {'model': model, 'baseUrl': endpoint(a.generator_base_url or (trace_url if a.import_root else '')),
                           'temperature': 0.6 if kimi else 1, 'maxTokens': 128000,
                           'timeoutMs': 1800000, 'maxRounds': 3,
                           'extraBody': {'thinking': {'type': 'disabled'}} if kimi else {}},
-            'evaluation': {**EVALUATORS, 'traceBaseUrl': trace_url, 'judgeBaseUrl': judge_url}, 'games': games}
+            'evaluation': {'traceModel': TRACE_MODEL, 'judgeModel': judge_model, 'imageReviewModel': image_model,
+                           'traceBaseUrl': trace_url, 'judgeBaseUrl': judge_url}, 'games': games}
     out = work / 'plan.json'
     if out.exists():
         raise ValueError('plan.json already exists; choose another workspace or rename it explicitly')
@@ -180,11 +202,9 @@ def validate_plan(path, tools=False):
         elif isinstance(x, list):
             for v in x: reject_key_fields(v)
     reject_key_fields(p)
-    if p.get('schemaVersion') not in (1, 2) or p.get('harnessCommit') != pin()['harnessCommit']:
+    if p.get('schemaVersion') not in (1, 2, 3) or p.get('harnessCommit') != pin()['harnessCommit']:
         raise ValueError('unknown plan or Harness version')
-    for k, v in EVALUATORS.items():
-        if p['evaluation'].get(k) != v:
-            raise ValueError('evaluation model must remain ' + v)
+    evaluation_models(p['evaluation'])
     endpoint(p['generator']['baseUrl'])
     evaluation_urls(p['evaluation'], p['schemaVersion'])
     gen = p['generator']
@@ -225,12 +245,13 @@ def validate_plan(path, tools=False):
     return p
 
 
-def validate_report(report, ids):
+def validate_report(report, ids, expected_evaluation):
+    expected = evaluation_models(expected_evaluation)
     s, t = report['score'], report['targets']
-    if report.get('status') != 'completed' or report.get('model') != EVALUATORS['judgeModel']:
-        raise ValueError('not a completed fixed-model report')
+    if report.get('status') != 'completed' or report.get('model') != expected['judgeModel']:
+        raise ValueError('not a completed user-selected-judge report')
     review = report.get('review', {})
-    if review.get('primaryModel') != EVALUATORS['judgeModel'] or review.get('imageReviewModel') != EVALUATORS['imageReviewModel']:
+    if review.get('primaryModel') != expected['judgeModel'] or review.get('imageReviewModel') != expected['imageReviewModel']:
         raise ValueError('Judge model mismatch')
     results = t['results']
     actual = [x['targetId'] for x in results]
@@ -285,9 +306,7 @@ def export_run(run_dir, output=None, secrets=()):
     manifest = read(root / 'manifest.json')
     if manifest.get('harnessCommit') != pin()['harnessCommit']:
         raise ValueError('invalid run provenance')
-    for k, v in EVALUATORS.items():
-        if manifest['evaluation'].get(k) != v:
-            raise ValueError('fixed evaluator mismatch')
+    models = evaluation_models(manifest['evaluation'])
     out = Path(output).resolve() if output else root.parent / (root.name + '-results-' + now() + '.zip')
     if out.exists() or out.is_relative_to(root):
         raise ValueError('archive must be new and outside run directory')
@@ -349,7 +368,7 @@ def export_run(run_dir, output=None, secrets=()):
                 timing = read(folder / 'run-timing.json')
                 if timing.get('status') != 'completed' or timing.get('runId') != manifest['runId'] or timing.get('modelId') != manifest['model']:
                     raise ValueError('completion timing/model mismatch')
-                score, visual = validate_report(read(folder / 'final-vlm-report.json'), ids)
+                score, visual = validate_report(read(folder / 'final-vlm-report.json'), ids, manifest['evaluation'])
             except (ValueError, KeyError, FileNotFoundError, TypeError) as e:
                 row['status'] = 'unscored'
                 issues.append('report_validation: ' + str(e))
@@ -409,10 +428,11 @@ def export_run(run_dir, output=None, secrets=()):
     means = {k: round(sum(r['score'][k] for r in scored) / len(scored) + 1e-9, 2) if scored else None
              for k in ['base', 'dynamicAddition', 'potential']}
     aggregate = {'policy': 'unweighted macro mean across selected games; dynamic is not passed; null scores are never imputed as zero',
+                 'judgeComparability': 'compare runs only with matching recorded judge models and evaluation protocol',
                  'plannedGames': len(rows), 'scoredGames': len(scored), 'unscoredGames': len(rows) - len(scored),
                  'scoredSubsetMacro': means,
                  'finalSelectedGamesMacro': means if len(scored) == len(rows) else None,
-                 'comparable40GameScore': len(rows) == len(scored) == 40,
+                 'complete40GameScore': len(rows) == len(scored) == 40,
                  'visualScoredGames': len(visual_rows),
                  'visualMeanAvailableGames': round(sum(r['visualQuality']['score'] for r in visual_rows) / len(visual_rows) + 1e-9, 2) if visual_rows else None}
     summary = {'benchmark': 'TAG-Bench', 'version': 'v8.3', 'harnessCommit': manifest['harnessCommit'],
@@ -421,13 +441,14 @@ def export_run(run_dir, output=None, secrets=()):
                'aggregate': aggregate, 'results': rows}
     files['scores.json'] = (json.dumps(summary, ensure_ascii=False, indent=2) + '\n').encode()
     buf = io.StringIO(newline='')
-    columns = ['game', 'model', 'status', 'base', 'dynamicAddition', 'potential', 'passed', 'denominator', 'dynamic', 'visual', 'technical', 'rendering', 'videoCount', 'totalMs', 'failedStage', 'reason']
+    columns = ['game', 'model', 'traceModel', 'judgeModel', 'imageReviewModel', 'status', 'base', 'dynamicAddition', 'potential', 'passed', 'denominator', 'dynamic', 'visual', 'technical', 'rendering', 'videoCount', 'totalMs', 'failedStage', 'reason']
     writer = csv.DictWriter(buf, fieldnames=columns)
     writer.writeheader()
     cards = []
     for r in rows:
         s, v = r['score'] or {}, r['visualQuality'] or {}
         record = {k: r.get(k) for k in ['game', 'model', 'status', 'videoCount', 'failedStage', 'reason']}
+        record.update(models)
         record.update({k: s.get(k) for k in ['base', 'dynamicAddition', 'potential', 'passed', 'denominator', 'dynamic']})
         record.update(visual=v.get('score'), technical=v.get('technicalPresentationAverage'), rendering=v.get('renderingStyleAverage'), totalMs=(r['timing'] or {}).get('totalDurationMs'))
         record = {k: ("'" + x if isinstance(x, str) and x.startswith(('=', '+', '-', '@')) else x) for k, x in record.items()}
@@ -436,7 +457,8 @@ def export_run(run_dir, output=None, secrets=()):
         cards.append('<tr>' + ''.join('<td>' + html.escape(str(x)) + '</td>' for x in [r['game'], r['status'], s.get('display', 'unscored'), v.get('score', '—')]) + '<td>' + '<br>'.join(links) + '</td></tr>')
     files['scores.csv'] = ('\ufeff' + buf.getvalue()).encode()
     headline = ('Selected-games final macro' if aggregate['finalSelectedGamesMacro'] else 'Partial scored-subset macro') + ': ' + str(means) + f"; scored {len(scored)}/{len(rows)}; visual mean {aggregate['visualMeanAvailableGames']} across {len(visual_rows)} available games."
-    files['summary.html'] = ('<!doctype html><meta charset="utf-8"><title>TAG-Bench results</title><style>body{font:16px system-ui;margin:32px}table{border-collapse:collapse}td,th{padding:10px;border:1px solid #ccc}td{vertical-align:top}</style><h1>TAG-Bench v8.3</h1><p>' + html.escape(headline) + '</p><p>Parenthesized additions are dynamic, not passed points. Null scores are not zero. See scores.json for timings, failures and artifact issues. Partial: ' + str(summary['partial']) + '</p><table><tr><th>Game</th><th>Status</th><th>Functional (+dynamic)</th><th>Visual</th><th>Original videos</th></tr>' + ''.join(cards) + '</table>').encode()
+    judge_label = f"Trace: {models['traceModel']}; video/visual judge: {models['judgeModel']}; image review: {models['imageReviewModel']}. Compare only matching Judge configurations."
+    files['summary.html'] = ('<!doctype html><meta charset="utf-8"><title>TAG-Bench results</title><style>body{font:16px system-ui;margin:32px}table{border-collapse:collapse}td,th{padding:10px;border:1px solid #ccc}td{vertical-align:top}</style><h1>TAG-Bench v8.3</h1><p>' + html.escape(judge_label) + '</p><p>' + html.escape(headline) + '</p><p>Parenthesized additions are dynamic, not passed points. Null scores are not zero. See scores.json for timings, failures and artifact issues. Partial: ' + str(summary['partial']) + '</p><table><tr><th>Game</th><th>Status</th><th>Functional (+dynamic)</th><th>Visual</th><th>Original videos</th></tr>' + ''.join(cards) + '</table>').encode()
     for name, data in files.items():
         assert_no_secrets(name)
         if not isinstance(data, Path):
@@ -455,6 +477,7 @@ def export_run(run_dir, output=None, secrets=()):
 
 def prompt_keys(p, prompt=getpass.getpass):
     """Three roles, independent entry. Empty Judge input must never reuse Trace."""
+    models = evaluation_models(p['evaluation'])
     keys = {}
     if any(not g.get('sourceRoot') for g in p['games']):
         keys[KEY_NAMES[0]] = prompt('被测游戏生成模型 API Key（输入不可见）: ').strip()
@@ -463,9 +486,9 @@ def prompt_keys(p, prompt=getpass.getpass):
     keys[KEY_NAMES[1]] = prompt('GPT-5.6-sol API Key（Trace/Probe Plan/插桩/修复/Wave2，输入不可见）: ').strip()
     if not keys[KEY_NAMES[1]]:
         raise ValueError('GPT-5.6-sol Trace key required')
-    keys[KEY_NAMES[2]] = prompt('Seed-2.0-Pro API Key（视频功能主判/失败项图片复核/画面评分，输入不可见，必填）: ').strip()
+    keys[KEY_NAMES[2]] = prompt(f"Judge API Key（视频/画面: {models['judgeModel']}；图片复核: {models['imageReviewModel']}，输入不可见，必填）: ").strip()
     if not keys[KEY_NAMES[2]]:
-        raise ValueError('Seed-2.0-Pro Judge key required; it is not inherited from the GPT-5.6-sol key')
+        raise ValueError('Judge key required for the user-selected models; it is not inherited from the GPT-5.6-sol key')
     return keys
 
 
@@ -476,8 +499,11 @@ def run(a):
     if not sys.stdin.isatty():
         raise ValueError('run requires a real user terminal for hidden key input; use the supplied terminal/tmux command')
     trace_url, judge_url = evaluation_urls(p['evaluation'], p['schemaVersion'])
+    models = evaluation_models(p['evaluation'])
     print('GPT-5.6-sol API Base URL:', trace_url)
-    print('Seed-2.0-Pro API Base URL:', judge_url)
+    print('用户选择的视频/画面模型:', models['judgeModel'])
+    print('用户选择的图片复核模型:', models['imageReviewModel'])
+    print('Judge API Base URL:', judge_url)
     keys = prompt_keys(p)
     env = {k: v for k, v in os.environ.items() if k not in KEY_NAMES}
     env.update(keys)
@@ -512,13 +538,15 @@ def main():
     q.add_argument('--model', required=True)
     q.add_argument('--generator-base-url')
     q.add_argument('--trace-base-url', help='GPT-5.6-sol: Trace/Probe/instrumentation/repair/Wave2 API Base URL')
-    q.add_argument('--judge-base-url', help='Seed-2.0-Pro: video/image judging and visual-quality API Base URL')
+    q.add_argument('--judge-base-url', help='User-selected video/image judging and visual-quality API Base URL')
+    q.add_argument('--judge-model', help='Video/visual judge model ID; required, or prompted in a real user terminal; no default')
+    q.add_argument('--image-review-model', help='Image-review model ID on the same Judge API; omitted means use the explicitly selected --judge-model')
     q.add_argument('--evaluation-base-url', help='Deprecated: use one URL for both routes; keys are still entered separately')
     q.add_argument('--games', default='all')
     for command in ['preflight', 'run']:
         q = sub.add_parser(command); q.add_argument('--plan', required=True, type=Path)
     q = sub.add_parser('export'); q.add_argument('--run-dir', required=True, type=Path); q.add_argument('--output', type=Path)
-    q = sub.add_parser('verify-report'); q.add_argument('--game-dir', required=True, type=Path)
+    q = sub.add_parser('verify-report'); q.add_argument('--game-dir', required=True, type=Path); q.add_argument('--manifest', required=True, type=Path)
     a = p.parse_args()
     if a.command == 'prepare': prepare(a.workspace)
     elif a.command == 'init': init_plan(a)
@@ -529,7 +557,7 @@ def main():
     elif a.command == 'export': export_run(a.run_dir, a.output)
     elif a.command == 'verify-report':
         ids = [x['targetId'] for x in read(a.game_dir / 'targets.json')['targets']]
-        validate_report(read(a.game_dir / 'final-vlm-report.json'), ids)
+        validate_report(read(a.game_dir / 'final-vlm-report.json'), ids, read(a.manifest)['evaluation'])
         print('REPORT_VALID')
     return 0
 

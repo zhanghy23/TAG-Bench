@@ -5,8 +5,8 @@
 - **固定需求**：[40 款游戏目录](benchmarks/v8.3/catalog.json)和[完整需求 JSON](benchmarks/v8.3/targets/)，共 2108 条，逐字节复用此前正式评测的需求；[SHA-256 清单](benchmarks/v8.3/SHA256SUMS.txt)用于验证，不需要重新生成需求。
 - **直接调用的 Skill**：[tag-bench-eval](skills/tag-bench-eval/SKILL.md)。将整个 `skills/tag-bench-eval/` 文件夹放入你的 `~/.codex/skills/`，在 Codex 调用 `$tag-bench-eval`，提供新生成模型的 ID 和 API Base URL。没有 Codex 时也可按 skill 文档执行 Python 命令。
 - **单文件分发**：[下载完整 skill ZIP](packages/tag-bench-eval-v8.3.zip)，解压后的 `tag-bench-eval` 文件夹可直接安装；其中已包含全部 40 份需求及固定运行时。
-- **固定评测器**：Trace/Probe/repair/Wave2 用 `gpt-5.6-sol`；视频主判、图片复核和 Rubric v2 画面评分全部用 `seed-2.0-pro`。被测模型只负责生成游戏。
-- **独立 API 配置**：`--trace-base-url` + GPT-5.6-sol Key 用于 Trace、Probe Plan、插桩、修复与 Wave2；`--judge-base-url` + Seed-2.0-Pro Key 用于视频主判、失败项图片复核和画面评分。两个地址可不同、Key 分别隐藏输入且必填，不默认共用。生成模型使用第三套独立 URL/Key；Replay 和选片优化不调用模型。
+- **评测模型**：Trace/Probe/repair/Wave2 固定用 `gpt-5.6-sol`；视频功能主判与 Rubric v2 画面评分由用户通过 `--judge-model` 明确指定，**不再默认 Seed**。图片复核可用同一模型，或通过 `--image-review-model` 另选；实际模型写入评分、CSV 和 HTML，不同 Judge 的分数不混作同口径成绩。
+- **独立 API 配置**：`--trace-base-url` + GPT-5.6-sol Key 用于 Trace、Probe Plan、插桩、修复与 Wave2；`--judge-base-url` + 用户选择的 Judge Key 用于视频主判、图片复核和画面评分。两个地址可不同，Key 分别隐藏输入且必填，不默认共用；当前视频/图片 Judge 共享 Judge 连接。生成模型使用第三套 URL/Key，Replay 和选片优化不调用模型。未指定 Judge 时只在真实终端询问模型 ID，无交互终端则停止，不静默选择模型。
 - **无需发布权限**：密钥通过用户终端隐藏输入，运行结束交付评分、逐项报告、原始视频/sidecar 和原始生成源码的 ZIP，不会推送结果到 GitHub 或 Demo。
 - **已修复版本**：skill 内置 Harness 核心快照固定为 `e2bac5b202dcce488a3888b01b7b7231d69e2e79`（165 项原有测试通过），包含 Probe Plan、插桩重试耗尽和零覆盖兜底；新增分发/导出工具不修改原 Harness 逻辑。
 
@@ -93,8 +93,8 @@ export GAME_GENERATOR_MODEL="..."
 export GAME_GENERATOR_BASE_URL="https://your-endpoint/v1"
 
 export VLM_JUDGE_API_KEY="..."
-export VLM_JUDGE_MODEL="seed-2.0-pro"
-export VLM_IMAGE_REVIEW_MODEL="gpt-5.6-sol"
+export VLM_JUDGE_MODEL="YOUR_VIDEO_JUDGE_MODEL"
+export VLM_IMAGE_REVIEW_MODEL="YOUR_IMAGE_REVIEW_MODEL"
 export VLM_JUDGE_BASE_URL="https://your-endpoint/v1"
 
 npm install
@@ -452,7 +452,7 @@ node cli.mjs replay \
   --record-audio \
   --show-pointer
 
-VLM_JUDGE_MODEL=seed-2.0-pro node cli.mjs judge-final-suite \
+VLM_JUDGE_MODEL=YOUR_VIDEO_JUDGE_MODEL node cli.mjs judge-final-suite \
   --trace runs/v6/catculus/final-trace-suite.json \
   --selection-report runs/v6/catculus/final-selection-report.json \
   --video-dir runs/v6/catculus/final-replay/videos \

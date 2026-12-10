@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import readline from 'node:readline';
 
-export const MODELS = Object.freeze({traceModel: 'gpt-5.6-sol', judgeModel: 'seed-2.0-pro', imageReviewModel: 'seed-2.0-pro'});
+export const TRACE_MODEL = 'gpt-5.6-sol';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KEY_NAMES = ['TAG_BENCH_GENERATOR_KEY', 'TAG_BENCH_TRACE_KEY', 'TAG_BENCH_JUDGE_KEY'];
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -19,22 +19,30 @@ const write = async (f, x) => {
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+export function evaluationModels(evaluation) {
+  if (evaluation?.traceModel !== TRACE_MODEL) throw new Error('configuration: Trace model must remain ' + TRACE_MODEL);
+  const valid = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,149}$/.test(id) && !id.startsWith('replace-with-');
+  if (!valid(evaluation.judgeModel) || !valid(evaluation.imageReviewModel)) throw new Error('configuration: explicit user-selected video/visual and image-review model IDs required');
+  return {traceModel: TRACE_MODEL, judgeModel: evaluation.judgeModel, imageReviewModel: evaluation.imageReviewModel};
+}
+
 export function evaluationRoutes(plan) {
   const e = plan.evaluation;
   const legacy = plan.schemaVersion === 1 ? e.baseUrl : undefined;
   const traceBaseUrl = e.traceBaseUrl || legacy, judgeBaseUrl = e.judgeBaseUrl || legacy;
   for (const url of [traceBaseUrl, judgeBaseUrl]) {
-    if (!url) throw new Error('configuration: separate GPT-5.6-sol and Seed-2.0-Pro API routes required');
+    if (!url) throw new Error('configuration: separate GPT-5.6-sol and user-selected Judge API routes required');
     const u = new URL(url);
     if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash) throw new Error('configuration: unsafe evaluator Base URL');
   }
   return {traceBaseUrl, judgeBaseUrl};
 }
 
-export function evaluationEnvironment(cleanEnv, routes, command, keys) {
+export function evaluationEnvironment(cleanEnv, routes, command, keys, selectedModels) {
+  const models = evaluationModels(selectedModels);
   const env = {...cleanEnv, NODE_OPTIONS: '--require ' + JSON.stringify(path.join(HERE, 'child_env_guard.cjs')),
-    TRACE_AGENT_MODEL: MODELS.traceModel, TRACE_AGENT_BASE_URL: routes.traceBaseUrl,
-    VLM_JUDGE_MODEL: MODELS.judgeModel, VLM_IMAGE_REVIEW_MODEL: MODELS.imageReviewModel,
+    TRACE_AGENT_MODEL: models.traceModel, TRACE_AGENT_BASE_URL: routes.traceBaseUrl,
+    VLM_JUDGE_MODEL: models.judgeModel, VLM_IMAGE_REVIEW_MODEL: models.imageReviewModel,
     VLM_JUDGE_BASE_URL: routes.judgeBaseUrl};
   // Even evaluator subprocesses receive only their own role's real credential.
   delete env[KEY_NAMES[0]]; delete env[KEY_NAMES[1]]; delete env[KEY_NAMES[2]];
@@ -177,7 +185,7 @@ async function validateImported(source, validateGeneratedProject) {
 async function main(planFile) {
   const plan = await read(planFile), pinned = await read(path.join(HERE, '../assets/pinned.json'));
   const routes = evaluationRoutes(plan);
-  for (const [k, v] of Object.entries(MODELS)) if (plan.evaluation[k] !== v) throw new Error('configuration: fixed evaluator mismatch');
+  const models = evaluationModels(plan.evaluation);
   if (plan.harnessCommit !== pinned.harnessCommit) throw new Error('configuration: Harness version mismatch');
   for (const [f, expected] of Object.entries(pinned.files)) {
     if (sha(await fs.readFile(path.join(plan.harnessRoot, f))) !== expected) throw new Error('configuration: modified Harness ' + f);
@@ -190,15 +198,15 @@ async function main(planFile) {
   await fs.mkdir(root, {recursive: true, mode: 0o700});
   await write(path.join(root, 'run-plan.json'), plan);
   const manifest = {schemaVersion: 1, runId: path.basename(root), harnessCommit: pinned.harnessCommit,
-    model: plan.generator.model, evaluation: {...MODELS, ...routes}, startedAt: new Date().toISOString(), status: 'running',
+    model: plan.generator.model, evaluation: {...models, ...routes}, startedAt: new Date().toISOString(), status: 'running',
     games: plan.games.map(g => ({id: g.id, targetsSha256: g.sha256, status: 'not-started', generationRegenerated: !g.sourceRoot}))};
   const update = () => write(path.join(root, 'manifest.json'), manifest);
   await update();
   const publicConfig = {
-    traceAgent: {baseUrl: routes.traceBaseUrl, apiKeyEnv: KEY_NAMES[1], model: MODELS.traceModel,
+    traceAgent: {baseUrl: routes.traceBaseUrl, apiKeyEnv: KEY_NAMES[1], model: models.traceModel,
       temperature: 0.1, maxTokens: 12000, maxRetries: 30, retryBaseDelayMs: 1500, timeoutMs: 180000, stream: true, jsonMode: true},
-    judge: {baseUrl: routes.judgeBaseUrl, apiKeyEnv: KEY_NAMES[2], model: MODELS.judgeModel,
-      imageReviewModel: MODELS.imageReviewModel, temperature: 0, maxTokens: 6000, maxRetries: 30,
+    judge: {baseUrl: routes.judgeBaseUrl, apiKeyEnv: KEY_NAMES[2], model: models.judgeModel,
+      imageReviewModel: models.imageReviewModel, temperature: 0, maxTokens: 6000, maxRetries: 30,
       retryBaseDelayMs: 1500, timeoutMs: 180000, jsonMode: true},
     gameGenerator: {model: plan.generator.model, baseUrl: plan.generator.baseUrl, apiKeyEnv: KEY_NAMES[0]}};
   const configPath = path.join(root, 'public-config.json'); await write(configPath, publicConfig);
@@ -243,7 +251,7 @@ async function main(planFile) {
         if (code === 0) accept(); else reject(new Error(`${exe} exit=${code} signal=${signal || 'none'}: ${lines.join('\n').slice(-16000)}`));});
     });
     const cli = (args) => command(process.execPath, [path.join(plan.harnessRoot, 'cli.mjs'), ...args], plan.harnessRoot,
-      evaluationEnvironment(cleanEnv, routes, args[0], process.env));
+      evaluationEnvironment(cleanEnv, routes, args[0], process.env, models));
     const f = name => path.join(dir, name);
     try {
       if (game.sourceRoot) {
@@ -274,9 +282,9 @@ async function main(planFile) {
         '--video-dir', f('final-replay/videos'), '--trace-dir', f('final-replay/traces'), '--screenshot-dir', f('final-replay/screenshots'), '--show-pointer']));
       await stage('judge-video-and-image', () => cli(['judge-final-suite', '--config', configPath, '--trace', f('final-trace-suite.json'), '--selection-report', f('final-trace-selection.json'),
         '--video-dir', f('final-replay/videos'), '--run-dir', f('final-judge'), '--out', f('final-vlm-report.json')]));
-      await stage('validate-report', () => command('python3', [path.join(HERE, 'tag_bench.py'), 'verify-report', '--game-dir', dir], plan.harnessRoot, cleanEnv));
+      await stage('validate-report', () => command('python3', [path.join(HERE, 'tag_bench.py'), 'verify-report', '--game-dir', dir, '--manifest', path.join(root, 'manifest.json')], plan.harnessRoot, cleanEnv));
       const report = await read(f('final-vlm-report.json'));
-      if (report.status !== 'completed' || report.model !== MODELS.judgeModel) throw new Error('evaluation: invalid final report');
+      if (report.status !== 'completed' || report.model !== models.judgeModel) throw new Error('evaluation: invalid final report');
       item.status = timing.status = 'completed'; await fs.writeFile(f('.benchmark-complete'), new Date().toISOString() + '\n');
       await fs.writeFile(f('stage.status'), 'complete\n');
     } catch (e) {

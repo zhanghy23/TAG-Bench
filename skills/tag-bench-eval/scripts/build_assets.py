@@ -46,7 +46,8 @@ def main():
     runtime = [f for f in files if f in ['cli.mjs', 'package.json', 'package-lock.json', 'config.example.json']
                or f.startswith(('src/', 'prompts/', 'schemas/', 'rubrics/', 'skills/', 'test/', 'examples/'))]
     manifest = {'schemaVersion': 1, 'harnessCommit': PIN, 'files': {},
-                'evaluation': {'traceModel': 'gpt-5.6-sol', 'judgeModel': 'seed-2.0-pro', 'imageReviewModel': 'seed-2.0-pro'}}
+                'evaluationPolicy': {'traceModel': 'gpt-5.6-sol', 'judgeModelSelection': 'required-user-input',
+                                     'imageReviewModelSelection': 'explicit-or-selected-video-judge'}}
     with zipfile.ZipFile(assets / 'harness-v8.3.zip', 'w', zipfile.ZIP_DEFLATED) as z:
         for f in runtime:
             data = subprocess.check_output(['git', '-C', str(repo), 'show', PIN + ':' + f])

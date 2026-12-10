@@ -104,10 +104,10 @@
     "test/visual-trigger-verifier.test.mjs": "363561c06d337b04f45ef8ddc336acd7e597fd907d778d2d37dc56bd50a1f90c",
     "test/wave-trace-selection.test.mjs": "6824f2b8290a59f788fa21400277ec1b6d760357398a8c12a5c0c4337e669e78"
   },
-  "evaluation": {
+  "evaluationPolicy": {
     "traceModel": "gpt-5.6-sol",
-    "judgeModel": "seed-2.0-pro",
-    "imageReviewModel": "seed-2.0-pro"
+    "judgeModelSelection": "required-user-input",
+    "imageReviewModelSelection": "explicit-or-selected-video-judge"
   },
   "archives": {
     "harness-v8.3.zip": "5155aab26711c57384a7f9bfcc541a2383c75bd60c2da12403b9a27721bc8854",

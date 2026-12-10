@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {classifyFailure, streamGenerate, evaluationRoutes, evaluationEnvironment} from './run_benchmark.mjs';
+import {classifyFailure, streamGenerate, evaluationRoutes, evaluationEnvironment, evaluationModels} from './run_benchmark.mjs';
 
 const profile = {model: 'test-model', baseUrl: 'http://localhost/v1', apiKey: 'test-only',
   maxRounds: 3, timeoutMs: 1000, maxTokens: 1000, temperature: 1, extraBody: {}};
@@ -10,27 +10,37 @@ const messages = [{role: 'system', content: 'strict JSON'}, {role: 'user', conte
 const chunk = (text, finish = null) => `data: ${JSON.stringify({choices: [{delta: {content: text}, finish_reason: finish}]})}\n\n`;
 const response = text => new Response(text, {headers: {'content-type': 'text/event-stream'}});
 const base = {profile, messages, onProgress() {}, delay: async () => {}};
+const selected = {traceModel: 'gpt-5.6-sol', judgeModel: 'video-judge-fixture', imageReviewModel: 'image-judge-fixture'};
 
 test('separate evaluation routes and stage-specific keys never cross providers', () => {
   const routes = evaluationRoutes({schemaVersion: 2, evaluation: {
-    traceBaseUrl: 'https://gpt.fixture.invalid/v1', judgeBaseUrl: 'https://seed.fixture.invalid/v1'}});
+    traceBaseUrl: 'https://gpt.fixture.invalid/v1', judgeBaseUrl: 'https://vision.fixture.invalid/v1'}});
   const keys = {TAG_BENCH_GENERATOR_KEY: 'generation-fixture', TAG_BENCH_TRACE_KEY: 'trace-fixture', TAG_BENCH_JUDGE_KEY: 'judge-fixture'};
   for (const stage of ['trace', 'select-traces', 'instrument-llm', 'replan-probes', 'repair-traces']) {
-    const e = evaluationEnvironment({}, routes, stage, keys);
+    const e = evaluationEnvironment({}, routes, stage, keys, selected);
     assert.equal(e.TRACE_AGENT_BASE_URL, routes.traceBaseUrl);
     assert.equal(e.TAG_BENCH_TRACE_KEY, keys.TAG_BENCH_TRACE_KEY);
     assert.equal(e.TAG_BENCH_JUDGE_KEY, undefined);
     assert.equal(e.TAG_BENCH_GENERATOR_KEY, undefined);
   }
-  const judge = evaluationEnvironment({}, routes, 'judge-final-suite', keys);
+  const judge = evaluationEnvironment({}, routes, 'judge-final-suite', keys, selected);
   assert.equal(judge.VLM_JUDGE_BASE_URL, routes.judgeBaseUrl);
-  assert.equal(judge.VLM_IMAGE_REVIEW_MODEL, 'seed-2.0-pro');
+  assert.equal(judge.VLM_JUDGE_MODEL, selected.judgeModel);
+  assert.equal(judge.VLM_IMAGE_REVIEW_MODEL, selected.imageReviewModel);
   assert.equal(judge.TAG_BENCH_JUDGE_KEY, keys.TAG_BENCH_JUDGE_KEY);
   assert.equal(judge.TAG_BENCH_TRACE_KEY, undefined);
   for (const stage of ['replay', 'optimize-traces']) {
-    const e = evaluationEnvironment({}, routes, stage, keys);
+    const e = evaluationEnvironment({}, routes, stage, keys, selected);
     assert.equal(e.TAG_BENCH_TRACE_KEY, undefined); assert.equal(e.TAG_BENCH_JUDGE_KEY, undefined);
   }
+});
+
+test('judge IDs must be explicitly recorded, with no Seed fallback', () => {
+  assert.deepEqual(evaluationModels(selected), selected);
+  assert.throws(() => evaluationModels({traceModel: selected.traceModel}));
+  assert.throws(() => evaluationModels({...selected, judgeModel: ''}));
+  assert.throws(() => evaluationModels({...selected, imageReviewModel: 'replace-with-model'}));
+  assert.throws(() => evaluationModels({...selected, traceModel: 'different-trace'}));
 });
 
 test('only v1 plans may reuse a legacy Base URL; v2 requires explicit routes', () => {
